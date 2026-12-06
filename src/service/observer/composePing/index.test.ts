@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { SessionLog } from "@/service/observer/event/types/index.js";
+import type { SessionLog } from "@/service/session/records/types/index.js";
 import type { ComposePing, RuntimeFacts, UsagePayload } from "@/service/telemetry/types/index.js";
 import resolveArchivedLog from "@/util/runtimePaths/resolveArchivedLog/index.js";
 import resolveSessionLog from "@/util/runtimePaths/resolveSessionLog/index.js";
@@ -86,7 +86,7 @@ async function writeTally(day: string, lines: string[]): Promise<void> {
 /** The spec's example: S1 split live/archived in project A, S2 archive-only in project B, plus a tally. */
 async function writeExampleDay(): Promise<void> {
 	await writeLive(KEY_A, S1, [
-		{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "prompt", text: "start" },
+		{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began" },
 		{ seq: 2, ts: "2026-12-03T10:00:00.000Z", kind: "phase_started", phase: "plan", ...phaseFields },
 		{ seq: 3, ts: "2026-12-03T10:04:00.000Z", kind: "phase_finished", phase: "plan", ...phaseFields },
 		{ seq: 4, ts: "2026-12-03T10:04:00.000Z", kind: "phase_started", phase: "build", ...phaseFields },
@@ -98,7 +98,7 @@ async function writeExampleDay(): Promise<void> {
 		{ seq: 6, ts: "2026-12-03T10:24:00.000Z", kind: "prompt", text: "done" },
 	]);
 	await writeArchived(KEY_B, S2, [
-		{ seq: 1, ts: "2026-12-03T11:00:00.000Z", kind: "prompt", text: "hello" },
+		{ seq: 1, ts: "2026-12-03T11:00:00.000Z", kind: "orchestration_began" },
 		{ seq: 2, ts: "2026-12-03T11:01:00.000Z", kind: "qa_verdict", pipeline: "p", module: "m", verdict: "passed" },
 	]);
 	await writeTally(DAY, [
@@ -158,7 +158,7 @@ describe("composePing", () => {
 	it("does not count a session whose first event is on the day before", async () => {
 		await writeExampleDay();
 		await writeLive(KEY_A, S3, [
-			{ seq: 1, ts: "2026-12-02T23:00:00.000Z", kind: "prompt", text: "late" },
+			{ seq: 1, ts: "2026-12-02T23:00:00.000Z", kind: "orchestration_began" },
 			{ seq: 2, ts: "2026-12-03T00:30:00.000Z", kind: "phase_started", phase: "fix", ...phaseFields },
 		]);
 
@@ -211,7 +211,7 @@ describe("composePing", () => {
 	it("carries no path, name or log text, and exactly the schema 1 keys", async () => {
 		const secrets = ["C:/secret/projectRoot", "secret-task-slug", "src/secret/modulePath", "secret prompt text", "secret summary text"];
 		await writeLive(KEY_A, S1, [
-			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "session_started", projectRoot: secrets[0] },
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began", projectRoot: secrets[0] },
 			{ seq: 2, ts: "2026-12-03T10:01:00.000Z", kind: "prompt", text: secrets[3] },
 			{ seq: 3, ts: "2026-12-03T10:02:00.000Z", kind: "task", slug: secrets[1], action: "picked" },
 			{ seq: 4, ts: "2026-12-03T10:03:00.000Z", kind: "phase_started", phase: "build", pipeline: "p", agent: "a", module: secrets[2] },
@@ -233,6 +233,78 @@ describe("composePing", () => {
 		const text = JSON.stringify(payload);
 		for (const secret of secrets) expect(text).not.toContain(secret);
 		expect(Object.keys(payload)).toEqual(SCHEMA_1_KEYS);
+	});
+
+	it("does not count a conversation whose log holds only the hook's started and closed lines", async () => {
+		await writeExampleDay();
+		await writeLive(KEY_A, S3, [
+			{ seq: 1, ts: "2026-12-03T12:00:00.000Z", kind: "started", by: "hook" },
+			{ seq: 2, ts: "2026-12-03T12:30:00.000Z", kind: "closed", how: "end_hook" },
+		]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.sessions).toBe(2);
+	});
+
+	it("counts a session once when started precedes orchestration_began and its reports", async () => {
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "started", by: "hook" },
+			{ seq: 2, ts: "2026-12-03T10:01:00.000Z", kind: "orchestration_began" },
+			{ seq: 3, ts: "2026-12-03T10:02:00.000Z", kind: "phase_started", phase: "plan", ...phaseFields },
+			{ seq: 4, ts: "2026-12-03T10:06:00.000Z", kind: "phase_finished", phase: "plan", ...phaseFields },
+		]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.sessions).toBe(1);
+		expect(payload.phases.plan).toBe(1);
+	});
+
+	it("does not count a pre-release log whose only start line is the retired session_started", async () => {
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "session_started", projectRoot: "C:/old" },
+			{ seq: 2, ts: "2026-12-03T10:02:00.000Z", kind: "phase_started", phase: "plan", ...phaseFields },
+			{ seq: 3, ts: "2026-12-03T10:06:00.000Z", kind: "phase_finished", phase: "plan", ...phaseFields },
+		]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.sessions).toBe(0);
+		expect(payload.phases.plan).toBe(0);
+	});
+
+	it("measures a resumed conversation by its reports, not by closed, reopened and compacted lines hours later", async () => {
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began" },
+			{ seq: 2, ts: "2026-12-03T10:02:00.000Z", kind: "phase_started", phase: "plan", ...phaseFields },
+			{ seq: 3, ts: "2026-12-03T10:06:00.000Z", kind: "phase_finished", phase: "plan", ...phaseFields },
+			{ seq: 4, ts: "2026-12-03T14:00:00.000Z", kind: "closed", how: "end_hook" },
+			{ seq: 5, ts: "2026-12-03T15:00:00.000Z", kind: "reopened", by: "report" },
+			{ seq: 6, ts: "2026-12-03T16:00:00.000Z", kind: "compacted" },
+		]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.sessions).toBe(1);
+		expect(payload.sessionLength["5-15m"]).toBe(1);
+	});
+
+	it("leaves every count as it was when a held session's halted and halt_cleared lines are added", async () => {
+		await writeExampleDay();
+		const without = await composePing({ day: DAY, installId: "install-1" });
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began" },
+			{ seq: 2, ts: "2026-12-03T10:00:00.000Z", kind: "phase_started", phase: "plan", ...phaseFields },
+			{ seq: 3, ts: "2026-12-03T10:04:00.000Z", kind: "phase_finished", phase: "plan", ...phaseFields },
+			{ seq: 4, ts: "2026-12-03T10:04:00.000Z", kind: "phase_started", phase: "build", ...phaseFields },
+			{ seq: 7, ts: "2026-12-03T18:00:00.000Z", kind: "halted", holders: [{ sessionId: S2 }] },
+			{ seq: 8, ts: "2026-12-03T19:00:00.000Z", kind: "halt_cleared", holders: [{ sessionId: S2 }] },
+		]);
+
+		const withHold = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(withHold).toEqual(without);
 	});
 
 	it("carries a null install id through for the status preview", async () => {

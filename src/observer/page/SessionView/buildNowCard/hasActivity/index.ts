@@ -1,6 +1,22 @@
 import type { ObserverEvent } from "@/types/index.js";
 
-/** True when any event records more than the session opening and a prompt, which is where an empty card ends and an idle one begins. */
+const NOT_ACTIVITY = new Set<ObserverEvent["kind"]>([
+	"orchestration_began",
+	"prompt",
+	"started",
+	"closed",
+	"reopened",
+	"halted",
+	"halt_cleared",
+	"cleared",
+	"compacted",
+]);
+
+/**
+ * True when any event records more than the orchestration opening, a prompt and the guard's own lines
+ * (opened, closed, reopened, held, hold lifted, cleared, compacted), which is where an empty card ends
+ * and an idle one begins.
+ */
 export default function hasActivity({ events }: { events: ObserverEvent[] }): boolean {
-	return events.some((event) => event.kind !== "session_started" && event.kind !== "prompt");
+	return events.some((event) => !NOT_ACTIVITY.has(event.kind));
 }

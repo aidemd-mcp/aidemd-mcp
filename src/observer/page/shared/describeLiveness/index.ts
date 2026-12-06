@@ -1,6 +1,7 @@
 import type { SessionLiveness } from "@/types/index.js";
 import SESSION_QUIET_LIMIT_MS from "@/util/sessionQuietLimit/index.js";
 import type { IconName } from "@/observer/page/types/index.js";
+import shortRef from "./shortRef/index.js";
 
 const MINUTE_MS = 60 * 1000;
 
@@ -10,9 +11,10 @@ const MINUTE_MS = 60 * 1000;
  * activity and `now`, so an open page keeps counting between frames; the state is never
  * re-derived, it is exactly what the recording side judged (brief #76, #101). A session that is
  * not ended and has been quiet longer than `SESSION_QUIET_LIMIT_MS` reads `Quiet <N> min · maybe
- * stuck`; an ended one never does. An ended session the observer judged closed from its transcript
- * (`endedBy: "transcript"`, its end hook never reported) reads `Closed without reporting its end`;
- * every other ended session reads `Ended` (brief #115).
+ * stuck`; an ended one never does. An ended session reads by how it closed: `Closed by its end
+ * hook` or `Closed from another session`. An open session the guard holds (`heldBy`) reads `Held ·
+ * waiting on <short ref>` (`+N` for more holders) and is never quiet-stuck: it is waiting on the
+ * holder by the guard's own judgment. `transcriptClosed` is evidence only and changes no word.
  */
 export default function describeLiveness({
 	liveness,
@@ -22,8 +24,13 @@ export default function describeLiveness({
 	now: Date;
 }): { word: string; className: "run" | "wait" | "neutral"; icon: IconName; stuck: boolean } {
 	if (liveness.state === "ended") {
-		const word = liveness.endedBy === "transcript" ? "Closed without reporting its end" : "Ended";
+		const word = liveness.closedHow === "other_session" ? "Closed from another session" : "Closed by its end hook";
 		return { word, className: "neutral", icon: "power", stuck: false };
+	}
+	if (liveness.heldBy !== null && liveness.heldBy.length > 0) {
+		const [first, ...others] = liveness.heldBy;
+		const more = others.length > 0 ? ` +${others.length}` : "";
+		return { word: `Held · waiting on ${shortRef({ ref: first })}${more}`, className: "wait", icon: "wait", stuck: false };
 	}
 	const quietMs = liveness.lastActivityAt === null ? 0 : Math.max(0, now.getTime() - new Date(liveness.lastActivityAt).getTime());
 	if (quietMs > SESSION_QUIET_LIMIT_MS) {

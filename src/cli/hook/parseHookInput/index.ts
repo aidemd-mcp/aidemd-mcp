@@ -14,7 +14,8 @@ function isOptionalString(value: unknown): boolean {
  * Returns null on malformed JSON, a non-object, a missing or unsafe `session_id` (one
  * with a path separator, say), a missing event name, or an optional string field of
  * another type; never throws. On success returns the parsed object itself, extra keys
- * kept except an own `__proto__` key, which is dropped as the old zod schema did.
+ * kept except an own `__proto__` key, which is dropped as the old zod schema did, and a `source` that is
+ * not a non-empty string, which is dropped quietly (SessionStart reads it to pick its status step).
  */
 export default function parseHookInput(text: string): HookInput | null {
 	let raw: unknown;
@@ -27,7 +28,7 @@ export default function parseHookInput(text: string): HookInput | null {
 		return null;
 	}
 	const input = raw as Record<string, unknown>;
-	const { session_id, hook_event_name, transcript_path, cwd, reason, tool_name } = input;
+	const { session_id, hook_event_name, transcript_path, cwd, reason, tool_name, source } = input;
 	if (typeof session_id !== "string" || !isSessionId(session_id)) {
 		return null;
 	}
@@ -39,6 +40,10 @@ export default function parseHookInput(text: string): HookInput | null {
 	}
 	if (!isOptionalString(cwd) || !isOptionalString(reason) || !isOptionalString(tool_name)) {
 		return null;
+	}
+	// `source` is kept only as a non-empty string; any other value is dropped, never a reason to refuse the input.
+	if (typeof source !== "string" || source === "") {
+		delete input["source"];
 	}
 	// zod's passthrough dropped an own `__proto__` key (JSON.parse makes one); keep that.
 	delete input["__proto__"];

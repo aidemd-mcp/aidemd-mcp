@@ -1,4 +1,4 @@
-import { inputSchema } from "@/service/observer/event/shared/schema/index.js";
+import { inputSchema } from "@/service/session/records/shared/schema/index.js";
 import type { PhaseName } from "@/service/telemetry/types/index.js";
 
 /**

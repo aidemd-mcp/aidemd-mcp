@@ -2,8 +2,8 @@ import { describe, it, expect, expectTypeOf, vi, afterEach } from "vitest";
 
 const override = vi.hoisted(() => ({ value: undefined as unknown }));
 
-vi.mock("@/service/observer/event/shared/schema/index.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@/service/observer/event/shared/schema/index.js")>();
+vi.mock("@/service/session/records/shared/schema/index.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/service/session/records/shared/schema/index.js")>();
 	return {
 		...actual,
 		get inputSchema() {
@@ -12,7 +12,7 @@ vi.mock("@/service/observer/event/shared/schema/index.js", async (importOriginal
 	};
 });
 
-import { inputSchema } from "@/service/observer/event/shared/schema/index.js";
+import { inputSchema } from "@/service/session/records/shared/schema/index.js";
 import type { PhaseName } from "@/service/telemetry/types/index.js";
 import listPhases from "./index.js";
 

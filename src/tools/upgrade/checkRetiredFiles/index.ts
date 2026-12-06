@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { FrameworkConfig, UpgradeFileResult } from "@/types/index.js";
 import fingerprintRetiredFile from "../buildVersionsMeta/fingerprintRetiredFile/index.js";
 import readRetiredRecord from "../buildVersionsMeta/readRetiredRecord/index.js";
@@ -44,7 +44,7 @@ export default async function checkRetiredFiles({
 
 		const released = record[entry.repoPath] ?? [];
 		results.push({
-			name: `${hostDir}/${entry.hostPath}`,
+			name: posix.normalize(`${hostDir}/${entry.hostPath}`),
 			filePath,
 			status: released.includes(fingerprintRetiredFile(text)) ? "retired" : "edited",
 			category: "retired",

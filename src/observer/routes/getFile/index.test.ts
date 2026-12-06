@@ -27,7 +27,7 @@ function makeStarted({ sessionId, root }: { sessionId: string; root?: string }) 
 		sessionId,
 		seq: 1,
 		pid: 1,
-		kind: "session_started",
+		kind: "orchestration_began",
 		...(root !== undefined && { projectRoot: root }),
 	};
 }

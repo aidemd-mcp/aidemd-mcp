@@ -47,14 +47,13 @@ export default function foldSessions({
 	});
 }
 
-/** The first `session_started` event's reported keys (only the ones it has), or null. */
+/** The first `orchestration_began` event's reported keys (only the ones it has), or null. */
 function readReported(ordered: ObserverEvent[]): SessionSummary["reported"] {
-	const started = ordered.find((event) => event.kind === "session_started");
-	if (!started || started.kind !== "session_started") return null;
+	const began = ordered.find((event) => event.kind === "orchestration_began");
+	if (!began || began.kind !== "orchestration_began") return null;
 
 	const reported: NonNullable<SessionSummary["reported"]> = {};
-	if (started.projectRoot !== undefined) reported.projectRoot = started.projectRoot;
-	if (started.kanbanTag !== undefined) reported.kanbanTag = started.kanbanTag;
-	if (started.brainPath !== undefined) reported.brainPath = started.brainPath;
+	if (began.projectRoot !== undefined) reported.projectRoot = began.projectRoot;
+	if (began.kanbanTag !== undefined) reported.kanbanTag = began.kanbanTag;
 	return reported;
 }

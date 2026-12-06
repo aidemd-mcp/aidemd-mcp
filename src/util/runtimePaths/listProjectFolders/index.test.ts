@@ -43,13 +43,11 @@ describe("listProjectFolders", () => {
 				projectKey: "alpha-3f9a2c",
 				eventsFolder: path.join(root, "alpha-3f9a2c", "events"),
 				presenceFolder: path.join(root, "alpha-3f9a2c", "presence"),
-				endedFolder: path.join(root, "alpha-3f9a2c", "ended"),
 			},
 			{
 				projectKey: "zeta-aaaaaa",
 				eventsFolder: path.join(root, "zeta-aaaaaa", "events"),
 				presenceFolder: path.join(root, "zeta-aaaaaa", "presence"),
-				endedFolder: path.join(root, "zeta-aaaaaa", "ended"),
 			},
 		]);
 	});
@@ -57,21 +55,6 @@ describe("listProjectFolders", () => {
 	it("answers [] for a missing root and creates nothing", async () => {
 		expect(await listProjectFolders()).toEqual([]);
 		expect(existsSync(resolveRoot().root)).toBe(false);
-	});
-
-	it("lists an explicit root instead of the app-data root", async () => {
-		const explicit = path.join(appData, "elsewhere");
-		await mkdir(path.join(explicit, "alpha-3f9a2c"), { recursive: true });
-		await mkdir(path.join(resolveRoot().root, "zeta-aaaaaa"), { recursive: true });
-
-		expect(await listProjectFolders({ root: explicit })).toEqual([
-			{
-				projectKey: "alpha-3f9a2c",
-				eventsFolder: path.join(explicit, "alpha-3f9a2c", "events"),
-				presenceFolder: path.join(explicit, "alpha-3f9a2c", "presence"),
-				endedFolder: path.join(explicit, "alpha-3f9a2c", "ended"),
-			},
-		]);
 	});
 
 	it("propagates a read error other than a missing root", async () => {

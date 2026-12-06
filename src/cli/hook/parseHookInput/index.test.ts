@@ -6,7 +6,7 @@ import isSessionId from "@/util/runtimePaths/shared/isSessionId/index.js";
 
 const valid = { session_id: "abc-123", hook_event_name: "Stop" };
 
-/** The zod schema `parseHookInput` replaced, copied verbatim from git HEAD: the recorded rules. */
+/** The zod schema `parseHookInput` replaced, copied from git HEAD (plus `source`, which the hook now reads): the recorded rules. */
 const reference = z
 	.object({
 		session_id: z.string().refine(isSessionId),
@@ -14,6 +14,7 @@ const reference = z
 		transcript_path: z.string().max(1024).optional(),
 		cwd: z.string().optional(),
 		reason: z.string().optional(),
+		source: z.string().optional(),
 		tool_name: z.string().optional(),
 		tool_input: z.unknown().optional(),
 		tool_response: z.unknown().optional(),
@@ -42,9 +43,28 @@ describe("parseHookInput", () => {
 	});
 });
 
+describe("parseHookInput source", () => {
+	it("keeps a non-empty string source", () => {
+		expect(parseHookInput(JSON.stringify({ ...valid, source: "clear" }))).toMatchObject({ source: "clear" });
+	});
+
+	it.each([
+		["an empty string", ""],
+		["a number", 1],
+		["null", null],
+		["an object", { a: 1 }],
+	])("drops a source that is %s without refusing the input", (_label, source) => {
+		const input = parseHookInput(JSON.stringify({ ...valid, source }));
+
+		expect(input).not.toBeNull();
+		expect(input).not.toHaveProperty("source");
+	});
+});
+
 describe("parseHookInput agrees with the zod schema it replaced", () => {
 	const withKey = (key: string, value: unknown) => JSON.stringify({ ...valid, [key]: value });
 	const optionalStrings = ["transcript_path", "cwd", "reason", "tool_name"] as const;
+	// `source` is left out of the string-typing rows: a non-string source is dropped, where the zod schema refused it.
 
 	const table: Array<[string, string]> = [
 		["the minimal input", JSON.stringify(valid)],
@@ -55,6 +75,7 @@ describe("parseHookInput agrees with the zod schema it replaced", () => {
 				transcript_path: "/t.jsonl",
 				cwd: "/p",
 				reason: "clear",
+				source: "clear",
 				tool_name: "Bash",
 				tool_input: { command: "ls" },
 				tool_response: { ok: true },

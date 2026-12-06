@@ -15,7 +15,7 @@ const faked = {
 	linkNames: new Map<string, string[]>(),
 };
 
-vi.mock("@/service/observer/event/record/move/index.js", () => ({
+vi.mock("@/service/session/records/record/move/index.js", () => ({
 	default: vi.fn(async () => ({ logged: "written", delivered: false })),
 }));
 
@@ -49,7 +49,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 import * as mocked from "node:fs/promises";
-import recordMove from "@/service/observer/event/record/move/index.js";
+import recordMove from "@/service/session/records/record/move/index.js";
 
 const { default: prepare } = await import("./prepare/index.js");
 const { default: move } = await import("./index.js");

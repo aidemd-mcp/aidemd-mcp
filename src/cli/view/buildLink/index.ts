@@ -1,5 +1,5 @@
 import buildViewLink from "@/observer/buildViewLink/index.js";
-import read from "@/service/observer/event/read/index.js";
+import read from "@/service/session/records/read/index.js";
 import resolve from "@/util/runtimePaths/resolve/index.js";
 
 /**

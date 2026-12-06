@@ -13,7 +13,7 @@ const B = "beta-bbbbbb";
 const C = "gamma-cccccc";
 
 function makeStarted({ sessionId, root }: { sessionId: string; root?: string }): ObserverEvent {
-	return { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId, seq: 1, pid: 1, kind: "session_started", ...(root !== undefined && { projectRoot: root }) };
+	return { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId, seq: 1, pid: 1, kind: "orchestration_began", ...(root !== undefined && { projectRoot: root }) };
 }
 
 const HELD: HeldSession[] = [

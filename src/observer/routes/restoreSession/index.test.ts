@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ObserverContext } from "../../types/index.js";
 
-vi.mock("@/service/observer/event/restore/index.js", () => ({ default: vi.fn() }));
-vi.mock("@/service/observer/event/readLiveness/index.js", () => ({ default: vi.fn(async () => ({ sessions: {}, unlinked: [] })) }));
+vi.mock("@/service/session/records/restore/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readLiveness/index.js", () => ({ default: vi.fn(async () => ({ sessions: {}, unlinked: [] })) }));
 
-import restoreSessionLog from "@/service/observer/event/restore/index.js";
+import restoreSessionLog from "@/service/session/records/restore/index.js";
 import restoreSession from "./index.js";
 
 const mockRestore = restoreSessionLog as ReturnType<typeof vi.fn>;

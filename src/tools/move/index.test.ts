@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 
 vi.setConfig({ testTimeout: 30_000 });
 
-vi.mock("@/service/observer/event/record/move/index.js", () => ({
+vi.mock("@/service/session/records/record/move/index.js", () => ({
 	default: vi.fn(async () => ({ logged: "written", delivered: false })),
 }));
 
@@ -36,7 +36,7 @@ vi.mock("./carryOut/index.js", async (importOriginal) => {
 	return { default: vi.fn(actual.default) };
 });
 
-import recordMove from "@/service/observer/event/record/move/index.js";
+import recordMove from "@/service/session/records/record/move/index.js";
 import scan from "@/util/scan/index.js";
 import carryOut from "./carryOut/index.js";
 import formatResult from "./formatResult/index.js";

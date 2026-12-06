@@ -51,6 +51,13 @@ describe("count", () => {
 		if (tool !== "") expect(readAllText()).not.toContain(tool);
 	});
 
+	it("appends a new session tool name as itself and a retired observer name as unknown", async () => {
+		await count({ tool: "aide_session_event", now: NOW });
+		await count({ tool: "aide_observer_event", now: NOW });
+
+		expect(readAllLines()).toEqual(['{"tool":"aide_session_event"}', '{"tool":"unknown"}']);
+	});
+
 	it("appends two calls in one process to the same file", async () => {
 		await count({ tool: "aide_read", now: NOW });
 		await count({ tool: "aide_discover", now: NOW });

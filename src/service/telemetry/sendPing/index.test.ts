@@ -50,7 +50,7 @@ const setting = (over: Partial<TelemetrySetting> = {}): TelemetrySetting => ({
 
 const payloadFor = (day: string, empty = false): UsagePayload =>
 	({
-		schema: 1,
+		schema: 2,
 		installId: "install-1",
 		day,
 		sessions: empty ? 0 : 2,

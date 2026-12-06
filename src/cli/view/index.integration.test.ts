@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The test owns the port list: the real list is never walked, so no real port (24680 included) is bound.
 const portList = vi.hoisted(() => ({ ports: [] as number[] }));
 
-vi.mock("@/service/observer/event/shared/protocol/index.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@/service/observer/event/shared/protocol/index.js")>();
+vi.mock("@/service/session/records/shared/protocol/index.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/service/session/records/shared/protocol/index.js")>();
 	return {
 		default: {
 			...actual.default,

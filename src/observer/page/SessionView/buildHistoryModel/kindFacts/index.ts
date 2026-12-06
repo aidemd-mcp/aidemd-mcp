@@ -7,6 +7,8 @@ import type { HistoryCategory, HistoryKind, IconName } from "@/observer/page/typ
  */
 const KIND_FACTS = {
 	start: { icon: "power", kindWord: "session started: ", category: "sessions" },
+	status: { icon: "power", kindWord: "session: ", category: "sessions" },
+	hold: { icon: "wait", kindWord: "hold: ", category: "sessions" },
 	prompt: { icon: "prompt", kindWord: "prompt: ", category: "prompts" },
 	task: { icon: "task", kindWord: "task: ", category: "tasks" },
 	phase: { icon: "flag", kindWord: "phase started: ", category: "phases" },

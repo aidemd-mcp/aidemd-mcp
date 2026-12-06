@@ -40,4 +40,4 @@ To clear a plan, brief or todo list first, set it to `abandoned` with `aide_fron
 - Nothing changes without a confirm code from a preview of exactly this state.
 - A move either completes or leaves the project as it was. If something could not be put back, the report names it.
 - It never raises an approval and never edits the session record.
-- It records the finished move for the observer itself, when the session has reported its start. Agents never report one, and a move never fails because the observer could not be told.
+- It records the finished move in the session log itself, when this session ran /aide ([aide_orchestration_begin](./aide_orchestration_begin.md)). Agents never report one, and a move never fails because the observer could not be told.

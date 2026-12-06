@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/service/observer/event/shared/readObserverRecord/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/shared/readObserverRecord/index.js", () => ({ default: vi.fn() }));
 
-import readObserverRecord from "@/service/observer/event/shared/readObserverRecord/index.js";
+import readObserverRecord from "@/service/session/records/shared/readObserverRecord/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import findRunningObserver from "./index.js";
 

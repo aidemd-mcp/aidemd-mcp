@@ -15,7 +15,14 @@ function makeEvent(fields: Record<string, unknown> & { kind: ObserverEvent["kind
 
 describe("labelEvent — one label per kind", () => {
 	it.each([
-		["session_started", { kind: "session_started" }, "Session started"],
+		["started", { kind: "started", by: "hook" }, "Session opened"],
+		["orchestration_began", { kind: "orchestration_began" }, "Orchestration began"],
+		["closed", { kind: "closed", how: "end_hook" }, "Session closed"],
+		["reopened", { kind: "reopened", by: "prompt" }, "Session reopened"],
+		["halted", { kind: "halted", holders: [{ sessionId: "abc" }] }, "Held: another session is open"],
+		["halt_cleared", { kind: "halt_cleared", holders: [{ sessionId: "abc" }] }, "Hold lifted"],
+		["cleared", { kind: "cleared", fromClaudeSessionId: "a", toClaudeSessionId: "b" }, "Conversation cleared (/clear)"],
+		["compacted", { kind: "compacted" }, "Conversation compacted"],
 		["prompt", { kind: "prompt", text: "Fix the tree" }, 'You: "Fix the tree"'],
 		["task picked", { kind: "task", slug: "fix-tree", title: "Fix the tree", action: "picked" }, "Task picked: Fix the tree"],
 		["task picked without title", { kind: "task", slug: "fix-tree", action: "picked" }, "Task picked: fix-tree"],
@@ -106,10 +113,64 @@ describe("labelEvent — detail", () => {
 
 	it("lists the reported session fields that are present", () => {
 		const row = labelEvent({
-			event: makeEvent({ kind: "session_started", projectRoot: "/p", kanbanTag: "tag" }),
+			event: makeEvent({ kind: "orchestration_began", projectRoot: "/p", kanbanTag: "tag" }),
 		});
 
 		expect(row.detail).toEqual({ text: "Project root: /p\nKanban tag: tag" });
+	});
+
+	it("gives an orchestration_began that reported nothing no detail", () => {
+		expect(labelEvent({ event: makeEvent({ kind: "orchestration_began" }) })).toEqual({ label: "Orchestration began" });
+	});
+
+	it.each([
+		["hook", "Opened by the session-start hook"],
+		["server", "Opened by aide_orchestration_begin"],
+	])("says who opened a session (%s)", (by, text) => {
+		expect(labelEvent({ event: makeEvent({ kind: "started", by }) }).detail).toEqual({ text });
+	});
+
+	it("says a session closed by its end hook", () => {
+		expect(labelEvent({ event: makeEvent({ kind: "closed", how: "end_hook" }) }).detail).toEqual({
+			text: "Closed by its end hook",
+		});
+	});
+
+	it("names the session that closed another on the user's yes", () => {
+		const row = labelEvent({
+			event: makeEvent({ kind: "closed", how: "other_session", bySessionId: "0123456789abcdef" }),
+		});
+
+		expect(row.detail).toEqual({ text: "Closed from session 01234567 on the user's yes" });
+	});
+
+	it.each([
+		["prompt", "Reopened by a prompt"],
+		["tool_call", "Reopened by a tool call"],
+		["report", "Reopened by a report"],
+		["session_start", "Reopened by a session start"],
+	])("says what reopened a session (%s)", (by, text) => {
+		expect(labelEvent({ event: makeEvent({ kind: "reopened", by }) }).detail).toEqual({ text });
+	});
+
+	it.each(["halted", "halt_cleared"] as const)("lists every holder of a %s line, one per line, with the full id", (kind) => {
+		const row = labelEvent({
+			event: makeEvent({
+				kind,
+				holders: [{ sessionId: "0123456789abcdef" }, { claudeSessionId: "fedcba9876543210" }],
+			}),
+		});
+
+		expect(row.detail).toEqual({
+			text: "session 01234567 (0123456789abcdef)\nconversation fedcba98 (fedcba9876543210)",
+		});
+	});
+
+	it("gives clear and compaction lines no detail", () => {
+		expect(
+			labelEvent({ event: makeEvent({ kind: "cleared", fromClaudeSessionId: "a", toClaudeSessionId: "b" }) }).detail,
+		).toBeUndefined();
+		expect(labelEvent({ event: makeEvent({ kind: "compacted" }) }).detail).toBeUndefined();
 	});
 
 	it("carries the task slug, the file and the message as detail", () => {

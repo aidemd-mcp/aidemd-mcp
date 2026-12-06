@@ -1,9 +1,26 @@
 import type { ObserverEvent } from "@/types/index.js";
+import type { SessionRef } from "@/service/session/types/index.js";
 import type { HistoryRow } from "../../types/index.js";
 import PHASE_LABELS from "../../shared/phaseLabels/index.js";
 import baseName from "@/util/baseName/index.js";
 import firstLine from "@/util/firstLine/index.js";
 import formatDuration from "../formatDuration/index.js";
+import describeRef from "./describeRef/index.js";
+
+/** What brought a closed session back, as the `reopened` detail reads it. */
+const REOPENED_BY = {
+	prompt: "Reopened by a prompt",
+	tool_call: "Reopened by a tool call",
+	report: "Reopened by a report",
+	session_start: "Reopened by a session start",
+} as const;
+
+/** One line per holder: its short name, with the full id as recorded in parentheses. */
+function describeHolders(holders: SessionRef[]): string {
+	return holders
+		.map((ref) => `${describeRef({ ref })} (${"sessionId" in ref ? ref.sessionId : ref.claudeSessionId})`)
+		.join("\n");
+}
 
 /**
  * Describes one event as a single history line, plus the detail the page shows
@@ -19,15 +36,36 @@ export default function labelEvent({
 	startedAt?: string;
 }): Pick<HistoryRow, "label" | "detail"> {
 	switch (event.kind) {
-		case "session_started": {
+		case "started":
+			return {
+				label: "Session opened",
+				detail: { text: event.by === "hook" ? "Opened by the session-start hook" : "Opened by aide_orchestration_begin" },
+			};
+		case "orchestration_began": {
 			const lines = [
 				event.projectRoot ? `Project root: ${event.projectRoot}` : null,
 				event.kanbanTag ? `Kanban tag: ${event.kanbanTag}` : null,
-				event.brainPath ? `Brain folder: ${event.brainPath}` : null,
 			].filter((line): line is string => line !== null);
-			if (lines.length === 0) return { label: "Session started" };
-			return { label: "Session started", detail: { text: lines.join("\n") } };
+			if (lines.length === 0) return { label: "Orchestration began" };
+			return { label: "Orchestration began", detail: { text: lines.join("\n") } };
 		}
+		case "closed": {
+			const text =
+				event.how === "end_hook" || event.bySessionId === undefined
+					? "Closed by its end hook"
+					: `Closed from ${describeRef({ ref: { sessionId: event.bySessionId } })} on the user's yes`;
+			return { label: "Session closed", detail: { text } };
+		}
+		case "reopened":
+			return { label: "Session reopened", detail: { text: REOPENED_BY[event.by] } };
+		case "halted":
+			return { label: "Held: another session is open", detail: { text: describeHolders(event.holders) } };
+		case "halt_cleared":
+			return { label: "Hold lifted", detail: { text: describeHolders(event.holders) } };
+		case "cleared":
+			return { label: "Conversation cleared (/clear)" };
+		case "compacted":
+			return { label: "Conversation compacted" };
 		case "prompt":
 			return { label: `You: "${firstLine({ text: event.text, ellipsis: true })}"`, detail: { text: event.text } };
 		case "task": {

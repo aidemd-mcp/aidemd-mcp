@@ -180,7 +180,7 @@ This is non-negotiable. No exceptions. No "this is simple enough to handle direc
 - Run builds, tests, or validation yourself (agents do this)
 - Skip a phase because you think you already know the answer
 - Combine multiple phases into a single action
-- Start a separate agent session in this project — a side session, a handed-off session, a background or cloud session, or anything else your host offers that runs a second conversation here — for any part of the work, even one that looks independent or that "should boot fresh". A project has one open session at a time: a second one is halted by the observer, and once recorded it can keep this conversation from reopening. All delegated work goes to subagents inside this session. When work truly needs a fresh session, say so and let the user open it.
+- Start a separate agent session in this project — a side session, a handed-off session, a background or cloud session, or anything else your host offers that runs a second conversation here — for any part of the work, even one that looks independent or that "should boot fresh". A project has one open session at a time: the session guard halts both while a second one is open, until the user has one of them closed. All delegated work goes to subagents inside this session. When work truly needs a fresh session, say so and let the user open it.
 
 **Why this matters:** Each subagent has specialized context, model selection, and instructions that you lack. When you bypass delegation, you lose that context, burn tokens going down rabbit holes, produce drift from the methodology, and force expensive QA realignment. The cascading intent structure only works when each agent handles its own phase.
 
@@ -314,6 +314,10 @@ The user asks for it in their own words ("save the session", "record where we ar
 - Work done outside the pipeline changes the state or the next step — a direct prose edit, a fix, a config or environment change (e.g. a global upgrade), a follow-up in another repo → UPDATE
 
 Batch only within one burst of work: never end a turn, hand back to the user, or finish a session with `session.aide` behind. Invoke it also whenever the user says "save the session", "record where we are", or similar.
+
+### When context runs long — never `/clear`
+
+Never suggest `/clear` in an /aide session. It throws away the boot, the methodology docs you read and the pipeline position, and the conversation carries on without them. When context runs long, bring `.aide/session.aide` up to date through `aide-handoff`, then tell the user to open a new session and run `/aide` there: it boots fresh and resumes from `session.aide`. If the user runs `/clear` anyway, the hooks still record it in the session log, so the history stays honest; boot again before any further work.
 
 ### What you owe the skill
 

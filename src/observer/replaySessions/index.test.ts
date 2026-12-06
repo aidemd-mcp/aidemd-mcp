@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/service/observer/event/read/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/read/index.js", () => ({ default: vi.fn() }));
 
-import read from "@/service/observer/event/read/index.js";
+import read from "@/service/session/records/read/index.js";
 import replaySessions from "./index.js";
 
 const mockRead = read as ReturnType<typeof vi.fn>;

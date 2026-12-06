@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 
 /**
  * The one list of the observer's routes: each route's handler name, method, path pattern

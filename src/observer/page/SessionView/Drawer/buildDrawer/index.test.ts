@@ -80,7 +80,7 @@ describe("buildDrawer", () => {
 
 		it("is linked by a task event of the followed session, with the session's start worded as `<day> HH:MM`", () => {
 			const events = [
-				makeEvent({ seq: 1, ts: EARLIER, kind: "session_started" }),
+				makeEvent({ seq: 1, ts: EARLIER, kind: "orchestration_began" }),
 				makeEvent({ seq: 2, ts: EARLIER, kind: "task", slug: "fix-it", action: "picked" }),
 			];
 			const drawer = buildDrawer({ item: { kind: "task", slug: "fix-it" }, source, context: makeContext({ events }) });

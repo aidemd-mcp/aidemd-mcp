@@ -2,10 +2,10 @@
 scope: src/service/session/check
 alignment: unreviewed
 approval: approved
-description: "The one-open-session check run by the session start and every report: HALT while another session of the project is open, clean otherwise, recording when each hold starts and ends."
+description: "The one-open-session check run by orchestration begin and every report: HALT while another session of the project is open, clean otherwise, recording when each hold starts and ends."
 intent: >
   The one-open-session check, and the only thing that gates work in a
-  session. The session start and every report run it.
+  session. Orchestration begin and every report run it.
   It answers HALT while another session of the project is open, naming
   it, and clean otherwise. A HALT only reports that two sessions are open:
   the caller's session stays started and open, nothing is undone, and work
@@ -15,17 +15,17 @@ intent: >
   the cause.
 outcomes:
   desired:
-    - A start or report that finds another open session of the project answers HALT, naming that session and saying one of the two must be closed before work continues in either. Otherwise it answers clean.
-    - A HALT changes nothing but recording the hold, so the caller's start stays recorded and its session open, and the first report after one of the two sessions closes comes back clean with no second start.
+    - An orchestration begin or report that finds another open session of the project answers HALT, naming that session and saying one of the two must be closed before work continues in either. Otherwise it answers clean.
+    - A HALT changes nothing but recording the hold, so the caller's /aide-run mark stays recorded and its session open, and the first report after one of the two sessions closes comes back clean with no second orchestration begin.
     - The caller's own conversation never counts as another open session, however many processes it spans, so a session never halts itself.
     - The verdict is the same whether or not an observer page is running, read from the per-user session records only.
-    - When the records cannot be read, the check answers with its own error naming the cause, distinct from both HALT and clean.
+    - When the records cannot be read at all, the check answers with its own error naming the cause, distinct from both HALT and clean; one session's missing or unreadable status counts as that session open.
     - The first check that finds another open session records the hold starting in the caller's log, naming the session holding the lock, and the first clean check after it records the hold ending, naming that same session. Each of two open sessions records its own hold naming the other, and the checks between record nothing.
   undesired:
     - A caller refused for good, or turned away because another session started or worked later, instead of told to wait until one of two open sessions is closed.
-    - A HALT read as the session not having started, so the start is called or recorded again, or the caller's start or session is undone or marked closed.
+    - A HALT read as the session not having started, so orchestration begin is called or recorded again, or the caller's /aide-run mark or session is undone or marked closed.
     - Work admitted in either session while two sessions of the project are open, or a closed session counted as open so a project with one open session halts.
     - A verdict decided by anything but the session records, such as the observer page being up or down, or unreadable records answered as clean or as a page problem.
-    - A check that deletes any record or closes any session, a start or report that skips it, or a second gate beside it that blocks work the check found clean.
+    - A check that deletes any record or closes any session, an orchestration begin or report that skips it, or a second gate beside it that blocks work the check found clean.
     - A hold recorded on every report instead of once at its start and once at its end, a hold or its end left unrecorded, or either recorded without naming the session holding the lock.
 ---

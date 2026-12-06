@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import routeTable from "../../shared/routeTable/index.js";
 import sendJson from "../../shared/sendJson/index.js";
 import sendPage from "../../shared/sendPage/index.js";

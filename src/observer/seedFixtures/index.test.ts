@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import readBoard from "@/service/observer/kanban/board/read/index.js";
-import { schema } from "@/service/observer/event/shared/schema/index.js";
+import { schema } from "@/service/session/records/shared/schema/index.js";
 import parseBrainAide from "@/service/parseBrainAide/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import seedFixtures from "./index.js";
@@ -39,7 +39,7 @@ function makeScenario(overrides: Partial<FixtureScenario["project"]> = {}): Fixt
 			files: { ".aide/intent.aide": "root\n" },
 			board: { kanbanTag: "aidemd-mcp", tasks: [{ column: "todo", slug: "a-task", title: "A task", priority: "p2", type: "feature" }] },
 			reportRoot: true,
-			sessions: [{ pid: "live", events: [{ offsetMin: 4, kind: "session_started" }] }],
+			sessions: [{ pid: "live", events: [{ offsetMin: 4, kind: "orchestration_began" }] }],
 			...overrides,
 		},
 	};
@@ -62,8 +62,10 @@ describe("seedFixtures", () => {
 		expect((await stat(join(workDir, "building", "brain", "kanban", "aidemd-mcp", "board", "todo", "a-task.md"))).isFile()).toBe(true);
 
 		const log = await readFile(join(appDataRoot, only.projectKey, "events", `${only.sessionIds[0]}.jsonl`), "utf-8");
-		const [started] = log.trimEnd().split("\n").map((line) => schema.parse(JSON.parse(line)));
-		expect(started).toMatchObject({ kind: "session_started", projectRoot: only.projectRoot, kanbanTag: "aidemd-mcp" });
+		const lines = log.trimEnd().split("\n").map((line) => schema.parse(JSON.parse(line)));
+		expect(lines.map((line) => line.kind)).toEqual(["started", "orchestration_began"]);
+		const started = lines[1];
+		expect(started).toMatchObject({ kind: "orchestration_began", projectRoot: only.projectRoot, kanbanTag: "aidemd-mcp" });
 		expect(started).not.toHaveProperty("brainPath");
 
 		const config = await parseBrainAide(only.projectRoot);
@@ -71,13 +73,13 @@ describe("seedFixtures", () => {
 		expect(await readBoard({ reported: { kanbanTag: "aidemd-mcp" }, projectRoot: only.projectRoot })).toMatchObject({ state: "available" });
 	});
 
-	it("writes each session's presence and ended mark, and every logged line passes the v2 schema", async () => {
+	it("writes each session's presence and its closed line, and every logged line passes the v2 schema", async () => {
 		vi.mocked(scenarios).mockReturnValue([
 			makeScenario({
 				sessions: [
-					{ pid: "live", presence: { state: "waiting", minutesAgo: 2 }, events: [{ offsetMin: 4, kind: "session_started" }] },
-					{ pid: "dead", ended: true, events: [{ offsetMin: 90, kind: "session_started" }, { offsetMin: 80, kind: "pipeline_started", pipeline: "a-task", phase: "spec" }] },
-					{ pid: "live", events: [{ offsetMin: 3, kind: "session_started" }] },
+					{ pid: "live", presence: { state: "waiting", minutesAgo: 2 }, events: [{ offsetMin: 4, kind: "orchestration_began" }] },
+					{ pid: "dead", closedHow: "end_hook", events: [{ offsetMin: 90, kind: "orchestration_began" }, { offsetMin: 80, kind: "pipeline_started", pipeline: "a-task", phase: "spec" }] },
+					{ pid: "live", events: [{ offsetMin: 3, kind: "orchestration_began" }] },
 				],
 			}),
 		]);
@@ -87,12 +89,19 @@ describe("seedFixtures", () => {
 
 		const [waiting, ended, bare] = only.sessionIds;
 		expect(await readdir(join(appDataRoot, only.projectKey, "presence"))).toEqual([`fixture-${waiting}.json`]);
-		expect(await readdir(join(appDataRoot, only.projectKey, "ended"))).toEqual([`${ended}.json`]);
+		await expect(stat(join(appDataRoot, only.projectKey, "ended"))).rejects.toMatchObject({ code: "ENOENT" });
 		expect(bare).toBeDefined();
-		for (const sessionId of only.sessionIds) {
+		const kindsOf = async (sessionId: string) => {
 			const log = await readFile(join(appDataRoot, only.projectKey, "events", `${sessionId}.jsonl`), "utf-8");
-			for (const line of log.trimEnd().split("\n")) expect(schema.parse(JSON.parse(line)).v).toBe(2);
-		}
+			return log.trimEnd().split("\n").map((line) => {
+				const event = schema.parse(JSON.parse(line));
+				expect(event.v).toBe(2);
+				return event.kind;
+			});
+		};
+		expect((await kindsOf(ended)).at(-1)).toBe("closed");
+		expect(await kindsOf(waiting)).not.toContain("closed");
+		expect(await kindsOf(bare)).not.toContain("closed");
 	});
 
 	it("leaves an uninstalled project's root empty and reports no root when reportRoot is false", async () => {

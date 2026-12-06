@@ -1,5 +1,5 @@
-import buildSessionPath from "@/service/observer/event/shared/buildSessionPath/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import buildSessionPath from "@/service/session/records/shared/buildSessionPath/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 
 /**
  * Builds the link the user opens: the observer's home when no view is named, otherwise that

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { RuntimeFacts, UsageCounts } from "@/service/telemetry/types/index.js";
 import buildPayload from "./index.js";
 
-const SCHEMA_1_KEYS = [
+const SCHEMA_2_KEYS = [
 	"schema",
 	"installId",
 	"day",
@@ -39,15 +39,15 @@ function makeCounts(overrides: Partial<UsageCounts> = {}): UsageCounts {
 }
 
 describe("buildPayload", () => {
-	it("lists keys in the schema-1 order", () => {
+	it("lists keys in the schema-2 order", () => {
 		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime: makeRuntime(), counts: makeCounts() });
-		expect(Object.keys(payload)).toEqual(SCHEMA_1_KEYS);
+		expect(Object.keys(payload)).toEqual(SCHEMA_2_KEYS);
 	});
 
 	it("carries the envelope, runtime facts and counts through", () => {
 		const counts = makeCounts();
 		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime: makeRuntime(), counts });
-		expect(payload).toMatchObject({ schema: 1, installId: "id-1", day: "2026-12-02", aidemdVersion: "0.26.0", launch: "global", os: "win32", node: 22, sessions: 3 });
+		expect(payload).toMatchObject({ schema: 2, installId: "id-1", day: "2026-12-02", aidemdVersion: "0.26.0", launch: "global", os: "win32", node: 22, sessions: 3 });
 		expect(payload.qa).toEqual(counts.qa);
 	});
 
@@ -55,14 +55,14 @@ describe("buildPayload", () => {
 		const counts = { ...makeCounts(), leaked: "secret" } as UsageCounts;
 		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime: makeRuntime(), counts });
 		expect(payload).not.toHaveProperty("leaked");
-		expect(Object.keys(payload)).toEqual(SCHEMA_1_KEYS);
+		expect(Object.keys(payload)).toEqual(SCHEMA_2_KEYS);
 	});
 
 	it("drops an extra property planted on runtime", () => {
 		const runtime = { ...makeRuntime(), hostname: "my-box" } as RuntimeFacts;
 		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime, counts: makeCounts() });
 		expect(payload).not.toHaveProperty("hostname");
-		expect(Object.keys(payload)).toEqual(SCHEMA_1_KEYS);
+		expect(Object.keys(payload)).toEqual(SCHEMA_2_KEYS);
 	});
 
 	it("passes a null install id through for the status preview", () => {
@@ -70,10 +70,10 @@ describe("buildPayload", () => {
 		expect(payload.installId).toBeNull();
 	});
 
-	it("serializes with no key outside the schema-1 list", () => {
+	it("serializes with no key outside the schema-2 list", () => {
 		const counts = { ...makeCounts(), leaked: 1 } as UsageCounts;
 		const runtime = { ...makeRuntime(), execPath: "/usr/bin/node" } as RuntimeFacts;
 		const parsed = JSON.parse(JSON.stringify(buildPayload({ day: "2026-12-02", installId: "id-1", runtime, counts })));
-		expect(Object.keys(parsed)).toEqual(SCHEMA_1_KEYS);
+		expect(Object.keys(parsed)).toEqual(SCHEMA_2_KEYS);
 	});
 });

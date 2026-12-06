@@ -1,8 +1,10 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
-import { schema } from "@/service/observer/event/shared/presencePing/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
+import { schema } from "@/service/session/records/shared/presencePing/index.js";
 import isProjectKey from "@/util/runtimePaths/isProjectKey/index.js";
 import announceSessions from "../../shared/announceSessions/index.js";
 import broadcastProjects from "../../shared/broadcastProjects/index.js";
+import ingestChangedLogs from "../../shared/ingestChangedLogs/index.js";
+import ingestConversation from "../../shared/ingestConversation/index.js";
 import sendJson from "../../shared/sendJson/index.js";
 import type { RouteInput } from "../../types/index.js";
 import readJsonBody from "../postEvent/readJsonBody/index.js";
@@ -16,8 +18,11 @@ const PING_BODY_LIMIT = 4_096;
  * `protocol.projectHeader` header and is checked before the body is read, the content type must be
  * `application/json`, and the body is read with the same reader under a 4 096-byte limit and parsed
  * with the presence ping schema (strict). An accepted ping answers 202; then, once the store is
- * ready, a project the store holds gets its sessions and status pushed, and any other project gets
- * the home list pushed. A ping never writes a file, and a failed push is written to stderr only.
+ * ready, the pinging conversation's log is ingested into the store (the hook's lines reach the live
+ * page this way), then every other log of the project that grew since it was last read (a closing
+ * another session appended, a hookless host's server-written start or reopening); then a project the store holds gets its sessions and status
+ * pushed, and any other project gets the home list pushed. A ping never writes a file, and a failed ingest or push is
+ * written to stderr only.
  */
 export default async function postPresence({ req, res, ctx }: RouteInput): Promise<void> {
 	const header = req.headers[protocol.projectHeader];
@@ -57,6 +62,8 @@ export default async function postPresence({ req, res, ctx }: RouteInput): Promi
 	if (!ctx.store.isReady()) return;
 
 	try {
+		await ingestConversation({ ctx, projectKey, claudeSessionId: parsed.data.claudeSessionId });
+		await ingestChangedLogs({ ctx, projectKey });
 		if (ctx.store.sessions({ projectKey }).length > 0) {
 			await announceSessions({ ctx, projectKey });
 		} else {

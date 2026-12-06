@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 /**

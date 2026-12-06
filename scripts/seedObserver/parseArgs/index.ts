@@ -1,6 +1,6 @@
 import type { FixtureSet } from "@/observer/seedFixtures/types/index.js";
 import parsePort from "@/observer/shared/parsePort/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import refuse from "../refuse/index.js";
 import parseSet from "./parseSet/index.js";
 

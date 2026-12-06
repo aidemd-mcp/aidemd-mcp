@@ -1,4 +1,4 @@
-import type { ObserverEventInput } from "@/service/observer/event/shared/schema/index.js";
+import type { BeginInput, ObserverEventInput } from "@/service/session/records/shared/schema/index.js";
 import type { FixtureEvent, TimelineCut } from "@/observer/seedFixtures/types/index.js";
 import clockOffset from "@/observer/seedFixtures/scenarios/shared/clockOffset/index.js";
 import handoffTasks from "@/observer/seedFixtures/scenarios/shared/handoffTasks/index.js";
@@ -23,7 +23,7 @@ const LAST_AT = {
 } as const satisfies Record<TimelineCut, string>;
 
 /** One history row of the handoff, as the event that would have produced it, at its clock time. */
-type Entry = { at: string; event: ObserverEventInput };
+type Entry = { at: string; event: ObserverEventInput | ({ kind: "orchestration_began" } & BeginInput) };
 
 const GATE_APPROVE = "Approve plan.aide for src/tools/score (9 steps).";
 
@@ -52,7 +52,7 @@ const TIMEOUT_ERROR =
  * handoff names no module for Synthesize; the event needs one, so it carries the pipeline's.
  */
 const COMMON: Entry[] = [
-	{ at: "14:02:00", event: { kind: "session_started" } },
+	{ at: "14:02:00", event: { kind: "orchestration_began" } },
 	{ at: "14:02:10", event: { kind: "prompt", text: FIRST_PROMPT } },
 	{ at: "14:03:11", event: { kind: "task", slug: TASK.slug, title: TASK.title, action: "picked", column: "In Progress" } },
 	{ at: "14:03:12", event: { kind: "pipeline_started", pipeline: PIPELINE, phase: "spec" } },
@@ -142,7 +142,7 @@ function isResearch({ event }: Entry): boolean {
 /**
  * The handoff's main session as fixture events, cut at the named point and aged so the cut's last event
  * happened `lastAgoMin` minutes ago, with every earlier event spaced as the handoff's clock spaces it. The
- * first event is `session_started`; the writer fills its root, tag and brain folder. The handoff's `Done`
+ * first event is `orchestration_began`; the writer fills its root, tag and brain folder. The handoff's `Done`
  * row is not an event and is left out. With `skipResearch` the Research phase is replaced by one
  * `phase_skipped` at the time it would have started, so the rail shows a skipped cell.
  */

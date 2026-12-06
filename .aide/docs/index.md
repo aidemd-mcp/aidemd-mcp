@@ -39,6 +39,8 @@ The orchestrator (`/aide`) delegates to these agents by name. Each agent gets fr
 
 AIDE ships twenty canonical skills that `aide_init` installs to `.claude/skills/`. Only `aide` is user-invocable: the user types `/aide` and talks to the agent, and every other skill is hidden from the `/` menu (`user-invocable: false`) yet still runs whenever a request matches its description. AIDE ships no slash commands.
 
+`/clear` is not recommended inside an `/aide` session: it drops the boot, the methodology docs and the pipeline position. When context runs long, open a new session and run `/aide` there; it resumes from `.aide/session.aide`. A `/clear` that is run is still recorded by the hooks, so the session history stays honest.
+
 | Skill | Purpose |
 |---|---|
 | `study-playbook` | Navigate the coding playbook top-down to load conventions before writing or reviewing code |

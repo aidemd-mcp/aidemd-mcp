@@ -1,5 +1,5 @@
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
-import readObserverRecord from "@/service/observer/event/shared/readObserverRecord/index.js";
+import readObserverRecord from "@/service/session/records/shared/readObserverRecord/index.js";
 import type { RunningObserver } from "../types/index.js";
 import probeIndex from "./probeIndex/index.js";
 
@@ -10,7 +10,7 @@ import probeIndex from "./probeIndex/index.js";
  * actually running, not the record's claim. The `port` is the record's `port`, else the one
  * its `address` names (a record written by an older observer has none; brief commitment #98). Takes no project: one observer serves every project,
  * so a start from any project finds the one that runs. Used by `startObserver`'s single-instance
- * check, `takeOver` and the `aide_observer_start` tool, so they never disagree. Never throws;
+ * check, `takeOver` and the session tools' page probe (`tools/session/shared/probePage`), so they never disagree. Never throws;
  * any failure means "not running".
  */
 export default async function findRunningObserver(): Promise<RunningObserver | null> {

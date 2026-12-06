@@ -7,7 +7,6 @@ import path from "node:path";
 
 import resolveSessionLog from "@/util/runtimePaths/resolveSessionLog/index.js";
 import resolveArchivedLog from "@/util/runtimePaths/resolveArchivedLog/index.js";
-import resolveEndedMark from "@/util/runtimePaths/resolveEndedMark/index.js";
 import resolvePresenceFile from "@/util/runtimePaths/resolvePresenceFile/index.js";
 import readSessionLogs from "./index.js";
 
@@ -69,7 +68,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	vi.doUnmock("@/service/observer/event/readArchive/index.js");
+	vi.doUnmock("@/service/session/records/readArchive/index.js");
 	vi.resetModules();
 	vi.unstubAllEnvs();
 	await rm(home, { recursive: true, force: true });
@@ -106,7 +105,7 @@ describe("readSessionLogs", () => {
 		await archived(KEY_A, SESSION_2);
 		await archived(KEY_B, SESSION_1);
 		await writeAt(
-			resolveEndedMark({ projectKey: KEY_A, id: SESSION_2 }),
+			path.join(root, KEY_A, "ended", `${SESSION_2}.json`),
 			JSON.stringify({ v: 1, sessionId: SESSION_2, endedAt: "2026-11-22T09:30:00.000Z", endedBy: "user" }),
 		);
 		await writeAt(
@@ -125,7 +124,7 @@ describe("readSessionLogs", () => {
 		await archived(KEY_B, SESSION_2);
 		const failure = new Error("archive unreadable");
 		vi.resetModules();
-		vi.doMock("@/service/observer/event/readArchive/index.js", () => ({
+		vi.doMock("@/service/session/records/readArchive/index.js", () => ({
 			default: vi.fn(async ({ projectKey }: { projectKey: string }) => {
 				if (projectKey === KEY_B) throw failure;
 				return [];

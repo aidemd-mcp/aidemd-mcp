@@ -6,7 +6,7 @@ import buildErrorDrawer from "./buildErrorDrawer/index.js";
 import buildPhaseFinishedDrawer from "./buildPhaseFinishedDrawer/index.js";
 import buildPromptDrawer from "./buildPromptDrawer/index.js";
 import buildQaDrawer from "./buildQaDrawer/index.js";
-import buildSessionStartedDrawer from "./buildSessionStartedDrawer/index.js";
+import buildOrchestrationBeganDrawer from "./buildOrchestrationBeganDrawer/index.js";
 
 /**
  * The drawer of one held event, by kind: a prompt, a commit, a finished phase, a QA verdict, an
@@ -33,8 +33,8 @@ export default function buildEventDrawer({
 			return buildQaDrawer({ event, context, todoText });
 		case "error":
 			return buildErrorDrawer({ event, context });
-		case "session_started":
-			return buildSessionStartedDrawer({ event, context });
+		case "orchestration_began":
+			return buildOrchestrationBeganDrawer({ event, context });
 		case "release":
 			return {
 				kind: "Release",

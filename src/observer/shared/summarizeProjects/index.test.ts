@@ -6,7 +6,7 @@ import summarizeProjects from "./index.js";
 const DEAD_PID = 2_147_483_646;
 
 function started({ ts, root }: { ts: string; root?: string }): ObserverEvent {
-	return { v: 2, ts, sessionId: "s", seq: 1, pid: DEAD_PID, kind: "session_started", ...(root !== undefined && { projectRoot: root }) } as ObserverEvent;
+	return { v: 2, ts, sessionId: "s", seq: 1, pid: DEAD_PID, kind: "orchestration_began", ...(root !== undefined && { projectRoot: root }) } as ObserverEvent;
 }
 
 function prompt({ ts, seq }: { ts: string; seq: number }): ObserverEvent {
@@ -18,7 +18,7 @@ function held({ projectKey, sessionId, events }: { projectKey: string; sessionId
 }
 
 function makeLiveness(overrides: Partial<SessionLiveness> = {}): SessionLiveness {
-	return { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false, ...overrides };
+	return { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false, heldBy: null, transcriptClosed: false, ...overrides };
 }
 
 /** One report per project holding every given session, each judged by `pick` (working unless it says otherwise). */
@@ -46,7 +46,7 @@ describe("summarizeProjects", () => {
 		expect(projects[0].sessions.map((s) => s.sessionId)).toEqual(["c1"]);
 	});
 
-	it("takes the root from the newest session_started only, never filling from an older one", () => {
+	it("takes the root from the newest orchestration_began only, never filling from an older one", () => {
 		const sessions = [
 			held({ projectKey: "a-aaaaaa", sessionId: "old", events: [started({ ts: "2026-01-01T00:00:00.000Z", root: "/old" })] }),
 			held({ projectKey: "a-aaaaaa", sessionId: "new", events: [started({ ts: "2026-01-01T01:00:00.000Z" })] }),
@@ -63,7 +63,7 @@ describe("summarizeProjects", () => {
 			held({ projectKey: "a-aaaaaa", sessionId: "old", events: [started({ ts: "2026-01-01T00:00:00.000Z", root: "/a" })] }),
 			held({ projectKey: "b-bbbbbb", sessionId: "other", events: [started({ ts: "2026-01-01T05:00:00.000Z", root: "/b" })] }),
 		];
-		const ended = makeLiveness({ state: "ended", endedBy: "user" });
+		const ended = makeLiveness({ state: "ended", closedHow: "end_hook" });
 		const waiting = makeLiveness({ state: "waiting" });
 
 		const projects = summarizeProjects({

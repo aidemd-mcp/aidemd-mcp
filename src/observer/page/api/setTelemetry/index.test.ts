@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import setTelemetry from "./index.js";
 
 afterEach(() => {

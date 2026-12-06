@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { ObserverEvent } from "@/types/index.js";
 import hasActivity from "./index.js";
 
-function event(kind: "session_started" | "prompt" | "phase_started" | "task" | "file_written" | "commit" | "error"): ObserverEvent {
+function event(kind: "orchestration_began" | "started" | "closed" | "halted" | "cleared" | "prompt" | "phase_started" | "task" | "file_written" | "commit" | "error"): ObserverEvent {
 	const base = { v: 1, ts: "2026-01-01T09:00:00.000Z", sessionId: "s1", pid: 1, seq: 1 } as const;
 	switch (kind) {
-		case "session_started":
+		case "orchestration_began":
 			return { ...base, kind };
+		case "started":
+			return { ...base, kind, by: "hook" };
+		case "closed":
+			return { ...base, kind, how: "end_hook" };
+		case "halted":
+			return { ...base, kind, holders: [{ sessionId: "s2" }] };
+		case "cleared":
+			return { ...base, kind, fromClaudeSessionId: "c1", toClaudeSessionId: "c2" };
 		case "prompt":
 			return { ...base, kind, text: "go" };
 		case "phase_started":
@@ -25,10 +33,15 @@ function event(kind: "session_started" | "prompt" | "phase_started" | "task" | "
 describe("hasActivity", () => {
 	it("is false with no event, or only the opening and prompts", () => {
 		expect(hasActivity({ events: [] })).toBe(false);
-		expect(hasActivity({ events: [event("session_started"), event("prompt")] })).toBe(false);
+		expect(hasActivity({ events: [event("orchestration_began"), event("prompt")] })).toBe(false);
+	});
+
+	it("is false for a conversation that only opened and closed (the guard's lines are not activity)", () => {
+		expect(hasActivity({ events: [event("started"), event("closed")] })).toBe(false);
+		expect(hasActivity({ events: [event("started"), event("halted"), event("cleared")] })).toBe(false);
 	});
 
 	it.each(["phase_started", "task", "file_written", "commit", "error"] as const)("is true once a %s event exists", (kind) => {
-		expect(hasActivity({ events: [event("session_started"), event(kind)] })).toBe(true);
+		expect(hasActivity({ events: [event("orchestration_began"), event(kind)] })).toBe(true);
 	});
 });

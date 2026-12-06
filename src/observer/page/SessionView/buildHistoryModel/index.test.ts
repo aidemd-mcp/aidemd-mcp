@@ -24,7 +24,7 @@ function modelOf({ events, sessions = [], focus = "s1" }: { events: ObserverEven
 }
 
 const ONE_SESSION: ObserverEvent[] = [
-	event({ kind: "session_started", seq: 1, projectRoot: "/work/app", kanbanTag: "app", ts: local({ hour: 14, minute: 2 }) }),
+	event({ kind: "orchestration_began", seq: 1, projectRoot: "/work/app", kanbanTag: "app", ts: local({ hour: 14, minute: 2 }) }),
 	event({ kind: "phase_started", seq: 2, phase: "build", agent: "aide-implementor", module: "src/a", ts: local({ hour: 14, minute: 3 }) }),
 	event({ kind: "file_written", seq: 3, path: "/work/app/src/a/x.ts", action: "created", ts: local({ hour: 14, minute: 4 }) }),
 	event({ kind: "file_written", seq: 4, path: "src/a/y.ts", action: "updated", ts: local({ hour: 14, minute: 4, second: 30 }) }),
@@ -37,7 +37,7 @@ describe("buildHistoryModel", () => {
 
 		expect(total).toBe(5);
 		expect(rows.map((row) => [row.time, row.kind, row.label])).toEqual([
-			["14:02", "start", "Session started"],
+			["14:02", "start", "Orchestration began"],
 			["14:03", "phase", "Build started"],
 			["14:05", "step", "Plan step checked · 1/3"],
 		]);

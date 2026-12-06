@@ -100,11 +100,11 @@ export type RuntimeFacts = {
 };
 
 /**
- * The daily ping, payload schema version 1: the contract with the AIDEMD Cloud listener.
+ * The daily ping, payload schema version 2: the contract with the telemetry listener; version 2 renames the three session tools' keys in `toolCalls`.
  * `Id` is `string` when sent and `string | null` for the status preview before an id exists.
  */
 export type UsagePayload<Id extends string | null = string> = {
-	schema: 1;
+	schema: 2;
 	installId: Id;
 	day: string;
 } & RuntimeFacts &

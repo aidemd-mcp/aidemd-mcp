@@ -18,7 +18,7 @@ function drawerOf({ events, seq, todoText = null }: { events: ObserverEvent[]; s
 describe("buildEventDrawer", () => {
 	it("draws a prompt: its time in the kind, the first line as title, the session start as meta, the whole text as one block", () => {
 		const events = [
-			makeEvent({ seq: 1, ts: T("02"), kind: "session_started" }),
+			makeEvent({ seq: 1, ts: T("02"), kind: "orchestration_began" }),
 			makeEvent({ seq: 2, ts: T("03"), kind: "prompt", text: "Pick up the next p1.\n\nIf the spec is misaligned, fix it first." }),
 		];
 		expect(drawerOf({ events, seq: 2 })).toEqual({
@@ -125,7 +125,7 @@ describe("buildEventDrawer", () => {
 	});
 
 	it("draws a session start with what it reported, each field only when reported", () => {
-		const events = [makeEvent({ seq: 1, ts: T("02"), kind: "session_started", projectRoot: "/work/app", kanbanTag: "aidemd" })];
+		const events = [makeEvent({ seq: 1, ts: T("02"), kind: "orchestration_began", projectRoot: "/work/app", kanbanTag: "aidemd" })];
 		expect(drawerOf({ events, seq: 1 })).toEqual({
 			kind: "Session started",
 			title: `Session ${clock(T("02"))}`,
@@ -147,7 +147,7 @@ describe("buildEventDrawer", () => {
 	});
 
 	it("has no Reported block for a session start that reported nothing", () => {
-		expect(drawerOf({ events: [makeEvent({ seq: 1, ts: T("02"), kind: "session_started" })], seq: 1 })!.blocks).toEqual([]);
+		expect(drawerOf({ events: [makeEvent({ seq: 1, ts: T("02"), kind: "orchestration_began" })], seq: 1 })!.blocks).toEqual([]);
 	});
 
 	it("draws a release: the version as a mono title and the time", () => {

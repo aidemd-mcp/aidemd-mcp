@@ -9,8 +9,14 @@ import {
 import RETIRED_FILES from "./index.js";
 
 describe("RETIRED_FILES", () => {
-	it("lists the 13 retired command files", () => {
-		expect(RETIRED_FILES).toHaveLength(13);
+	it("lists the 13 retired command files and the 3 retired session tool pages", () => {
+		expect(RETIRED_FILES).toHaveLength(16);
+		expect(RETIRED_FILES.filter((entry) => entry.hostDir === "commandDir")).toHaveLength(13);
+		expect(RETIRED_FILES.filter((entry) => entry.hostDir === "docHubDir").map((entry) => entry.repoPath)).toEqual([
+			".aide/reference/tools/aide_observer_start.md",
+			".aide/reference/tools/aide_observer_event.md",
+			".aide/reference/tools/aide_observer_end_session.md",
+		]);
 	});
 
 	it("gives every hostPath a folder segment so removal never targets the framework folder", () => {

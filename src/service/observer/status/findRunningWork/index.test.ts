@@ -26,7 +26,7 @@ function makeSession(sessionId: string, state: SessionLiveness["state"] = "worki
 		lastEventAt: iso(MINUTE),
 		eventCount: 1,
 		pid: 100,
-		liveness: { state, lastActivityAt: iso(MINUTE), quietMinutes: 1, maybeStuck: false },
+		liveness: { state, lastActivityAt: iso(MINUTE), quietMinutes: 1, maybeStuck: false, heldBy: null, transcriptClosed: false },
 		reported: null,
 	};
 }

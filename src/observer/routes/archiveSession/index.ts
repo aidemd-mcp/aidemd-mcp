@@ -1,4 +1,4 @@
-import archiveSessionLog from "@/service/observer/event/archive/index.js";
+import archiveSessionLog from "@/service/session/records/archive/index.js";
 import announceSessions from "../../shared/announceSessions/index.js";
 import findProject from "../../shared/findProject/index.js";
 import sendJson from "../../shared/sendJson/index.js";

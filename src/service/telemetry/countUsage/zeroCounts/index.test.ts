@@ -13,6 +13,8 @@ describe("zeroCounts", () => {
 		expect(counts.qa).toEqual({ passed: 0, issues: 0 });
 		expect(Object.keys(counts.toolCalls).sort()).toEqual([...toolNames, "unknown"].sort());
 		expect(Object.values(counts.toolCalls).every((n) => n === 0)).toBe(true);
+		expect(counts.toolCalls).toMatchObject({ aide_orchestration_begin: 0, aide_session_event: 0, aide_session_end: 0 });
+		expect(counts.toolCalls).not.toHaveProperty("aide_observer_start");
 		expect(counts.agents).toEqual({ "claude-code": 0, cursor: 0, other: 0 });
 		expect(counts.sessionLength).toEqual({ "<5m": 0, "5-15m": 0, "15-60m": 0, "1-3h": 0, "3h+": 0 });
 		expect(counts.phasesPerSession).toEqual({ "0": 0, "1-2": 0, "3-5": 0, "6-10": 0, "11+": 0 });

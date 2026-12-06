@@ -13,7 +13,7 @@ import type { FixtureSet, SeededFixtures } from "./types/index.js";
  * Seeds every fixture scenario of the given set for the QA observer: per scenario a project folder under
  * `<workDir>/<id>/`, its files when installed, its board under `<workDir>/<id>/brain/kanban` (or a
  * kanban folder that is never created) with the project's brain config declaring that folder, and one event
- * log per session in the app-data root, plus the presence file and ended mark of each session that has them. Writes only
+ * log per session in the app-data root, plus the presence file of each session that has one (a closed session carries its `closed` line in its log). Writes only
  * under `workDir` and the app-data root the caller put in the environment, and throws before writing
  * anything when that root is not `appDataRoot`, so a mis-set environment can never seed the user's own
  * folder. Never starts an observer.

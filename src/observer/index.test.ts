@@ -11,9 +11,10 @@ import listProjectFolders from "@/util/runtimePaths/listProjectFolders/index.js"
 import resolve from "@/util/runtimePaths/resolve/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import resolveEventLog from "@/util/runtimePaths/resolveEventLog/index.js";
-import touchPresence from "@/service/observer/event/touchPresence/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
-import writeEndedMark from "@/service/observer/event/shared/writeEndedMark/index.js";
+import touchPresence from "@/service/session/records/touchPresence/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
+import appendStatus from "@/service/session/records/shared/appendStatus/index.js";
+import { build } from "@/service/session/records/shared/statusLine/index.js";
 import findRunningObserver from "./findRunningObserver/index.js";
 import startObserver from "./index.js";
 import buildViewLink from "./buildViewLink/index.js";
@@ -59,8 +60,8 @@ vi.mock("@/service/telemetry/consent/persistOffSwitch/index.js", () => ({
 vi.mock("./locatePageAssets/index.js", () => ({ default: () => pageAssets.folder }));
 vi.mock("@/util/readPackageVersion/index.js", () => ({ default: () => observerVersion.value }));
 
-vi.mock("@/service/observer/event/read/index.js", async (importOriginal) => {
-	const original = await importOriginal<typeof import("@/service/observer/event/read/index.js")>();
+vi.mock("@/service/session/records/read/index.js", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/service/session/records/read/index.js")>();
 	return {
 		default: async (input: Parameters<typeof original.default>[0]) => {
 			await replayGate.wait();
@@ -378,27 +379,24 @@ function makeEvent({
 function makeStartedEvent({
 	sessionId,
 	root,
-	brainPath,
 	kanbanTag,
 	pid = process.pid,
 	ts = new Date(Date.UTC(2026, 0, 1, 0, 0, 1)).toISOString(),
 }: {
 	sessionId: string;
 	root?: string;
-	brainPath?: string;
 	kanbanTag?: string;
 	pid?: number;
 	ts?: string;
 }): Record<string, unknown> {
 	return {
-		v: 1,
+		v: 2,
 		ts,
 		sessionId,
 		seq: 1,
 		pid,
-		kind: "session_started",
+		kind: "orchestration_began",
 		...(root !== undefined && { projectRoot: root }),
-		...(brainPath !== undefined && { brainPath }),
 		...(kanbanTag !== undefined && { kanbanTag }),
 	};
 }
@@ -417,10 +415,11 @@ async function seedSession({
 	await writeFile(resolveEventLog({ projectRoot: root, sessionId }), `${body}\n`);
 }
 
-/** Writes the ended mark of a session the way the end-session tool does, so the recording side judges it ended. */
+/** Appends the `closed` line the end hook writes to a session's log, so the recording side judges it ended. */
 async function markEnded({ sessionId, root = projectRoot }: { sessionId: string; root?: string }): Promise<void> {
 	const { projectKey } = await create({ projectRoot: root });
-	await writeEndedMark({ projectKey, mark: { v: 1, sessionId, endedAt: new Date().toISOString(), endedBy: "user" } });
+	const line = build({ logId: sessionId, pid: process.pid, now: Date.now(), fields: { kind: "closed", how: "end_hook" } });
+	if (!(await appendStatus({ projectKey, logId: sessionId, line }))) throw new Error(`closed line was not appended for ${sessionId}`);
 }
 
 /** Records a Stop hook linked to a session, so the recording side judges it waiting. The ping fails silently when no observer runs. */
@@ -432,7 +431,6 @@ async function markWaiting({ sessionId, root = projectRoot }: { sessionId: strin
 		state: "waiting",
 		at: new Date().toISOString(),
 		linkSessionId: sessionId,
-		endsObserverSession: false,
 	});
 	if (!outcome.written) throw new Error(`presence was not written: ${outcome.detail ?? "unchanged"}`);
 }
@@ -1048,7 +1046,7 @@ describe("startObserver project views", () => {
 			await note({ brain: override, slug: "override-task" });
 			await writeKanbanConfig({ projectRoot: rootA, kanbanFolder: join(brainA, "kanban") });
 			await writeKanbanConfig({ projectRoot: rootB, kanbanFolder: join(brainB, "kanban") });
-			// Newer than the session_started the beforeEach seeded, so these two are each project's newest.
+			// Newer than the orchestration_began the beforeEach seeded, so these two are each project's newest.
 			const LATER = "2026-06-01T00:00:00.000Z";
 			const sessionA2 = "20260101T000001Z-a2a2a2";
 			const sessionB2 = "20260101T000001Z-b2b2b2";
@@ -1154,7 +1152,7 @@ describe("startObserver project views", () => {
 
 		const listed = await send({ port, path: `/api/projects/${keyA}/sessions`, token });
 		const states = Object.fromEntries(
-			(json(listed).data as { sessions: { sessionId: string; liveness: { state: string; endedBy?: string } }[] }).sessions.map((s) => [
+			(json(listed).data as { sessions: { sessionId: string; liveness: { state: string; closedHow?: string } }[] }).sessions.map((s) => [
 				s.sessionId,
 				s.liveness,
 			]),
@@ -1162,7 +1160,7 @@ describe("startObserver project views", () => {
 
 		expect(states[sessionA]).toMatchObject({ state: "working" });
 		expect(states[waiting]).toMatchObject({ state: "waiting" });
-		expect(states[ended]).toMatchObject({ state: "ended", endedBy: "user" });
+		expect(states[ended]).toMatchObject({ state: "ended", closedHow: "end_hook" });
 
 		expect((await send({ port, method: "POST", path: `/api/projects/${keyA}/sessions/${ended}/archive`, token })).status).toBe(200);
 		const archive = await send({ port, path: `/api/projects/${keyA}/archive`, token });
@@ -1189,7 +1187,7 @@ describe("startObserver project views", () => {
 		expect(sessions).toContain(sessionA);
 	});
 
-	type Listing = { projectKey: string; projectRoot: string | null; lastEventAt: string | null; sessions: { sessionId: string; liveness: { state: "working" | "waiting" | "ended"; endedBy?: string } }[] };
+	type Listing = { projectKey: string; projectRoot: string | null; lastEventAt: string | null; sessions: { sessionId: string; liveness: { state: "working" | "waiting" | "ended"; closedHow?: string } }[] };
 
 	async function readProjects({ port, token }: { port: number; token: string }): Promise<Listing[]> {
 		const reply = await send({ port, path: "/api/projects", token });

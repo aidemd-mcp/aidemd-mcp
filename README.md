@@ -26,8 +26,9 @@ Learn more at [aidemd.dev](https://aidemd.dev).
 - **[Skills and subagents for each phase](https://aidemd.dev/learn/claude-code-subagents-pipeline/)** — `/aide` drives spec → research → synthesize → plan → build → QA → fix, handing each phase to its own specialized agent with a fresh context
 - **[MCP toolkit](https://aidemd.dev/docs/tools/)** — tools that let agents map, read, scaffold and validate the cascading intent tree of `.aide` spec files and keep every file in its canonical format
 - **[The brain](https://aidemd.dev/brain/)** — `brain.aide` connects your projects to a central task board and coding playbook on the backend you choose, so agents follow your team's conventions
-- **[The observer](https://aidemd.dev/observer/)** — a local page showing every project's live sessions and pipeline progress, allowing one open session per project so sessions never collide
-- **[Claude Code hooks](https://aidemd.dev/docs/hooks/)** — report each session's activity and end to the observer, so it always knows which sessions are really running
+- **[The session guard](https://aidemd.dev/observer/)** — every conversation keeps a session log outside the project, and every aide session tool checks it, allowing one open session per project so sessions never collide
+- **[The observer](https://aidemd.dev/observer/)** — a local page that reads those logs and shows every project's live sessions and pipeline progress
+- **[Claude Code hooks](https://aidemd.dev/docs/hooks/)** — open, close and reopen each conversation's session log, record `/clear` and compaction, and start the observer page when it is down
 
 New to the ideas behind it? Read about [intent-driven engineering](https://aidemd.dev/learn/intent-driven-engineering/), [spec-driven vs intent-driven development](https://aidemd.dev/learn/spec-driven-vs-intent-driven-development/), [spec-kit alternatives](https://aidemd.dev/learn/spec-kit-alternatives/), [MCP servers for development workflow](https://aidemd.dev/learn/mcp-server-for-development-workflow/) and [AIDE as an open-source agentic SDLC framework](https://aidemd.dev/learn/open-source-agentic-sdlc-framework/).
 
@@ -197,14 +198,16 @@ After `npm i -g @aidemd-mcp/aidemd-mcp`:
 - [`aide_brain`](https://aidemd.dev/docs/tools/aide_brain/) — Read-only entry point to the brain config, returning one section of the host's config or the bundled template, the section contract, or a structural check of a draft config.
 - [`aide_init`](https://aidemd.dev/docs/tools/aide_init/) — Installs AIDE into a project one category at a time, writing new files itself and asking before anything is overwritten.
 - [`aide_upgrade`](https://aidemd.dev/docs/tools/aide_upgrade/) — Finds where the project's AIDE files have drifted from the version it runs and applies, one category at a time, only what the user confirms.
-- [`aide_observer_start`](https://aidemd.dev/docs/tools/aide_observer_start/) — Starts the observer, or reuses the running one, and halts the session if another session of the same project is open.
-- [`aide_observer_event`](https://aidemd.dev/docs/tools/aide_observer_event/) — Reports one action of the session to the observer, recorded first in the session's own log outside the project and then shown live.
-- [`aide_observer_end_session`](https://aidemd.dev/docs/tools/aide_observer_end_session/) — Ends another open session of the project after the user approves, so a HALT can be cleared.
+- [`aide_orchestration_begin`](https://aidemd.dev/docs/tools/aide_orchestration_begin/) — Records that this session ran /aide and checks that no other session of the same project is open.
+- [`aide_session_event`](https://aidemd.dev/docs/tools/aide_session_event/) — Records one action of the session in its own log outside the project, re-checks that no other session of the project is open, and shows it live.
+- [`aide_session_end`](https://aidemd.dev/docs/tools/aide_session_end/) — Closes another open session of the project after the user approves, so a HALT can be cleared.
 <!-- aide-tools:end -->
 
 ## Getting Started
 
 After adding the server to your MCP client, ask your agent to run `aide_init` to bootstrap the AIDE methodology into your project. This installs the methodology docs, agents and skills, and wires everything up. Then type `/aide` and tell the agent what you want.
+
+`/clear` is not recommended inside an `/aide` session: it drops the boot, the methodology docs and the pipeline position. When context runs long, open a new session and run `/aide` there; it resumes from `.aide/session.aide`. A `/clear` that is run is still recorded by the hooks, so the session history stays honest.
 
 Then try: "Scaffold an intent spec for my authentication module" — the agent will use `aide_discover` to map your project and `aide_scaffold` to create the spec in the right place with the right naming conventions.
 

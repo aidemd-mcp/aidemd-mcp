@@ -4,10 +4,10 @@ import type { NowCardModel } from "@/observer/page/types/index.js";
 
 /**
  * The card for a session that has opened but started no phase: it says so and when the session
- * started (the focused session's `session_started` event, else the first one held; no part when none).
+ * started (the focused session's `orchestration_began` event, else the first one held; no part when none).
  */
 export default function buildEmpty({ events, focus, now }: { events: ObserverEvent[]; focus: string | null; now: Date }): NowCardModel {
-	const started = events.filter((event) => event.kind === "session_started");
+	const started = events.filter((event) => event.kind === "orchestration_began");
 	const opening = started.find((event) => event.sessionId === focus) ?? started[0];
 	return {
 		kind: "empty",

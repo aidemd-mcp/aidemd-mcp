@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/service/observer/kanban/board/read/index.js", () => ({ default: vi.fn() }));
 vi.mock("@/service/observer/status/index.js", () => ({ default: vi.fn() }));
-vi.mock("@/service/observer/event/readLiveness/index.js", () => ({ default: vi.fn() }));
-vi.mock("@/service/observer/event/readArchive/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readLiveness/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readArchive/index.js", () => ({ default: vi.fn() }));
 
-import readArchive from "@/service/observer/event/readArchive/index.js";
-import readLiveness from "@/service/observer/event/readLiveness/index.js";
+import readArchive from "@/service/session/records/readArchive/index.js";
+import readLiveness from "@/service/session/records/readLiveness/index.js";
 import readBoard from "@/service/observer/kanban/board/read/index.js";
 import boardHints from "@/service/observer/kanban/shared/boardHints/index.js";
 import buildStatus from "@/service/observer/status/index.js";
@@ -21,7 +21,7 @@ const mockReadArchive = readArchive as ReturnType<typeof vi.fn>;
 const KEY = "p-aaaaaa";
 
 function makeStarted({ sessionId, ts, kanbanTag }: { sessionId: string; ts: string; kanbanTag: string }): ObserverEvent {
-	return { v: 1, ts, sessionId, seq: 1, pid: 1, kind: "session_started", kanbanTag };
+	return { v: 1, ts, sessionId, seq: 1, pid: 1, kind: "orchestration_began", kanbanTag };
 }
 
 function makePrompt({ sessionId, seq }: { sessionId: string; seq: number }): ObserverEvent {

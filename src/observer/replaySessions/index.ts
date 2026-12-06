@@ -1,4 +1,4 @@
-import read from "@/service/observer/event/read/index.js";
+import read from "@/service/session/records/read/index.js";
 import type { ProjectLog } from "@/types/index.js";
 import describeError from "@/util/describeError/index.js";
 

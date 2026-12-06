@@ -1,0 +1,86 @@
+---
+scope: src/service/session/records
+alignment: unreviewed
+approval: approved
+description: "Session records owned by the aide tools and hooks: each session's actions, holds, closings, reopenings and presence kept outside the project, read back in order, judged live or not and deleted."
+intent: >
+  The session guard's record of every session. Each action and move is stamped with time, session
+  and order, written first to the session's own log in per-user storage
+  outside the project, then to any running observer. Holds and status
+  changes are log lines too, naming the holder or how a session closed;
+  a project status index speeds reading but never decides. It judges
+  each session working, waiting, quiet and maybe stuck, or ended, never
+  ending one itself. Recording never fails or stalls the pipeline.
+  Sessions read back in true order; one ended session can be deleted alone.
+outcomes:
+  desired:
+    - Every reported action and every move lands in its session's own log as one small appended line, in per-user storage outside the host project, before any attempt to reach the observer, and recording returns promptly without error whatever fails. The reply says whether the observer received it, so the agent knows when it is not running.
+    - Every phase, gate, plan-step and QA report names its pipeline, and a pipeline's start with its starting phase, its finish as completed or abandoned, and every skipped phase with its reason are reports of their own, as are each hold's start and end, naming the session holding the lock, while a folder's move is recorded with its old and new path only by the move itself, once done, never by an agent's report. A session's log opens with its started line, written by its session-start hook or, where no hook did, by orchestration begin, which records in that same log one line marking that the session ran /aide, with exactly the project root and kanban tag the agent reported, never inferred or filled in, read back with the session, so a move before the session's log opens records nothing.
+    - A hook-reported start, prompt or tool call makes a session working, the agent stopping makes it waiting on the user, and only a closed status makes it ended; after 15 minutes with neither it is quiet and maybe stuck, never ended. Last activity is the newest of the hook time, the transcript's last write and the newest reported event or recorded move, and a host without hooks falls back to reported events and recorded moves.
+    - Reading lists every project that has recorded sessions, each with the project root and kanban tag from its newest /aide-run mark, or none while no session there has run /aide, and returns every recorded session of a project with its valid events in the order they happened, including each full prompt and logs that name no pipeline. A malformed line, or an event newer than the reader knows, is skipped, never fatal.
+    - Closing a session appends a closed status line to its log, with its time and how, by its end hook or from another session with the user's yes, naming that session, and deletes nothing. Any later activity in it, a prompt, a tool call or a report, appends a reopened line, so its one log holds its whole history in true time order with nothing merged from another file; deleting removes only the chosen ended session's record, never a live one.
+    - "A session's status is its newest status line, and only a newest closed line in the current format means closed; a finished transcript whose close never registered, no status line, an old ended mark or anything unreadable counts as open, so the check halts and the user is asked, the transcript being evidence an agent may show. A project status index holds each session's status for speed but is never the truth: the log line is written first, an entry is trusted only while its log is unchanged since, and a missing or unreadable index is rebuilt from the logs, no old record rewritten or deleted."
+  undesired:
+    - An event missing from history because the observer was off, unreachable or could not start, or a pipeline step that waits on, fails from or behaves differently because of recording, including recording itself starting the observer or anything else.
+    - Two appends mixing within one line of a session's log, presence written into it, a session's events read back out of order or lost across an end and a reopen, or any record written inside the host repo. One malformed or cut-off line, an event newer than the observer knows, or a log written before pipelines were named, making a whole session unreadable or hiding the sessions after it.
+    - Session metadata the agent never reported appearing in the log, a move that an agent reported or that did not happen, a move recorded in a session that has not started, or a second started line, second /aide-run mark or second log recorded for one session, such as when a stopped observer is brought back mid-session or orchestration begin runs in a conversation its hook already started.
+    - Activity in an ended session refused or lost, an ended session that sees a prompt, tool call or report left ended or shown ended, or a reopen or close missing from its history, or a close that does not say how. A hold recorded on every report rather than once at its start and once at its end, or a hold or its end that does not name the session holding the lock.
+    - A delete that removes more than the chosen session, touches any project file or removes a live session, an end or a reopen that deletes anything, or judging liveness that writes or deletes any record.
+    - A live, waiting or merely quiet session judged ended, a session closed by its transcript's closing record without the user's yes, a stale, lost or missing index entry making a session read closed, or liveness judged from anything but hook presence, its newest status line and last activity. A missing, unreadable or unrecognised transcript that makes reading fail, rather than leaving the judgement as it would be without it.
+---
+
+## Context
+
+The session records sit under every reporter and every reader. The session's own server appends the agent's reports, holds and each finished move; Claude Code's hook processes fire for every conversation in the project, /aide or not, open its log at its start, see it close or come back to life, and can be killed mid-write; another session may record this one closed on the user's yes. The observer, the one-open-session check, the home list and the delete control all read the records back and ask one question, is this session open, and the check asks it of every session of the project on every report.
+
+Two identities meet here, and they do not line up one to one. Claude Code names the conversation and keeps that name when the user resumes it, even in a fresh process after exit or archive, while a /clear gives the same process a new name; the Claude process id every hook receives stays the same across a /clear and differs between windows. Old logs stay readable, any line kind this version does not know skipped alone, and a project whose sessions all predate the update shows no root, board or kanban tag until a session runs /aide there.
+
+The records can also lie by omission. The end hook may be killed before it writes, leaving open a session that no longer exists. Claude Code's transcript then shows it finished with a closing record of its own, but it appends again on resume, its format is undocumented and can change, and it can run to tens of megabytes.
+
+## Strategy
+
+**Status is a line in the log, the one history.** Each start, closing and reopening is appended to the session's own log beside its reports, moves and holds, so history reads one file in true order with nothing merged. Each change is written once, by whoever sees it: a closing says how, naming the other session that wrote it on the user's yes; a reopening says what activity caused it; a hold is written when it starts and when it lifts, naming the holder, never per report.
+
+**The recorder stamps; one strict schema checks every line.** Time, session and order are stamped by the recorder, never supplied by the agent, and one schema validates at append, at read and at the observer's intake. The agent's intake is narrower: no moves, starts, holds, closings or reopenings. Every writer adds one short line in a single append, so no lock is needed; a line cut off by a killed writer, malformed or newer than the reader is skipped alone.
+
+**Record, then post; refuse only what records itself.** Recording appends, then posts with every failure swallowed, and the reply says whether the page received it. A report from a closed session is recorded, never refused, with its reopened line appended first, so history never has a hole and never shows activity in a session that reads closed. Only a report of a move, a start or an /aide run is refused, since each records itself.
+
+**The conversation is the identity; its hook opens its log.** The session-start hook creates the conversation's log with its started line; the server continues it, never opening a second, and creates it only where no hook did. Presence joins are only ever added, so a resumed conversation stays findable. A /clear renames the conversation inside one Claude process; the hook joins the new name to that process's log, matched exactly by the process id, never by timing, and records the clear as an event, as it does a compaction.
+
+**Status is the newest status line, never the last line.** Reports and holds follow status lines, and a report after a closing is what reopens it, so readers look back for the newest one. Only a newest closing in the current format means closed; anything else, including no status line, an old ended mark or an unreadable log, reads open, so the check halts and the user is asked. Presence then says working or waiting. The check, home list and delete refusal all ask this rule; judging writes nothing.
+
+**A project index answers fast, never decides.** The check judges every session on every report, so each project keeps one index of each session's status with a stamp of its log as it was then. The line goes to the log first, then the index; an entry is trusted only while its log is unchanged since, otherwise that log's newest status line is re-read, and a missing or unreadable index is rebuilt from the logs. A lost or stale update costs one read, never a wrong closed.
+
+**The transcript is evidence, never a verdict.** When its last record is the closing record of the conversation presence names while the log still reads open, the session stays open and keeps halting others; the transcript is what the agent may show the user, who is always asked before a closing is appended. Only the final record counts, read from the tail to stay cheap; a missing, unreadable or unrecognised transcript changes no judgement and never fails a read.
+
+## Good examples
+
+**Resumed in a fresh process.** The user exits at the plan gate; the end hook appends a closed line, saying so. Next morning they resume it in a fresh process and type a prompt; the hook finds the conversation's log through presence and appends the reopening, and history runs start, reports, closed, reopened, reports, in one file, in order.
+
+**Archived without its end.** The user archives a session waiting on them; its end hook dies unwritten, so its newest status line is still its start. Its transcript's last record is the closing record for that conversation, yet every reader judges it open and the next session halts; the agent shows the transcript, the user says yes, and one closed line naming the closing session is appended.
+
+**A hold in one span.** Session B is held by A for ten minutes across six reports. B's history shows one hold starting, naming A, and one hold lifting, naming A, with the six reports between them.
+
+## Bad examples
+
+**A join that forgets.** The hook overwrites presence's link with the resumed process's new observer session; the earlier session, left with no presence, reads quiet and maybe stuck and halts its own continuation.
+
+**An old mark trusted.** A reader takes a leftover ended mark as closed. The old checker wrote it from a transcript read the user never confirmed, so a session the user still meant to resume counts closed, and a new session starts work without asking.
+
+**An index trusted over its log.** A prompt reopens a closed session; the hook appends the reopened line and is killed before it updates the index. The check takes the index's closed entry without comparing its stamp, lets a second session work, and two sessions build the same project unchecked.
+
+## References
+
+- User decisions on hook presence, liveness from presence, last activity, ending a session, and named pipelines, relayed by the orchestrator (2026-11-25) -- decisions 2, 4 and 5
+- User answer that any open Claude session in the project halts a new one, reported or not, relayed by the orchestrator (2026-11-25) -- the first Context paragraph: every conversation of the project counts
+- User decisions on record-then-notify and the strict shared schema, relayed by the orchestrator (2026-11-22) -- decisions 2 and 3
+- User-approved design for a session whose end hook was killed (only the transcript's last record counting, read-only, failing safe), with real transcripts checked for the closing and resumed shapes, relayed by the orchestrator (2026-11-26) -- decision 7 and the third Context paragraph
+- Resume test run by the orchestrator: a desktop un-archive resumed one Claude session under a new observer session, the hook's link overwrote the earlier one, and the transcript kept one Claude session id across resumes (2026-11-26) -- the second Context paragraph, decision 4 and the first bad example
+- User decision on the session model (open until closed, any activity reopens with a reopened record, the server knowing its conversation), relayed by the orchestrator (2026-12-05) -- decisions 3 and 4 and the first good example
+- User decision that holds, reopenings and closings are recorded naming the lock holder, relayed by the orchestrator (2026-12-05) -- decision 1 and the third good example
+- User decision that a finished transcript is evidence only and the user is always asked before a close, relayed by the orchestrator (2026-12-05) -- decision 7 and the second good example
+- User decision that only a closed status in the current format counts as closed, an old ended mark or a missing or unreadable status reading open and halting, nothing rewritten or deleted, relayed by the orchestrator (2026-12-06) -- decision 5, the second Context paragraph and the second bad example
+- User decision that every start, closing and reopening is appended as a line to the session's own log, which has several writers and stays the single history, that status is the newest status line, and that one project status index speeds the check but is trusted only while each log is unchanged and is rebuilt from the logs when missing, relayed by the orchestrator (2026-12-06) -- decisions 1, 2, 4, 5 and 6, the first two good examples and the third bad example
+- User decision that every conversation gets a log from its hooks, /aide or not, opened by its session-start hook with a started line and continued by the server, relayed by the orchestrator (2026-12-06, #174) -- decision 4 and the first Context paragraph
+- User decisions of 2026-12-06 (#177, #178, #179, with #175 and the 2026-12-06 hook probe): orchestration begin writing one /aide-run mark with project root and kanban tag only; no code reading, mapping or counting deprecated names or records, unknown old line kinds skipped one at a time, a project whose sessions all predate the update showing no root, board or kanban tag until /aide runs there; /clear joined exactly by the Claude process id, /clear and compaction recorded as events, never a new log, second start or close; legacy carry and ended folder retired, relayed by the orchestrator -- the second Context paragraph, decisions 3 and 4 and the first good example
+- kanban/aidemd-mcp/in-progress/observer-session-stays-open-when-session-end-hook-is-killed -- the archive repro behind the third Context paragraph

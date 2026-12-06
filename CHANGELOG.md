@@ -14,9 +14,30 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 - `DO_NOT_TRACK=1` and `AIDEMD_TELEMETRY_DISABLED=1` turn telemetry off. Any AIDEMD process that sees either one saves "off" in your per-user setting, so an observer started without it stays off too; only `aidemd-mcp telemetry on` or the page's switch turns it back on.
 - Two new per-user files, outside every project: `telemetry.json` (the setting) and `telemetry/tally/` (one small file per server process per day, deleted after 7 days or once sent).
 
+- Three session tools replace the observer tools. `aide_orchestration_begin` is called once by `/aide`, first: it records that the session ran `/aide` and runs the one-open-session check. `aide_session_event` reports each action and re-checks on every report. `aide_session_end` closes another open session of the project after the user's yes. Every reply gives what the call recorded, then the verdict (`clean`, `HALT` or `ERROR`), then the page.
+- Every conversation gets a session log, whether or not it runs `/aide`: the session-start hook opens it, the end hook closes it, and a prompt or tool call in a closed conversation reopens it.
+- `/clear` and compaction are recorded in the session log. `/clear` keeps the conversation's one log: the hook joins the new session id to it by the Claude Code process id (`CLAUDE_PID`). `/clear` is still not recommended inside an `/aide` session; the agent asks you to open a new session instead.
+- A per-project status index (`status-index.json`, per-user, outside the project) makes the one-open-session check fast; it is a cache, rebuilt from the logs whenever it disagrees with them.
+- The observer page labels the new log lines (session opened, orchestration began, closed, reopened, held, hold lifted, cleared, compacted) and shows a held session as "Held · waiting on" the session that holds it.
+
 ### Changed
 
 - The `aide-orchestrator` skill now forbids starting a separate agent session in the project (a side, handed-off, background or cloud session). All delegated work runs in subagents inside the one session; when a fresh session is needed, the agent tells you and you open it.
+- The Claude Code hooks now start the observer page when it is down. No tool starts it any more, and whether it runs never changes the one-open-session verdict.
+- A HALT only informs: the session stays recorded and open, the agent tells you which other session holds the project and waits, and closing either one is always your call.
+- Whether a session is closed now comes from the newest status line in its log (`closed`, `reopened`). A session with no status line, an older log or an old ended mark reads open, so it is checked and you are asked, never closed silently.
+- The usage ping is contract version 2: its tool counts use the three new tool names (a call under an old name counts as `unknown`), and it counts only sessions that ran `/aide`.
+- A project whose installed `aide-observer` skill still calls `aide_observer_start` gets a note at server start asking the agent to upgrade the project's AIDE files first.
+- [migration] The tool reference pages `aide_observer_start`, `aide_observer_event` and `aide_observer_end_session` are replaced by `aide_orchestration_begin`, `aide_session_event` and `aide_session_end`.
+  - Detect: `.aide/reference/tools/aide_observer_start.md` is present in the project.
+  - Migrate: `aide_upgrade` with the `reference` category installs the three new pages and the updated `index.md`; its `retired` category removes the three `aide_observer_*` pages when they are unedited, and keeps and names any page the user changed.
+  - Confirm: once, as a batch.
+
+### Removed
+
+- The tools `aide_observer_start`, `aide_observer_event` and `aide_observer_end_session`. They have no aliases: a project still calling them must upgrade its AIDE files.
+- The one-time carry of per-user files from the old Windows folder `%LOCALAPPDATA%\aidemd`. Anything still there stays where it is and is no longer read.
+- The per-project `ended/` folder of ended marks. It is no longer created; old marks in it are left alone and not read.
 
 ## [0.25.1] - 2026-12-03
 

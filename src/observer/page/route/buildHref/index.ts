@@ -1,5 +1,5 @@
-import buildSessionPath from "@/service/observer/event/shared/buildSessionPath/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import buildSessionPath from "@/service/session/records/shared/buildSessionPath/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import type { HrefTarget } from "@/observer/page/types/index.js";
 import formatItem from "./formatItem/index.js";
 

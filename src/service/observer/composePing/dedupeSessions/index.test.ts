@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ObserverEvent } from "@/types/index.js";
-import type { SessionLog } from "@/service/observer/event/types/index.js";
+import type { SessionLog } from "@/service/session/records/types/index.js";
 import dedupeSessions from "./index.js";
 
 function makeEvent({ seq, kind = "prompt", sessionId = "s1" }: { seq: number; kind?: string; sessionId?: string }): ObserverEvent {
@@ -29,7 +29,7 @@ function makeLog({
 		started: null,
 		events,
 		skippedLines: 2,
-		liveness: { state: "ended", lastActivityAt: null, quietMinutes: 0, maybeStuck: false },
+		liveness: { state: "ended", lastActivityAt: null, quietMinutes: 0, maybeStuck: false, heldBy: null, transcriptClosed: false },
 		unreadable,
 	};
 }

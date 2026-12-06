@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import type { RunningObserver } from "../../types/index.js";
 
 const REQUEST_TIMEOUT_MS = 1_000;

@@ -1,5 +1,5 @@
 import type { IncomingMessage } from "node:http";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import type { GuardResult } from "./types/index.js";
 import matchesToken from "./matchesToken/index.js";
 

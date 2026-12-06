@@ -1,7 +1,7 @@
 ---
 scope: src/observer
 alignment: unreviewed
-approval: proposed
+approval: approved
 description: "Local web page, one per user per machine, showing every project's AIDE sessions live from the session records, posted events and hook presence pings, through a same-user endpoint."
 intent: >
   Where the user watches pipelines: one per user per machine, on the first
@@ -46,7 +46,7 @@ The address must be findable. Every session hands it out and open tabs hold it, 
 
 **Every request proves it came from this user's machine.** The observer listens on the loopback address only and refuses any request whose host is not that address and port, defeating a domain pointed at the local address. A post, presence ping or shutdown request must also carry the token kept in the user's own app data, and a post must be JSON; a cross-site page can do neither without a preflight the observer never grants.
 
-**Home lists projects; a session view stays inside its project.** The home view lists every project with recorded sessions, live and past. A session's view is built from the root its project's newest session reported, since the shared server has no project of its own; its board is the kanban folder that project's brain config declares, under the kanban tag that session reported, and a terminal kanban-folder override applies only to the project it was run from. Every file read resolves inside that root and is refused outside it, however written.
+**Home lists projects; a session view stays inside its project.** The home view lists every project with recorded sessions, live and past. A session's view is built from the root its project's newest /aide run reported, since the shared server has no project of its own, and has no root or board until one has; its board is the kanban folder that project's brain config declares, under the kanban tag that run reported, and a terminal kanban-folder override applies only to the project it was run from. Every file read resolves inside that root and is refused outside it, however written.
 
 **Reads rebuild; two requests write.** Each view is recomputed on every event, presence ping and page load from its project's files, every kept session's events, archived included, each session's liveness as the recording side judges it, and the board, never by watching files. A ping carries no state; the observer rereads presence from disk. Posts are validated and held in memory; the recording side stays the only writer. One write deletes an ended session, refused otherwise; the other records the user's Got it on the telemetry notice or their on/off choice in the per-user setting only.
 
@@ -72,3 +72,4 @@ The address must be findable. Every session hands it out and open tabs hold it, 
 - Telemetry flow agreed with the user, relayed by the orchestrator (2026-12-03) -- the observer writing the telemetry notice and on/off choice to the per-user setting and composing each finished day's send from its session records and the tool-call tally, in the background.
 - User answers to the telemetry brief's open questions, relayed by the orchestrator (2026-12-03) -- the notice recorded only on Got it, hourly checks, and every process persisting an env off switch it sees.
 - Observer feature parent spec and its event-log child spec (frontmatter) -- the recording side as the logs' only writer, file-first recording, and the rule that a live session cannot be deleted.
+- User decisions of 2026-12-06 (#177, #178, #179): the project root and kanban tag come only from the newest /aide-run mark, no deprecated record read, so a project whose sessions all predate the update shows no root, board or kanban tag until a session runs /aide there, relayed by the orchestrator -- the home and session-view decision

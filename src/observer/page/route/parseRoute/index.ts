@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import type { BoardView, PageRoute, SessionTab } from "@/observer/page/types/index.js";
 import parseItem from "@/observer/page/route/parseItem/index.js";
 

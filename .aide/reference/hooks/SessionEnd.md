@@ -1,22 +1,18 @@
 ---
 name: SessionEnd
-description: Fires when a Claude Code session ends; AIDE records the session as ended and closes its observer session.
+description: Fires when a Claude Code session ends; AIDE records the session as ended and closes its conversation's log.
 ---
 
 # SessionEnd
 
 ## When Claude Code sends it
 
-When the session ends: the user exits, closes or archives the session, logs out, runs `/clear`, or switches sessions with `/resume`. Claude Code sends the reason: `prompt_input_exit`, `logout`, `clear`, `resume` or `other` (archiving a session in the desktop app sends `other`).
-
-AIDE gives this hook up to 10 seconds, longer than Claude Code's default budget for end hooks, so closing or archiving a session doesn't cut it off before it records the end.
+When a session ends: the user exits, the window closes cleanly, or the session is replaced by `/clear` or a resume. Claude Code does not always send it; see [When a hook never runs](./index.md#when-a-hook-never-runs).
 
 ## What AIDE records
 
-The session's presence becomes **ended**, with the time.
-
-When the session is linked to an observer session, the hook also writes that observer session's ended mark, so the project is free for the next session. The exceptions are `clear` and `resume`: the same Claude Code session carries on, so its observer session stays open.
+The session's presence becomes **ended**, with the time. Then the hook writes one `closed` line, closed by its end hook, to the conversation's log, unless the session ended for `/clear` or a resume: the conversation carries on in those cases, so nothing is closed. A conversation already closed gets no second line.
 
 ## Effect on the observer
 
-The session shows as ended and no longer counts as the project's open session, so the next session's start is not halted by it. The end is not final: if the conversation is resumed later and no newer session has worked the project, it reopens.
+The conversation shows as closed by its end hook and no longer counts in the one-open-session check, so the next session of the project starts clean. If the user comes back to it, its next prompt or tool call reopens it.

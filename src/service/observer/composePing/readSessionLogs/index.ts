@@ -1,7 +1,7 @@
 import listProjectFolders from "@/util/runtimePaths/listProjectFolders/index.js";
-import read from "@/service/observer/event/read/index.js";
-import readArchive from "@/service/observer/event/readArchive/index.js";
-import type { SessionLog } from "@/service/observer/event/types/index.js";
+import read from "@/service/session/records/read/index.js";
+import readArchive from "@/service/session/records/readArchive/index.js";
+import type { SessionLog } from "@/service/session/records/types/index.js";
 
 /**
  * Reads every session log of every project, live and archived, flattened into

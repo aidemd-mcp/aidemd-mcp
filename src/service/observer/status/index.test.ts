@@ -54,7 +54,7 @@ function makeEvent(
 }
 
 function makeLiveness(state: SessionLiveness["state"] = "working"): SessionLiveness {
-	return { state, lastActivityAt: iso(MINUTE), quietMinutes: 1, maybeStuck: false };
+	return { state, lastActivityAt: iso(MINUTE), quietMinutes: 1, maybeStuck: false, heldBy: null, transcriptClosed: false };
 }
 
 /** Builds the status for the temp project; every session in the events is `working` unless `liveness` says otherwise. */

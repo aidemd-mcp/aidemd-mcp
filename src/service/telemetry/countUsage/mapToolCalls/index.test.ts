@@ -10,6 +10,13 @@ describe("mapToolCalls", () => {
 		expect(mapped).not.toHaveProperty("made_up");
 	});
 
+	it("counts a retired aide_observer_event name as unknown with no mapping to the new key", () => {
+		const mapped = mapToolCalls({ aide_observer_event: 5, aide_session_event: 2 });
+		expect(mapped.unknown).toBe(5);
+		expect(mapped.aide_session_event).toBe(2);
+		expect(mapped).not.toHaveProperty("aide_observer_event");
+	});
+
 	it("has every registered name plus unknown present at zero for an empty tally", () => {
 		const mapped = mapToolCalls({});
 		expect(Object.keys(mapped).sort()).toEqual([...toolNames, "unknown"].sort());

@@ -103,7 +103,7 @@ describe("buildLiveRow", () => {
 		["working", 1, { word: "Working", className: "run", icon: "run" }],
 		["waiting", 1, { word: "Waiting on you", className: "wait", icon: "wait" }],
 		["working", 20, { word: "Quiet 20 min · maybe stuck", className: "neutral", icon: "idle" }],
-		["ended", 90, { word: "Ended", className: "neutral", icon: "power" }],
+		["ended", 90, { word: "Closed by its end hook", className: "neutral", icon: "power" }],
 	] as const)("takes the badge from the session's liveness (%s, %i min quiet)", (state, minutesQuiet, badge) => {
 		const liveness = makeLiveness({ state, minutesQuiet, now: NOW });
 		expect(build({ session: session({ liveness }) }).badge).toEqual(badge);

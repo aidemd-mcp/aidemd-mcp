@@ -2,17 +2,28 @@ import type { BrainSectionContractEntry, BrainSectionField, BrainSectionMarker }
 import type brainContract from "@/service/brainContract/index.js";
 
 import type { AlignmentValue, WorkStatus, SpecApproval } from "@/util/governedValue/types/index.js";
-import type { HookEventName } from "@/service/observer/event/types/index.js";
+import type { HookEventName } from "@/service/session/records/types/index.js";
 
 export type { BrainSectionContractEntry, BrainSectionField, BrainSectionMarker } from "@/service/brainContract/index.js";
 export type { GovernedKind, GovernedField, AlignmentValue, WorkStatus, ApprovalValue, SpecApproval } from "@/util/governedValue/types/index.js";
-export type { ObserverEventInput, ObserverEvent, SessionStartedEvent } from "@/service/observer/event/shared/schema/index.js";
-export type { ObserverRecord } from "@/service/observer/event/shared/observerRecord/index.js";
-export type { EndedMark } from "@/service/observer/event/shared/endedMark/index.js";
-export type { Presence } from "@/service/observer/event/shared/presenceRecord/index.js";
-export type { RecordOutcome, SessionLog, DeleteOutcome, ProjectLog, SessionLiveness, UnlinkedPresence, LivenessReport, RawSessionLog, HookEventName, TouchPresenceInput, TouchOutcome, EndSessionOutcome, ConversationRef, CallerConversation, MarkClosedOutcome, ReopenOutcome } from "@/service/observer/event/types/index.js";
+export type { ObserverEventInput, ObserverEvent, OrchestrationBeganEvent } from "@/service/session/records/shared/schema/index.js";
+export type { ObserverRecord } from "@/service/session/records/shared/observerRecord/index.js";
+export type { Presence } from "@/service/session/records/shared/presenceRecord/index.js";
+export type { RecordOutcome, SessionLog, DeleteOutcome, ProjectLog, SessionLiveness, UnlinkedPresence, LivenessReport, RawSessionLog, HookEventName, TouchPresenceInput, TouchOutcome, ConversationRef, BeginOutcome, CloseOutcome, ConversationStatus, StatusRead, HoldRead } from "@/service/session/records/types/index.js";
 export type { BoardColumnId, ReportedLocation, BoardUnavailable, BoardTask, BoardColumn, Board, BoardResult, TaskReadResult, SprintColumnId, TaskFolderId, TaskMark, SprintStatus, SprintNote, SprintSummary, BoardSprint, EpicStatus, EpicNote, EpicEntry, BacklogGroup, AvailableBacklog, BacklogResult, AvailableEpics, EpicsResult, AvailableRoadmap, RoadmapResult, ReadableTask, Span, DerivedEpicStatus, EpicWithTasks, RoadmapSprint, RoadmapRow, RoadmapAxisSprint, SprintBlocker, SprintTask, SprintGroup, SprintDetail, AvailableSprint, SprintResult, EpicOption, BacklogOtherSprint } from "@/service/observer/kanban/types/index.js";
 export type { Phase, StatusInput, FileProgress, TreeFileEntry, TreeFileKind, ModuleNode, WorkFileEntry, SessionRecord, SessionSummary, RunningWork, WaitingFile, RailPhaseState, RailPhase, PipelineRail, HistoryRow, StatusPart, StatusProblem, Status } from "@/service/observer/status/types/index.js";
+
+/** An error returned by our own code, never thrown. Whoever called decides what to do. */
+export type AppError<Code extends string = string> = {
+	code: Code;
+	message: string;
+	cause?: unknown;
+};
+
+/** What a function that can fail for an outside reason returns: its data, or an `AppError` with a code from that function's own list. */
+export type Result<Data, Code extends string = string> =
+	| { data: Data; error?: never }
+	| { data?: never; error: AppError<Code> };
 
 /** The four .aide spec types: intent, research, plan, todo. */
 export type AideFileType = "intent" | "research" | "todo" | "plan";
@@ -712,8 +723,8 @@ export interface RetiredFileEntry {
 	/** Repo-relative path the file had in the releases that shipped it (e.g. `.claude/commands/aide/align.md`). */
 	repoPath: string;
 	/** Which framework folder the file was installed under. */
-	hostDir: Extract<keyof FrameworkConfig, "commandDir" | "agentDir" | "skillDir">;
-	/** Path under that folder, always with at least one folder segment (e.g. `aide/align.md`). */
+	hostDir: Extract<keyof FrameworkConfig, "commandDir" | "agentDir" | "skillDir" | "docHubDir">;
+	/** Path under that folder, always with at least one folder segment (e.g. `aide/align.md`); may climb out of the folder with `../` to a sibling (e.g. `../reference/tools/aide_observer_start.md` from the doc hub). */
 	hostPath: string;
 }
 

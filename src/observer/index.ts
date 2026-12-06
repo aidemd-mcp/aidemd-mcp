@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import persistOffSwitch from "@/service/telemetry/consent/persistOffSwitch/index.js";
 import readPackageVersion from "@/util/readPackageVersion/index.js";
 import createRoot from "@/util/runtimePaths/createRoot/index.js";

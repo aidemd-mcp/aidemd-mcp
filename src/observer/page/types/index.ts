@@ -809,6 +809,8 @@ export type HomeModel = {
 /** The kind of a history row; it picks the glyph, the screen-reader word and the colour (`k-<kind>`). `files` is a group of file writes, `sub` one path inside it. */
 export type HistoryKind =
 	| "start"
+	| "status"
+	| "hold"
 	| "prompt"
 	| "task"
 	| "phase"

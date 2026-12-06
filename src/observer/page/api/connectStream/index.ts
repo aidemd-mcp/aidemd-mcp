@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import type { ApiResult, ConnectionState, StreamFrame, StreamSource } from "@/observer/page/types/index.js";
 import fetchProjects from "@/observer/page/api/fetchProjects/index.js";
 import fetchSessions from "@/observer/page/api/fetchSessions/index.js";

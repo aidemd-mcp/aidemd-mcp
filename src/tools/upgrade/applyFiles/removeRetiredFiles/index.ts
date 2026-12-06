@@ -14,9 +14,10 @@ import type { UpgradeFileResult } from "@/types/index.js";
  * - any other status: returned unchanged
  *
  * After every unlink, each distinct parent folder of a removed file is removed
- * only when it is empty (non-recursive). Every registry path sits in an `aide/`
- * folder under the framework's command folder, so the candidate is always that
- * `aide/` folder, never the command folder itself. A folder that is not empty
+ * only when it is empty (non-recursive). Every registry path sits in a folder
+ * of its own (the `aide/` folder under the command folder, or
+ * `.aide/reference/tools/`), so the candidate is always that folder, never the
+ * framework folder itself. A folder that is not empty
  * or already gone is left alone; any other error propagates.
  *
  * It touches no path it was not given except those emptied parent folders.

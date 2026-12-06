@@ -23,28 +23,65 @@ describe("describeLiveness", () => {
 		});
 	});
 
-	it("reads an ended session as Ended, however long ago it was active", () => {
-		expect(describeLiveness({ liveness: makeLiveness({ state: "ended", minutesQuiet: 600, now: NOW }), now: NOW })).toEqual({
-			word: "Ended",
-			className: "neutral",
-			icon: "power",
-			stuck: false,
-		});
-	});
-
-	it("reads an ended session closed from its transcript as Closed without reporting its end", () => {
-		const liveness = { ...makeLiveness({ state: "ended", minutesQuiet: 600, now: NOW }), endedBy: "transcript" as const };
+	it("reads an ended session closed by its end hook as Closed by its end hook, however long ago it was active", () => {
+		const liveness = makeLiveness({ state: "ended", minutesQuiet: 600, now: NOW, closedHow: "end_hook" });
 		expect(describeLiveness({ liveness, now: NOW })).toEqual({
-			word: "Closed without reporting its end",
+			word: "Closed by its end hook",
 			className: "neutral",
 			icon: "power",
 			stuck: false,
 		});
 	});
 
-	it.each(["hook", "user"] as const)("reads a session ended by %s as Ended", (endedBy) => {
-		const liveness = { ...makeLiveness({ state: "ended", minutesQuiet: 600, now: NOW }), endedBy };
-		expect(describeLiveness({ liveness, now: NOW }).word).toBe("Ended");
+	it("reads an ended session closed from another session as Closed from another session", () => {
+		const liveness = makeLiveness({ state: "ended", minutesQuiet: 600, now: NOW, closedHow: "other_session" });
+		expect(describeLiveness({ liveness, now: NOW })).toEqual({
+			word: "Closed from another session",
+			className: "neutral",
+			icon: "power",
+			stuck: false,
+		});
+	});
+
+	it("reads a held open session as Held, waiting on its holder's short id", () => {
+		const heldBy = [{ sessionId: "abcdef1234567890" }];
+		expect(describeLiveness({ liveness: makeLiveness({ minutesQuiet: 1, now: NOW, heldBy }), now: NOW })).toEqual({
+			word: "Held · waiting on abcdef12",
+			className: "wait",
+			icon: "wait",
+			stuck: false,
+		});
+	});
+
+	it("reads a holder named by its conversation id by that id's short form", () => {
+		const heldBy = [{ claudeSessionId: "99887766-aaaa-bbbb" }];
+		expect(describeLiveness({ liveness: makeLiveness({ now: NOW, heldBy }), now: NOW }).word).toBe("Held · waiting on 99887766");
+	});
+
+	it("reads more than one holder as the first plus a count", () => {
+		const heldBy = [{ sessionId: "aaaaaaaa1" }, { claudeSessionId: "bbbbbbbb2" }, { sessionId: "cccccccc3" }];
+		expect(describeLiveness({ liveness: makeLiveness({ now: NOW, heldBy }), now: NOW }).word).toBe("Held · waiting on aaaaaaaa +2");
+	});
+
+	it("does not read a held session as quiet-stuck however long it has been quiet", () => {
+		const heldBy = [{ sessionId: "abcdef1234567890" }];
+		const description = describeLiveness({ liveness: makeLiveness({ minutesQuiet: 90, now: NOW, heldBy }), now: NOW });
+		expect(description.word).toBe("Held · waiting on abcdef12");
+		expect(description.stuck).toBe(false);
+	});
+
+	it("reads an empty heldBy as not held", () => {
+		expect(describeLiveness({ liveness: makeLiveness({ now: NOW, heldBy: [] }), now: NOW }).word).toBe("Working");
+	});
+
+	it("never reads an ended session as held", () => {
+		const liveness = makeLiveness({ state: "ended", now: NOW, closedHow: "end_hook", heldBy: [{ sessionId: "abcdef1234567890" }] });
+		expect(describeLiveness({ liveness, now: NOW }).word).toBe("Closed by its end hook");
+	});
+
+	it("reads an open session by its presence even when its transcript is closed", () => {
+		const liveness = makeLiveness({ state: "waiting", now: NOW, transcriptClosed: true });
+		expect(describeLiveness({ liveness, now: NOW }).word).toBe("Waiting on you");
 	});
 
 	it.each(["working", "waiting"] as const)("reads a %s session 20 minutes quiet as maybe stuck", (state) => {
@@ -80,7 +117,7 @@ describe("describeLiveness", () => {
 	});
 
 	it("reads a session with no activity time as not quiet", () => {
-		const liveness = { state: "working" as const, lastActivityAt: null, quietMinutes: 0, maybeStuck: false };
+		const liveness = { state: "working" as const, lastActivityAt: null, quietMinutes: 0, maybeStuck: false, heldBy: null, transcriptClosed: false };
 		expect(describeLiveness({ liveness, now: NOW }).word).toBe("Working");
 	});
 });

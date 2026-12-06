@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import formatUsage from "./index.js";
 
 describe("formatUsage", () => {

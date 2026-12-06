@@ -1,7 +1,7 @@
 ---
 scope: src/service/observer
 alignment: unreviewed
-approval: proposed
+approval: approved
 description: "Data side of the observer page: reads every project's session records, lists their sessions, reads the board, and builds status from project files, records and board."
 intent: >
   Shows every project's sessions in one place; open one to tell at a
@@ -16,7 +16,7 @@ outcomes:
   desired:
     - At a glance the status names the live session's pipeline, its running phase, module and agent, how long it has run and whether it is waiting on the user, with the waiting file shown. Current state is read from that project's own files.
     - Nothing in the pipeline waits on or changes with what this module reads or fails to read, and an unavailable board, unreadable record or missing event empties only its own part of the view.
-    - History lists what happened in the order it happened, each row showing the first line of its prompt and its detail the full prompt.
+    - History lists what happened in the order it happened, each row showing the first line of its prompt and its detail the full prompt. Closings and reopenings are the log's own lines, shown among its events in time order with nothing merged from another file.
     - Every project's live and past sessions can be listed in one place and each reviewed, read from the session records without writing to them. Their logs, live and archived, can also be read back for the daily usage count without writing to them or to any project file, each session counted once however many logs it spans.
     - Each session is shown as working, waiting on the user, quiet and maybe stuck, or ended exactly as the session guard judges it from its records, never re-judged here. A held session shows as waiting on the session holding the lock, and its history shows when each hold started and ended.
     - A pipeline is one feature flow from the stage it starts at to completion or abandonment, shown within the live session that runs it. Stages it finished in earlier sessions show as done when a later session resumes it.
@@ -43,7 +43,7 @@ Four facts shape the data side. The pipeline's current state already lives in th
 
 **Pipelines are reported explicitly; rails resume from kept logs.** A pipeline is one feature flow from its starting stage to completion or abandonment, named by its board task when it has one. The agent reports its start, finish and every skipped phase with the reason, since a rail cannot tell a skip from a missed report. The live session shows one rail for its current pipeline; resuming it marks done what earlier sessions' kept logs finished.
 
-**Files decide state; the parts meet only in the observer.** Status is rebuilt on every event and page load from the project's files, session logs, each session's liveness and the board, all handed to it: files decide current state, events add who, when, history and stages. The board is the kanban folder the project's brain config declares, under the kanban tag from the newest session start. Records, board and status never depend on each other, so a failure empties only its own part.
+**Files decide state; the parts meet only in the observer.** Status is rebuilt on every event and page load from the project's files, session logs, each session's liveness and the board, all handed to it: files decide current state, events add who, when, history and stages. The board is the kanban folder the project's brain config declares, under the kanban tag from the project's newest /aide run, and no board until one has run. Records, board and status never depend on each other, so a failure empties only its own part.
 
 **The daily usage count reads logs as they lie.** It reads every project's logs, live and archived, from per-user storage only, never a host project, and counts each session once however many logs it spans, so a resumed conversation is not counted twice. It writes nothing back, so counting can never alter the history it counts.
 
@@ -72,3 +72,4 @@ Four facts shape the data side. The pipeline's current state already lives in th
 - User decision on the session-guard tree (the guard owns the records and the rule; the observer only reads), relayed by the orchestrator (2026-12-04) -- decision 1 and the third Context fact
 - User decision on the session model and on holds, closings and reopenings as recorded events naming the lock holder, with the observer showing a held session as waiting on it, relayed by the orchestrator (2026-12-05) -- decision 2, the first two good examples and the second bad example
 - Telemetry flow agreed with the user, relayed by the orchestrator (2026-12-03) -- decision 5: usage counted from per-user logs, each session once
+- User decisions of 2026-12-06 (#177, #178, #179): the kanban tag comes only from the newest /aide-run mark, no deprecated record read, so a project whose sessions all predate the update shows no board until a session runs /aide there, relayed by the orchestrator -- decision 4

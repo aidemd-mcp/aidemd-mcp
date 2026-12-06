@@ -7,7 +7,7 @@ import buildPromptDrawer from "./index.js";
 
 const clock = (iso: string): string => formatClock({ iso, now: NOW }).clock;
 const prompt = makeEvent({ seq: 2, ts: "2026-11-23T14:03:00.000Z", kind: "prompt", text: "Pick up the next p1.\nThen stop." });
-const started = makeEvent({ seq: 1, ts: "2026-11-23T14:02:00.000Z", kind: "session_started" });
+const started = makeEvent({ seq: 1, ts: "2026-11-23T14:02:00.000Z", kind: "orchestration_began" });
 
 describe("buildPromptDrawer", () => {
 	it("words the kind with the prompt's time and titles it by the first line", () => {
@@ -22,7 +22,7 @@ describe("buildPromptDrawer", () => {
 		expect(drawer.meta).toBe(`session ${clock(started.ts)}`);
 	});
 
-	it("takes the session start from the first held event when no session_started is held", () => {
+	it("takes the session start from the first held event when no orchestration_began is held", () => {
 		expect(buildPromptDrawer({ event: prompt as never, context: makeContext({ events: [prompt] }) }).meta).toBe(`session ${clock(prompt.ts)}`);
 	});
 

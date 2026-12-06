@@ -1,5 +1,5 @@
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 
 /**
  * The usage block `view --help` prints and a bad argument list is followed by. Built from the

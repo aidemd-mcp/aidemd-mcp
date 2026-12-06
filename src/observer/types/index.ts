@@ -97,7 +97,7 @@ export type RouteHandler = (input: RouteInput) => Promise<void>;
 export type SessionListing = {
 	sessionId: string;
 	startedAt: string | null;
-	metadata: { projectRoot?: string; kanbanTag?: string; brainPath?: string } | null;
+	metadata: { projectRoot?: string; kanbanTag?: string } | null;
 	eventCount: number;
 	lastEventAt: string | null;
 	/** The recording side's judgement (event's readLiveness): working, waiting or ended, with how long it has been quiet. */

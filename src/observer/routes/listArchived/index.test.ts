@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ObserverContext } from "../../types/index.js";
 
-vi.mock("@/service/observer/event/readArchive/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readArchive/index.js", () => ({ default: vi.fn() }));
 
-import readArchive from "@/service/observer/event/readArchive/index.js";
+import readArchive from "@/service/session/records/readArchive/index.js";
 import listArchived from "./index.js";
 
 const mockRead = readArchive as ReturnType<typeof vi.fn>;
 
 const KEY = "alpha-aaaaaa";
-const ENDED = { state: "ended", lastActivityAt: "2026-11-22T09:00:00.000Z", quietMinutes: 5, maybeStuck: false, endedBy: "user" };
+const ENDED = { state: "ended", lastActivityAt: "2026-11-22T09:00:00.000Z", quietMinutes: 5, maybeStuck: false, closedHow: "end_hook", heldBy: null, transcriptClosed: false };
 
 async function call(project = KEY): Promise<{ status: number; body: Record<string, unknown> }> {
 	const sent = { status: 0, body: "" };

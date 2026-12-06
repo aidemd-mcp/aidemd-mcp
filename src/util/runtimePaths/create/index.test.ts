@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -37,30 +37,40 @@ afterEach(async () => {
 });
 
 describe("create", () => {
-	it("creates the runtime folder with its events, presence and ended folders and returns the resolved paths", async () => {
+	it("creates the runtime folder with its events and presence folders and returns the resolved paths", async () => {
 		const paths = await create({ projectRoot: project });
 
 		expect(paths).toEqual(resolve({ projectRoot: project }));
 		expect(path.dirname(paths.folder)).toBe(path.join(appData, "aidemd"));
 		expect(paths.eventsFolder).toBe(path.join(paths.folder, "events"));
 		expect(paths.presenceFolder).toBe(path.join(paths.folder, "presence"));
-		expect(paths.endedFolder).toBe(path.join(paths.folder, "ended"));
 		expect(existsSync(paths.eventsFolder)).toBe(true);
 		expect(existsSync(paths.presenceFolder)).toBe(true);
-		expect(existsSync(paths.endedFolder)).toBe(true);
+		expect(await readdir(paths.folder)).toEqual(["events", "presence"]);
 	});
 
-	it("is a no-op for presence and ended folders that exist and keeps files inside them", async () => {
+	it("is a no-op for a presence folder that exists, and keeps files inside it", async () => {
 		const first = await create({ projectRoot: project });
 		const presence = path.join(first.presenceFolder, "claude.json");
-		const ended = path.join(first.endedFolder, "session.json");
 		await writeFile(presence, "{}");
-		await writeFile(ended, "{}");
 
 		await create({ projectRoot: project });
 
 		expect(existsSync(presence)).toBe(true);
-		expect(existsSync(ended)).toBe(true);
+	});
+
+	it("leaves an ended mark already on disk byte-for-byte and makes no ended folder of its own", async () => {
+		const first = await create({ projectRoot: project });
+		const endedFolder = path.join(first.folder, "ended");
+		const mark = path.join(endedFolder, "old-session.json");
+		const bytes = '{"endedAt":"2026-11-01T00:00:00.000Z"}';
+		await mkdir(endedFolder);
+		await writeFile(mark, bytes);
+
+		await create({ projectRoot: project });
+
+		expect(await readFile(mark, "utf-8")).toBe(bytes);
+		expect(await readdir(endedFolder)).toEqual(["old-session.json"]);
 	});
 
 	it("succeeds on a second call and keeps a file already inside events", async () => {
@@ -80,7 +90,7 @@ describe("create", () => {
 
 		expect(await readdir(project)).toEqual([]);
 		expect(existsSync(path.join(paths.folder, "observer.json"))).toBe(false);
-		expect(await readdir(paths.folder)).toEqual(["ended", "events", "presence"]);
+		expect(await readdir(paths.folder)).toEqual(["events", "presence"]);
 	});
 
 	it("throws and creates nothing when the runtime folder would land inside the project", async () => {

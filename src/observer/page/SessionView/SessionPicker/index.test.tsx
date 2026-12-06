@@ -62,7 +62,7 @@ describe("SessionPicker", () => {
 		expect(options.map((option) => option.props["aria-selected"])).toEqual([true, false]);
 		const html = renderToStaticMarkup(<>{tree}</>);
 		expect(html).toContain('<ul class="av-picker-list" role="listbox" aria-label="Sessions in this project">');
-		expect(stripMarkup(html)).toContain("Today 15:45WorkingYesterday 09:05Ended");
+		expect(stripMarkup(html)).toContain("Today 15:45WorkingYesterday 09:05Closed by its end hook");
 	});
 
 	it("words a waiting and a quiet session by their liveness, the minutes counted from the page clock", () => {

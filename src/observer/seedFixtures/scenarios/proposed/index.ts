@@ -15,7 +15,7 @@ const GATE_APPROVE = "Approve the proposed src/billing structure.";
 
 /** The session's history: structure proposed, one folder moved into place, then the gate on the new branch's spec. */
 const EVENTS: FixtureEvent[] = [
-	{ offsetMin: 20, kind: "session_started" },
+	{ offsetMin: 20, kind: "orchestration_began" },
 	{ offsetMin: 19.9, kind: "prompt", text: "Add billing to the studio app: invoices, refunds and a ledger" },
 	{ offsetMin: 19.5, kind: "pipeline_started", pipeline: PIPELINE, phase: "structure" },
 	{ offsetMin: 19.4, kind: "phase_started", pipeline: PIPELINE, phase: "structure", agent: "aide-architect", module: MODULE },

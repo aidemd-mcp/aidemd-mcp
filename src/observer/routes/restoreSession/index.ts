@@ -1,4 +1,4 @@
-import restoreSessionLog from "@/service/observer/event/restore/index.js";
+import restoreSessionLog from "@/service/session/records/restore/index.js";
 import isProjectKey from "@/util/runtimePaths/isProjectKey/index.js";
 import announceSessions from "../../shared/announceSessions/index.js";
 import sendJson from "../../shared/sendJson/index.js";

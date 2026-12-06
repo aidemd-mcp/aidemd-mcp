@@ -1,5 +1,5 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
-import { schema } from "@/service/observer/event/shared/schema/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
+import { schema } from "@/service/session/records/shared/schema/index.js";
 import isProjectKey from "@/util/runtimePaths/isProjectKey/index.js";
 import broadcastProjects from "../../shared/broadcastProjects/index.js";
 import sendJson from "../../shared/sendJson/index.js";

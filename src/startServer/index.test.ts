@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import type { CleanupResult } from "@/types/index.js";
-import type { StartReply } from "@/tools/observer/start/types/index.js";
 
 // Registered request handlers keyed by their (mocked) schema object. A map, not
 // mock.calls, so afterEach(vi.clearAllMocks) cannot erase the capture.
-const { handlers, serverInfo, serverRef, mockCount, mockRecordAgent, mockPersistOffSwitch, mockCleanup, mockScaffold, mockMove, mockDiscard, mockFrontmatter, mockBrainCategory, mockUpgrade, mockBrain, mockReadTemplateSection, mockListContract, mockValidateDraft, mockObserverStart, mockObserverEvent } =
+const { handlers, serverInfo, serverRef, mockCount, mockRecordAgent, mockPersistOffSwitch, mockCleanup, mockScaffold, mockMove, mockDiscard, mockFrontmatter, mockBrainCategory, mockUpgrade, mockBrain, mockReadTemplateSection, mockListContract, mockValidateDraft, mockOrchestrationBegin, mockSessionEvent, mockSessionEnd } =
 	vi.hoisted(() => ({
 		handlers: new Map<unknown, (request?: unknown) => Promise<any>>(),
 		// The Server constructor's first argument, captured for the same reason as `handlers`.
@@ -26,9 +25,22 @@ const { handlers, serverInfo, serverRef, mockCount, mockRecordAgent, mockPersist
 		mockReadTemplateSection: vi.fn(),
 		mockListContract: vi.fn(),
 		mockValidateDraft: vi.fn(),
-		mockObserverStart: vi.fn(),
-		mockObserverEvent: vi.fn(),
+		mockOrchestrationBegin: vi.fn(),
+		mockSessionEvent: vi.fn(),
+		mockSessionEnd: vi.fn(),
 	}));
+
+// The conversation binding and the ancestry read: observed, never run for real (the read spawns PowerShell).
+const { mockBindConversation, mockFindAncestorPids, ancestorPromise } = vi.hoisted(() => {
+	const promise = Promise.resolve([4242, 4141]);
+	return {
+		mockBindConversation: vi.fn(),
+		mockFindAncestorPids: vi.fn(() => promise),
+		ancestorPromise: promise,
+	};
+});
+vi.mock("@/service/session/records/record/session/bindConversation/index.js", () => ({ default: mockBindConversation }));
+vi.mock("./findAncestorPids/index.js", () => ({ default: mockFindAncestorPids }));
 
 // aide_init plans the global entry; keep it from running a real `npm root -g`.
 vi.mock("@/service/install/shared/checkGlobalPackage/index.js", () => ({
@@ -121,7 +133,8 @@ vi.mock("@/tools/brain/readTemplateSection/index.js", () => ({ default: mockRead
 vi.mock("@/tools/brain/listContract/index.js", () => ({ default: mockListContract }));
 vi.mock("@/tools/brain/validateDraft/index.js", () => ({ default: mockValidateDraft }));
 
-vi.mock("@/tools/observer/event/index.js", () => ({ default: mockObserverEvent }));
+vi.mock("@/tools/session/event/index.js", () => ({ default: mockSessionEvent }));
+vi.mock("@/tools/session/end/index.js", () => ({ default: mockSessionEnd }));
 
 // Keep the real InfoInput (zod); stub the work so the roster test's empty call never reaches the network version check.
 vi.mock("@/tools/info/index.js", async (importOriginal) => {
@@ -129,10 +142,7 @@ vi.mock("@/tools/info/index.js", async (importOriginal) => {
 	return { ...original, default: vi.fn(async () => ({})) };
 });
 
-vi.mock("@/tools/observer/start/index.js", async (importOriginal) => {
-	const original = await importOriginal<typeof import("@/tools/observer/start/index.js")>();
-	return { ...original, default: mockObserverStart };
-});
+vi.mock("@/tools/session/begin/index.js", () => ({ default: mockOrchestrationBegin }));
 
 // Import the function under test after mocks are declared, then start the server once so `handlers` is populated.
 import startServer from "./index.js";
@@ -146,19 +156,25 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import resolveRuntimePaths from "@/util/runtimePaths/resolve/index.js";
-import resolveSessionLog from "@/util/runtimePaths/resolveSessionLog/index.js";
-import getSession from "@/service/observer/event/record/session/index.js";
+import { beginInputSchema } from "@/service/session/records/shared/schema/index.js";
 import brainContract from "@/service/brainContract/index.js";
 import obsidianBrainAideTemplate from "@/service/install/provisionBrain/obsidianBrainAideTemplate/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import toolNames from "@/util/toolNames/index.js";
 import { APPROVAL_FIELD, GOVERNED_FIELDS } from "@/util/governedValue/fields/index.js";
 
+const claudeSessionIdBefore = process.env.CLAUDE_CODE_SESSION_ID;
+process.env.CLAUDE_CODE_SESSION_ID = "launch-conversation-1";
 await startServer();
+if (claudeSessionIdBefore === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+else process.env.CLAUDE_CODE_SESSION_ID = claudeSessionIdBefore;
 
 // Read before any test's afterEach clears the mock call history.
 const persistCallsAtStart = mockPersistOffSwitch.mock.calls.length;
+const bindCallsAtStart = [...mockBindConversation.mock.calls];
+const findCallsAtStart = [...mockFindAncestorPids.mock.calls];
+const bindOrderAtStart = mockBindConversation.mock.invocationCallOrder[0];
+const connectOrderAtStart = (serverRef.current as unknown as { connect: ReturnType<typeof vi.fn> }).connect.mock.invocationCallOrder[0];
 
 afterEach(() => {
 	vi.clearAllMocks();
@@ -177,6 +193,24 @@ describe("MCP handshake serverInfo", () => {
 	it("reports the package name from the single package-name source", () => {
 		expect(serverInfo.current?.name).toBe(aidePackage.name);
 		expect(serverInfo.current?.name).toBe(packageJson.name);
+	});
+});
+
+describe("conversation binding at startup", () => {
+	it("starts the ancestry read for this process, once", () => {
+		expect(findCallsAtStart).toEqual([[{ pid: process.pid, platform: process.platform }]]);
+	});
+
+	it("binds the project root, the pending ancestry promise and the launch id, once", () => {
+		expect(bindCallsAtStart).toHaveLength(1);
+		const [binding] = bindCallsAtStart[0] as [{ projectRoot: string; ancestorPids: Promise<number[]>; claudeSessionId: string | null }];
+		expect(binding.projectRoot).toBe(process.cwd());
+		expect(binding.ancestorPids).toBe(ancestorPromise);
+		expect(binding.claudeSessionId).toBe("launch-conversation-1");
+	});
+
+	it("binds before the transport connects", () => {
+		expect(bindOrderAtStart).toBeLessThan(connectOrderAtStart);
 	});
 });
 
@@ -847,106 +881,61 @@ describe("tool descriptions name no former package name", () => {
 	});
 });
 
-describe("aide_observer_start registration", () => {
-	it("lists an empty input schema with nothing required", async () => {
-		const { inputSchema } = (await findTool("aide_observer_start")) as unknown as {
-			inputSchema: { type: string; properties: Record<string, unknown>; required?: string[] };
+describe("aide_orchestration_begin registration", () => {
+	it("lists the properties of the begin input schema, none required", async () => {
+		const { inputSchema } = (await findTool("aide_orchestration_begin")) as unknown as {
+			inputSchema: { type: string; properties: Record<string, { type: string }>; required?: string[] };
 		};
 
 		expect(inputSchema.type).toBe("object");
-		expect(inputSchema.properties).toEqual({});
+		expect(Object.keys(inputSchema.properties)).toEqual(Object.keys(beginInputSchema.shape));
+		expect(Object.keys(inputSchema.properties)).toEqual(["projectRoot", "kanbanTag"]);
 		expect(inputSchema.required).toBeUndefined();
 	});
 
-	it("accepts a call without arguments and ignores an old port argument", async () => {
-		mockObserverStart.mockResolvedValue({ outcome: "running", link: "L" });
+	it("routes the raw arguments and the root to begin and replies with the returned line", async () => {
+		mockOrchestrationBegin.mockResolvedValue("orchestration began; clean: no other session of this project is open");
+		const args = { projectRoot: "src", kanbanTag: "aidemd-mcp" };
 
-		await expect(callTool("aide_observer_start", undefined)).resolves.toBeDefined();
-		await expect(callTool("aide_observer_start", { port: 23456 })).resolves.toBeDefined();
-		expect(mockObserverStart).toHaveBeenCalledTimes(2);
-	});
+		const result = await callTool("aide_orchestration_begin", args);
 
-	it.each([
-		[{ outcome: "running", link: "L" }, "Observer already running at L"],
-		[{ outcome: "started", link: "L" }, "Observer running at L"],
-		[
-			{ outcome: "started", link: "L", replaced: "0.14.0" },
-			"Observer running at L (replaced the older observer, version 0.14.0)",
-		],
-		[
-			{ outcome: "stuck", runningVersion: "0.14.0", ownVersion: "0.15.0", link: "L" },
-			"Observer not replaced: the running observer is version 0.14.0, older than this AIDE (0.15.0), and did not shut down; it is still serving at L",
-		],
-	])("maps %j to its exact reply without isError", async (reply, text) => {
-		mockObserverStart.mockResolvedValue(reply);
-
-		const result = await callTool("aide_observer_start", {});
-
-		expect(result.content).toEqual([{ type: "text", text }]);
-		expect(result.isError).toBeUndefined();
-	});
-
-	it("passes the BLOCKED line through, with its reason", async () => {
-		mockObserverStart.mockResolvedValue({
-			outcome: "blocked",
-			reason: "No port could be bound: 24680 (in use), 24681 (not allowed)",
-		} satisfies StartReply);
-
-		const result = await callTool("aide_observer_start", {});
-
+		expect(mockOrchestrationBegin).toHaveBeenCalledTimes(1);
+		expect(mockOrchestrationBegin.mock.calls[0][0].input).toBe(args);
+		expect(mockOrchestrationBegin.mock.calls[0][0].root).toBe(process.cwd());
 		expect(result.content).toEqual([
-			{
-				type: "text",
-				text: "BLOCKED: the observer could not start, so nothing proceeds. No port could be bound: 24680 (in use), 24681 (not allowed)",
-			},
+			{ type: "text", text: "orchestration began; clean: no other session of this project is open" },
 		]);
 		expect(result.isError).toBeUndefined();
 	});
 
-	it("passes the multi-line HALT through: the stop sentence, one line per open session, the link", async () => {
-		const liveness = {
-			state: "working" as const,
-			lastActivityAt: "2026-11-25T11:20:00.000Z",
-			quietMinutes: 40,
-			maybeStuck: true,
-		};
-		mockObserverStart.mockResolvedValue({
-			outcome: "halt",
-			link: "http://127.0.0.1:24680/x?token=t",
-			open: [{ id: "20261125T090000000Z-aaaaaa", idKind: "session", liveness, pipeline: "feature-x", phase: "build" }],
-		} satisfies StartReply);
+	it("dispatches a call with no arguments, passing them through untouched", async () => {
+		mockOrchestrationBegin.mockResolvedValue("x");
 
-		const result = await callTool("aide_observer_start", {});
+		await callTool("aide_orchestration_begin", undefined);
 
-		expect(result.content).toEqual([
-			{
-				type: "text",
-				text: [
-					"HALT: another session of this project is open. Nothing proceeds until the user approves ending it with aide_observer_end_session, or closes this session.",
-					"- 20261125T090000000Z-aaaaaa · working · quiet 40 min, maybe stuck · last activity 2026-11-25T11:20:00.000Z · pipeline feature-x · phase build",
-					"Observer: http://127.0.0.1:24680/x?token=t",
-				].join("\n"),
-			},
-		]);
-		expect(result.isError).toBeUndefined();
+		expect(mockOrchestrationBegin.mock.calls[0][0].input).toBeUndefined();
 	});
 
-	it("passes the root and process.argv[1] as the entry script, and no port", async () => {
-		mockObserverStart.mockResolvedValue({ outcome: "blocked", reason: "x" } satisfies StartReply);
+	it("describes the call's own result first, then the verdict, then the page, and starts no process", async () => {
+		const { description } = await findTool("aide_orchestration_begin");
 
-		await callTool("aide_observer_start", { port: 23456 });
-
-		expect(mockObserverStart).toHaveBeenCalledWith(expect.objectContaining({ entryScript: process.argv[1] }));
-		expect(mockObserverStart.mock.calls[0][0]).not.toHaveProperty("port");
+		expect(description).toContain("once per session, first");
+		expect(description).toContain("session-start hook opened");
+		expect(description).toContain("It starts no process.");
+		expect(description).toMatch(/first what this call recorded .* then the verdict .* then whether the session page runs/);
+		for (const word of ["clean", "HALT", "ERROR"]) expect(description).toContain(word);
+		expect(description).toContain("one of the two sessions must be closed before work continues in either");
+		expect(description).toContain("never call this tool again in the session");
+		expect(description).not.toMatch(/verdict first/i);
 	});
 });
 
-describe("aide_observer_event registration", () => {
+describe("aide_session_event registration", () => {
 	it("lists the kind enum derived from the recorder's input schema", async () => {
-		const { inputSchema: listed } = (await findTool("aide_observer_event")) as unknown as {
+		const { inputSchema: listed } = (await findTool("aide_session_event")) as unknown as {
 			inputSchema: { properties: { kind: { enum: string[] } }; required: string[]; additionalProperties: boolean };
 		};
-		const { inputSchema } = await import("@/service/observer/event/shared/schema/index.js");
+		const { inputSchema } = await import("@/service/session/records/shared/schema/index.js");
 		const kinds = inputSchema.options.map((option) => option.shape.kind.value);
 
 		expect(listed.properties.kind.enum).toEqual(kinds);
@@ -954,44 +943,49 @@ describe("aide_observer_event registration", () => {
 		expect(listed.additionalProperties).toBe(true);
 	});
 
-	it("routes the raw arguments to event and replies with the returned line", async () => {
-		mockObserverEvent.mockResolvedValue("recorded; observer not running");
+	it("routes the raw arguments and the root to event and replies with the returned line", async () => {
+		mockSessionEvent.mockResolvedValue("recorded; clean: no other session of this project is open");
 		const args = { kind: "release", version: "1.2.3", stray: true };
 
-		const result = await callTool("aide_observer_event", args);
+		const result = await callTool("aide_session_event", args);
 
-		expect(mockObserverEvent).toHaveBeenCalledTimes(1);
-		expect(mockObserverEvent.mock.calls[0][0].input).toBe(args);
-		expect(result.content).toEqual([{ type: "text", text: "recorded; observer not running" }]);
+		expect(mockSessionEvent).toHaveBeenCalledTimes(1);
+		expect(mockSessionEvent.mock.calls[0][0].input).toBe(args);
+		expect(mockSessionEvent.mock.calls[0][0].root).toBe(process.cwd());
+		expect(result.content).toEqual([{ type: "text", text: "recorded; clean: no other session of this project is open" }]);
 		expect(result.isError).toBeUndefined();
 	});
 
 	it("replies with a plain line, not an error, for an invalid event", async () => {
-		mockObserverEvent.mockResolvedValue("not recorded: invalid event (kind: Invalid input)");
+		mockSessionEvent.mockResolvedValue("not recorded: invalid event (kind: Invalid input)");
 
-		const result = await callTool("aide_observer_event", { kind: "nope" });
+		const result = await callTool("aide_session_event", { kind: "nope" });
 
 		expect(result.content[0].text).toBe("not recorded: invalid event (kind: Invalid input)");
 		expect(result.isError).toBeUndefined();
 	});
+
+	it("describes one report per action, recorded first then checked, never retried, and the refused kinds", async () => {
+		const { description, inputSchema } = (await findTool("aide_session_event")) as unknown as {
+			description: string;
+			inputSchema: { properties: { kind: { enum: string[] } } };
+		};
+
+		expect(description).toContain("one report per action");
+		expect(description).toContain("recorded first");
+		expect(description).toContain("A report from a closed session reopens it.");
+		expect(description).toContain("Never retry a report and never wait on the page.");
+		expect(description).toContain("`folder_moved` and `orchestration_began` are refused");
+		expect(description).toContain("recorded by aide_move itself");
+		expect(description).toMatch(/first what this call recorded .* then the verdict .* then whether the page runs/);
+		expect(inputSchema.properties.kind.enum).not.toContain("folder_moved");
+		expect(inputSchema.properties.kind.enum).not.toContain("orchestration_began");
+	});
 });
 
-describe("aide_observer_end_session registration", () => {
-	const OTHER = "20261125T090000000Z-bbbbbb";
-	let appData: string;
-
-	beforeEach(() => {
-		appData = mkdtempSync(join(tmpdir(), "aide-end-session-registration-"));
-		vi.stubEnv("AIDEMD_HOME", join(appData, "aidemd"));
-	});
-
-	afterEach(() => {
-		vi.unstubAllEnvs();
-		rmSync(appData, { recursive: true, force: true });
-	});
-
+describe("aide_session_end registration", () => {
 	it("lists the tool with the required sessionId", async () => {
-		const { inputSchema } = (await findTool("aide_observer_end_session")) as unknown as {
+		const { inputSchema } = (await findTool("aide_session_end")) as unknown as {
 			inputSchema: { properties: { sessionId: { type: string } }; required: string[] };
 		};
 
@@ -999,25 +993,41 @@ describe("aide_observer_end_session registration", () => {
 		expect(inputSchema.required).toEqual(["sessionId"]);
 	});
 
-	it("ends another session of this project and replies with the one line", async () => {
-		const { projectKey } = resolveRuntimePaths({ projectRoot: process.cwd() });
-		const log = resolveSessionLog({ projectKey, sessionId: OTHER });
-		mkdirSync(dirname(log), { recursive: true });
-		writeFileSync(log, '{"v":2}\n', "utf-8");
+	it("routes the arguments and the root to end and replies with the returned line", async () => {
+		mockSessionEnd.mockResolvedValue("closed 20261125T090000000Z-bbbbbb");
+		const args = { sessionId: "20261125T090000000Z-bbbbbb" };
 
-		const result = await callTool("aide_observer_end_session", { sessionId: OTHER });
+		const result = await callTool("aide_session_end", args);
 
-		expect(result.content).toEqual([{ type: "text", text: `ended ${OTHER}` }]);
+		expect(mockSessionEnd).toHaveBeenCalledTimes(1);
+		expect(mockSessionEnd.mock.calls[0][0].input).toBe(args);
+		expect(mockSessionEnd.mock.calls[0][0].root).toBe(process.cwd());
+		expect(result.content).toEqual([{ type: "text", text: "closed 20261125T090000000Z-bbbbbb" }]);
 		expect(result.isError).toBeUndefined();
 	});
 
-	it("refuses the server's own session", async () => {
-		const own = getSession().sessionId;
+	it("describes closing only another session, after the user's yes and a check it is gone, deleting nothing", async () => {
+		const { description } = await findTool("aide_session_end");
 
-		const result = await callTool("aide_observer_end_session", { sessionId: own });
+		expect(description).toContain("only after the user's yes and after checking that the named session is really gone");
+		expect(description).toContain("never the caller's own");
+		expect(description).toContain("It deletes nothing");
+	});
+});
 
-		expect(result.content).toEqual([{ type: "text", text: `refused: ${own} is this session` }]);
-		expect(result.isError).toBeUndefined();
+describe("former observer tool names", () => {
+	it.each(["aide_observer_start", "aide_observer_event", "aide_observer_end_session"])(
+		"lists no tool named %s and answers a call to it as Unknown tool",
+		async (name) => {
+			expect((await listTools()).map((tool) => tool.name)).not.toContain(name);
+			await expect(callTool(name, {})).rejects.toThrow(`Unknown tool: ${name}`);
+		},
+	);
+
+	it("lists the three session tools", async () => {
+		const names = (await listTools()).map((tool) => tool.name);
+
+		for (const name of ["aide_orchestration_begin", "aide_session_event", "aide_session_end"]) expect(names).toContain(name);
 	});
 });
 
@@ -1082,13 +1092,13 @@ describe("descriptions teach approval", () => {
 		expect(description).toContain("[proposed]");
 	});
 
-	it("aide_observer_event says a move is never reported, and the kind enum has no folder_moved", async () => {
-		const { description, inputSchema } = (await findTool("aide_observer_event")) as unknown as {
+	it("aide_session_event says a move is never reported, and the kind enum has no folder_moved", async () => {
+		const { description, inputSchema } = (await findTool("aide_session_event")) as unknown as {
 			description: string;
 			inputSchema: { properties: { kind: { enum: string[] } } };
 		};
 
-		expect(description).toContain("recorded by aide_move itself; never report one");
+		expect(description).toContain("recorded by aide_move itself");
 		expect(inputSchema.properties.kind.enum).not.toContain("folder_moved");
 	});
 });
@@ -1229,7 +1239,7 @@ describe("aide_move and aide_discard registration", () => {
 			"the confirm code the preview gave",
 			"refused, as an error",
 			"A move never approves anything",
-			"The observer is told of a finished move by this tool, when the session has reported its start; never report one yourself.",
+			"A finished move is recorded in the session log by this tool, when this session ran /aide (aide_orchestration_begin); never report one yourself.",
 			"aide_cleanup",
 		]) {
 			expect(description).toContain(term);

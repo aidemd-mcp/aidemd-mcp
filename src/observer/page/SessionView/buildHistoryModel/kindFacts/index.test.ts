@@ -4,6 +4,8 @@ import KIND_FACTS from "./index.js";
 /** The handoff's `cat`, `iconOf` and `wordOf` maps (Viewer.dc.html, renderVals), with `wordOf` given its `: ` suffix as the row prints it. */
 const HANDOFF = {
 	start: ["sessions", "power", "session started: "],
+	status: ["sessions", "power", "session: "],
+	hold: ["sessions", "wait", "hold: "],
 	prompt: ["prompts", "prompt", "prompt: "],
 	task: ["tasks", "task", "task: "],
 	phase: ["phases", "flag", "phase started: "],

@@ -6,7 +6,7 @@ import findProject from "./index.js";
 const KEY = "alpha-aaaaaa";
 
 function makeStarted({ sessionId, ts, root }: { sessionId: string; ts: string; root?: string }): ObserverEvent {
-	return { v: 1, ts, sessionId, seq: 1, pid: 1, kind: "session_started", ...(root !== undefined && { projectRoot: root }) };
+	return { v: 1, ts, sessionId, seq: 1, pid: 1, kind: "orchestration_began", ...(root !== undefined && { projectRoot: root }) };
 }
 
 function makeContext(held: HeldSession[]): ObserverContext {
@@ -56,7 +56,7 @@ describe("findProject", () => {
 		expect(findProject({ ctx: makeContext(sessions), projectKey: KEY })).toMatchObject({ kind: "found", projectRoot: null });
 	});
 
-	it("answers a null root when no session has a session_started", () => {
+	it("answers a null root when no session has an orchestration_began", () => {
 		const prompt: ObserverEvent = { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId: "a", seq: 1, pid: 1, kind: "prompt", text: "hi" };
 		const sessions: HeldSession[] = [{ projectKey: KEY, sessionId: "a", events: [prompt] }];
 

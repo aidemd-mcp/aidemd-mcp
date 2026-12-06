@@ -131,8 +131,8 @@ export type SessionSummary = {
 	pid: number;
 	/** The session's liveness exactly as the caller judged it; status never re-judges it. */
 	liveness: SessionLiveness;
-	/** What the first `session_started` event reported (only the keys it carried), or null. */
-	reported: { projectRoot?: string; kanbanTag?: string; brainPath?: string } | null;
+	/** What the first `orchestration_began` event reported (only the keys it carried), or null. */
+	reported: { projectRoot?: string; kanbanTag?: string } | null;
 };
 
 /** One phase running now in a session that has not ended. */

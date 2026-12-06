@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/service/observer/event/read/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/read/index.js", () => ({ default: vi.fn() }));
 vi.mock("@/util/runtimePaths/resolve/index.js", () => ({
 	default: vi.fn(() => ({ projectKey: "my-project-ab12", folder: "", eventsFolder: "" })),
 }));
 
-import read from "@/service/observer/event/read/index.js";
+import read from "@/service/session/records/read/index.js";
 import buildLink from "./index.js";
 
 const mockRead = read as unknown as ReturnType<typeof vi.fn>;

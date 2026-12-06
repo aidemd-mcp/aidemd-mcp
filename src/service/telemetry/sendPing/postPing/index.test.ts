@@ -10,7 +10,7 @@ vi.mock("@/service/telemetry/sendPing/listenerEndpoint/index.js", () => ({
 
 import postPing from "./index.js";
 
-const payload = { schema: 1, installId: "id", day: "2026-12-02" } as UsagePayload;
+const payload = { schema: 2, installId: "id", day: "2026-12-02" } as UsagePayload;
 const status = (code: number) => async () => new Response(null, { status: code });
 const reject = (error: Error) => async () => {
 	throw error;

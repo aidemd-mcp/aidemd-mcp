@@ -1,5 +1,5 @@
 import { isAbsolute } from "node:path";
-import findNewestStart from "@/service/observer/event/shared/findNewestStart/index.js";
+import findNewestStart from "@/service/session/records/shared/findNewestStart/index.js";
 import isProjectKey from "@/util/runtimePaths/isProjectKey/index.js";
 import type { ObserverContext, ProjectLookup } from "../../types/index.js";
 

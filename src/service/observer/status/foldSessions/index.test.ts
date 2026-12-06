@@ -10,7 +10,7 @@ function iso(msBeforeNow: number): string {
 }
 
 function makeEvent(
-	fields: { kind: "session_started" | "prompt" } & Record<string, unknown>,
+	fields: { kind: "orchestration_began" | "prompt" } & Record<string, unknown>,
 	envelope: { sessionId?: string; seq?: number; ts?: string; pid?: number } = {},
 ): ObserverEvent {
 	const base = {
@@ -26,14 +26,14 @@ function makeEvent(
 }
 
 function makeLiveness(overrides: Partial<SessionLiveness> = {}): SessionLiveness {
-	return { state: "working", lastActivityAt: iso(MINUTE), quietMinutes: 1, maybeStuck: false, ...overrides };
+	return { state: "working", lastActivityAt: iso(MINUTE), quietMinutes: 1, maybeStuck: false, heldBy: null, transcriptClosed: false, ...overrides };
 }
 
 describe("foldSessions — liveness", () => {
 	it.each<SessionLiveness>([
 		makeLiveness({ state: "working" }),
 		makeLiveness({ state: "waiting" }),
-		makeLiveness({ state: "ended", endedBy: "user" }),
+		makeLiveness({ state: "ended", closedHow: "end_hook" }),
 		makeLiveness({ state: "working", quietMinutes: 300, maybeStuck: true }),
 	])("passes the given liveness through unchanged (%o)", (given) => {
 		const events = [makeEvent({ kind: "prompt" }, { ts: iso(5 * 60 * MINUTE) })];
@@ -96,7 +96,7 @@ describe("foldSessions — folding", () => {
 		expect(session.eventCount).toBe(3);
 	});
 
-	it("reports null when there is no session_started event", () => {
+	it("reports null when there is no orchestration_began event", () => {
 		const events = [makeEvent({ kind: "prompt" }, { ts: iso(MINUTE) })];
 
 		const [session] = foldSessions({ events, liveness });
@@ -104,10 +104,10 @@ describe("foldSessions — folding", () => {
 		expect(session.reported).toBeNull();
 	});
 
-	it("reports only the keys the first session_started carries", () => {
+	it("reports only the keys the first orchestration_began carries", () => {
 		const events = [
 			makeEvent(
-				{ kind: "session_started", projectRoot: "/p", kanbanTag: "tag" },
+				{ kind: "orchestration_began", projectRoot: "/p", kanbanTag: "tag" },
 				{ ts: iso(MINUTE) },
 			),
 		];
@@ -116,12 +116,13 @@ describe("foldSessions — folding", () => {
 
 		expect(session.reported).toEqual({ projectRoot: "/p", kanbanTag: "tag" });
 		expect(session.reported).not.toHaveProperty("brainPath");
+		expect(session.reported).not.toHaveProperty("sessionId");
 	});
 
-	it("uses the first session_started when there are several", () => {
+	it("uses the first orchestration_began when there are several", () => {
 		const events = [
-			makeEvent({ kind: "session_started", projectRoot: "/second" }, { seq: 2, ts: iso(MINUTE) }),
-			makeEvent({ kind: "session_started", projectRoot: "/first" }, { seq: 1, ts: iso(2 * MINUTE) }),
+			makeEvent({ kind: "orchestration_began", projectRoot: "/second" }, { seq: 2, ts: iso(MINUTE) }),
+			makeEvent({ kind: "orchestration_began", projectRoot: "/first" }, { seq: 1, ts: iso(2 * MINUTE) }),
 		];
 
 		const [session] = foldSessions({ events, liveness });

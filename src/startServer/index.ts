@@ -28,11 +28,11 @@ import readTemplateSection from "@/tools/brain/readTemplateSection/index.js";
 import listContract from "@/tools/brain/listContract/index.js";
 import validateDraft from "@/tools/brain/validateDraft/index.js";
 import inspect, { InspectInput } from "@/tools/inspect/index.js";
-import observerStart, { ObserverStartInput } from "@/tools/observer/start/index.js";
-import formatStartReply from "@/tools/observer/start/formatReply/index.js";
-import observerEvent from "@/tools/observer/event/index.js";
-import observerEndSession from "@/tools/observer/endSession/index.js";
-import { inputSchema as observerEventSchema } from "@/service/observer/event/shared/schema/index.js";
+import orchestrationBegin from "@/tools/session/begin/index.js";
+import sessionEvent from "@/tools/session/event/index.js";
+import sessionEnd from "@/tools/session/end/index.js";
+import { beginInputSchema, inputSchema as sessionEventSchema } from "@/service/session/records/shared/schema/index.js";
+import bindConversation from "@/service/session/records/record/session/bindConversation/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import describeAideCommand from "@/service/install/shared/describeAideCommand/index.js";
 import readPackageVersion from "@/util/readPackageVersion/index.js";
@@ -40,6 +40,9 @@ import type { ToolName } from "@/util/toolNames/index.js";
 import recordAgent from "@/service/telemetry/recordToolCall/recordAgent/index.js";
 import persistOffSwitch from "@/service/telemetry/consent/persistOffSwitch/index.js";
 import withCounting from "./withCounting/index.js";
+import findAncestorPids from "./findAncestorPids/index.js";
+import readClaudeSessionId from "./readClaudeSessionId/index.js";
+import readUpgradeNote from "./readUpgradeNote/index.js";
 
 /** Parse --root flag from CLI args, default to cwd. */
 function parseRoot(): string {
@@ -53,7 +56,7 @@ function parseRoot(): string {
 const brainMarkers = brainContract.map(({ marker }) => marker);
 
 /** Every event kind the recorder accepts, read from the shared input schema so the listed enum can never drift. */
-const observerEventKinds = observerEventSchema.options.map((option) => option.shape.kind.value);
+const sessionEventKinds = sessionEventSchema.options.map((option) => option.shape.kind.value);
 
 /**
  * Starts the MCP server on stdio: resolves the project root from `--root` (default
@@ -66,10 +69,21 @@ export default async function startServer(): Promise<void> {
 	// Step 1 — resolve the project root the tools operate on.
 	const root = parseRoot();
 
+	// Step 1b — hand the server's identity to the session records before anything connects: the
+	// ancestry read starts now and is never awaited here; records awaits it at the first session-tool call.
+	bindConversation({
+		projectRoot: root,
+		ancestorPids: findAncestorPids({ pid: process.pid, platform: process.platform }),
+		claudeSessionId: readClaudeSessionId({ env: process.env }),
+	});
+
+	// Step 1c — the upgrade note for a project whose skills still call the old tools, sent as server instructions only when there is one.
+	const upgradeNote = await readUpgradeNote({ root });
+
 	// Step 2 — build the server and register the tool list and tool calls.
 	const server = new Server(
 		{ name: aidePackage.name, version: readPackageVersion() },
-		{ capabilities: { tools: {} } },
+		{ capabilities: { tools: {} }, ...(typeof upgradeNote === "string" ? { instructions: upgradeNote } : {}) },
 	);
 
 	server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -178,7 +192,7 @@ export default async function startServer(): Promise<void> {
 			{
 				name: "aide_move",
 				description:
-					"Move or rename a planned module folder: a folder that holds nothing but intent specs, its child folders included, whether they are proposed, approved or record no approval. Use it when the user wants a planned structure arranged differently. It never moves a built module or work begun on one.\n\nTwo calls. Without confirm it only previews: every file, every value it would reset, every scope it would rewrite, the scopes it leaves alone and the session record lines that name the old path. Nothing changes. Show the preview to the user; once they approve, call again with the same from and to and the confirm code the preview gave. The second call rechecks everything and refuses if the folder changed since the preview.\n\nAfter a move every spec in the folder that was approved or recorded no approval is proposed, and every spec's alignment is unreviewed, because they were approved and judged in another place; the user approves them again. Scopes equal to or under the old path name the new one. The session record is never edited; correct the listed lines yourself. A move never approves anything.\n\nThe whole call is refused, as an error naming what stopped it and with nothing moved, when the folder or any folder at any depth beneath it holds anything but intent specs (a plan, brief, todo or research file at any status, Markdown, code, a hidden file or folder, a build or dependency folder, a link, or anything that cannot be read), when a spec's approval cannot be read or a spec's values cannot be corrected, when the folder has no intent spec of its own, or when it is the project root or .aide. It is also refused when the destination exists, lies inside the folder, outside the project or in a hidden or build folder, or has no intent spec above it. To clear a plan, brief or todo list first, set it to abandoned with aide_frontmatter unless it is already completed or abandoned, then call aide_cleanup. A failed move leaves the project as it was, and names anything it could not put back. The observer is told of a finished move by this tool, when the session has reported its start; never report one yourself.",
+					"Move or rename a planned module folder: a folder that holds nothing but intent specs, its child folders included, whether they are proposed, approved or record no approval. Use it when the user wants a planned structure arranged differently. It never moves a built module or work begun on one.\n\nTwo calls. Without confirm it only previews: every file, every value it would reset, every scope it would rewrite, the scopes it leaves alone and the session record lines that name the old path. Nothing changes. Show the preview to the user; once they approve, call again with the same from and to and the confirm code the preview gave. The second call rechecks everything and refuses if the folder changed since the preview.\n\nAfter a move every spec in the folder that was approved or recorded no approval is proposed, and every spec's alignment is unreviewed, because they were approved and judged in another place; the user approves them again. Scopes equal to or under the old path name the new one. The session record is never edited; correct the listed lines yourself. A move never approves anything.\n\nThe whole call is refused, as an error naming what stopped it and with nothing moved, when the folder or any folder at any depth beneath it holds anything but intent specs (a plan, brief, todo or research file at any status, Markdown, code, a hidden file or folder, a build or dependency folder, a link, or anything that cannot be read), when a spec's approval cannot be read or a spec's values cannot be corrected, when the folder has no intent spec of its own, or when it is the project root or .aide. It is also refused when the destination exists, lies inside the folder, outside the project or in a hidden or build folder, or has no intent spec above it. To clear a plan, brief or todo list first, set it to abandoned with aide_frontmatter unless it is already completed or abandoned, then call aide_cleanup. A failed move leaves the project as it was, and names anything it could not put back. A finished move is recorded in the session log by this tool, when this session ran /aide (aide_orchestration_begin); never report one yourself.",
 				inputSchema: {
 					type: "object" as const,
 					properties: {
@@ -385,29 +399,31 @@ export default async function startServer(): Promise<void> {
 				},
 			},
 			{
-				name: "aide_observer_start",
+				name: "aide_orchestration_begin",
 				description:
-					"Start the observer (or reuse the running one) and check that no other session is open in this project. The observer is mandatory: it is the single source of truth for which agent session works in a project, and a project has at most one open session. Call it at every session start, after reporting `session_started` through aide_observer_event on its own and reading that reply; call it once more when a report replies `observer not running`. It takes no arguments. One observer serves every project on this machine: it tries AIDE_OBSERVER_PORT first if set, then 24680 to 24689 in order, takes the first free port and records it. The first line of the reply starts with exactly one of: `Observer running at <link>` or `Observer already running at <link>` (go on), `Observer not replaced: …` (an older observer still serves at the link; go on), `REOPENED: …` (this conversation had ended earlier and nothing newer has worked the project since, so it is open again; the link follows on the next line; tell the user and go on), `STOPPED: …` (this conversation had ended and cannot reopen, because a newer session has worked the project since or another session ended it with the user's approval; a hard stop no approval lifts: tell the user to continue in a new session, offer no end-session and do not call start again), `HALT: …` (another session of this project is open — each line names its id, or `claude:<id>` for a Claude session that never reported, whether it is working or waiting on the user, how long it has been quiet with `maybe stuck` past 15 minutes, its last activity, pipeline and phase; this is a hard stop: tell the user, and proceed only after they approve ending that session with aide_observer_end_session and a new start passes, or they close this one), or `BLOCKED: …` (the observer could not start on any port, every port tried is named, or this ended conversation could not be reopened, with the reason; a hard stop: tell the user and do nothing further). A session whose transcript ends in its own closing record counts as closed: it never halts the start, and start marks it ended. Give the user the link, which includes its access token.",
+					"Record that this session ran /aide and check that no other session of this project is open. /aide calls it once per session, first, before any other session tool. It records the run in this conversation's session log (the one the session-start hook opened, created here only where no hook did) and runs the one-open-session check. It starts no process. Input: projectRoot and kanbanTag, both optional and informational. The reply is one line, in this order: first what this call recorded (`orchestration began`, `orchestration already began in this session; nothing recorded`, or `not recorded (<reason>)`), then the verdict (`clean`, `HALT` or `ERROR`), then whether the session page runs (it never changes the verdict), then the session tag `[observer-session <id>]`. On `HALT` this session is started and open and another session of this project is open: one of the two sessions must be closed before work continues in either, so tell the user, wait, and never call this tool again in the session; keep reporting with aide_session_event. Close the other one with aide_session_end only after the user's yes. On `ERROR` the session records could not be read and the check did not run. Invalid input is not recorded and not checked (`not started: invalid input (<issues>)`).",
 				inputSchema: {
 					type: "object" as const,
-					properties: {},
+					properties: Object.fromEntries(
+						Object.keys(beginInputSchema.shape).map((key) => [key, { type: "string" }]),
+					),
 				},
 			},
 			{
-				name: "aide_observer_event",
+				name: "aide_session_event",
 				description:
-					"Report one action of this session to the observer. Each report is written first to this session's own log outside the project, then shown live if an observer is running. Never retry a report and never wait on one. A folder's move is recorded by aide_move itself; never report one. The server stamps time, session and order; send only `kind` and that kind's fields. Kinds: `session_started` (first, once per session, called on its own: projectRoot, kanbanTag; the observer finds the board from the `kanban` field of the project's brain config, so a brainPath is optional and informational only) · `prompt` (text: the user's message, in full) · `task` (slug, action picked|moved, title?, column?; `picked` when the session takes up a task, also one already In Progress that nothing moves) · `pipeline_started` (pipeline, phase: the phase it starts or resumes at) · `pipeline_finished` (pipeline, result completed|abandoned) · `phase_skipped` (pipeline, phase, reason; report every skip) · `phase_started` (pipeline, phase, agent, module) · `phase_finished` (pipeline, phase, agent, module, result?, summary?) · `gate_waiting` (pipeline, gate, file: the path of the file awaiting the user's approval) · `gate_resolved` (pipeline, gate, file, resolution?) · `plan_step_checked` (pipeline, module, step, total?) · `qa_verdict` (pipeline, module, verdict passed|issues, open?) · `file_written` (path, action created|updated) · `commit` (sha, message?) · `release` (version) · `error` (message, agent?, module?). A pipeline is one feature flow, named by its kanban task's slug, else a short name kept for the whole flow; hand work outside a pipeline names none. Phase is one of spec, research, synthesize, structure, plan, build, qa, fix, align, refactor, cleanup. The reply is one line ending with `[observer-session <id>]`, this session's id: `recorded`, `recorded; observer not running` (call aide_observer_start once; if that restart answers BLOCKED, stop and tell the user), or why it was not recorded. When this conversation had ended (closed, archived or ended, then resumed), the reply adds `; previously ended: run aide_observer_start before anything else` before the session tag: the report is still recorded, and the agent calls aide_observer_start next and acts on its REOPENED, HALT or STOPPED reply.",
+					"Report one action of this session: one report per action. Each report is recorded first, in this session's own log outside the project, then the one-open-session check runs and the page is probed. Never retry a report and never wait on the page. A report from a closed session reopens it. A folder's move is recorded by aide_move itself, and the start of /aide by aide_orchestration_begin: `folder_moved` and `orchestration_began` are refused (any other kind the schema does not know is invalid). The server stamps time, session and order; send only `kind` and that kind's fields. Kinds: `prompt` (text: the user's message, in full) · `task` (slug, action picked|moved, title?, column?; `picked` when the session takes up a task, also one already In Progress that nothing moves) · `pipeline_started` (pipeline, phase: the phase it starts or resumes at) · `pipeline_finished` (pipeline, result completed|abandoned) · `phase_skipped` (pipeline, phase, reason; report every skip) · `phase_started` (pipeline, phase, agent, module) · `phase_finished` (pipeline, phase, agent, module, result?, summary?) · `gate_waiting` (pipeline, gate, file: the path of the file awaiting the user's approval) · `gate_resolved` (pipeline, gate, file, resolution?) · `plan_step_checked` (pipeline, module, step, total?) · `qa_verdict` (pipeline, module, verdict passed|issues, open?) · `file_written` (path, action created|updated) · `commit` (sha, message?) · `release` (version) · `error` (message, agent?, module?). A pipeline is one feature flow, named by its kanban task's slug, else a short name kept for the whole flow; hand work outside a pipeline names none. Phase is one of spec, research, synthesize, structure, plan, build, qa, fix, align, refactor, cleanup. The reply is one line, in this order: first what this call recorded (`recorded`, `not recorded (<reason>)`, `not recorded: invalid event (<issues>)` or a refusal), `reopened this closed session` when the report brought its session back, whether the page received the event, then the verdict (`clean`, `HALT` or `ERROR`), then whether the page runs, then the session tag `[observer-session <id>]`. On `HALT` another session of this project is open: tell the user and wait, and keep reporting.",
 				inputSchema: {
 					type: "object" as const,
-					properties: { kind: { type: "string", enum: observerEventKinds } },
+					properties: { kind: { type: "string", enum: sessionEventKinds } },
 					required: ["kind"],
 					additionalProperties: true,
 				},
 			},
 			{
-				name: "aide_observer_end_session",
+				name: "aide_session_end",
 				description:
-					"End another open session of this project, only after the user has approved it. Use it when aide_observer_start answers HALT and the user chooses to end the session it names: pass `sessionId` exactly as the HALT line gave it — an observer session id, or the Claude session id of a session that never reported (written `claude:<id>` in the HALT; pass the id without the `claude:` prefix). Ending only writes a mark that the session has ended: it deletes no log, presence or project file. A later report from the ended session is still recorded and flagged as previously ended; the session reopens only through aide_observer_start, and only while it is the project's most recent session. It never ends the caller's own session, nor an earlier session of the caller's own conversation. Replies are one line: `ended <id>`, `already ended <id>` (also for a session whose transcript shows it closed, which gets a transcript mark), `refused: <id> is this session`, `refused: no session <id> in this project`, `refused: invalid session id`, or `not ended (<reason>)` when the disk could not be written. After `ended`, call aide_observer_start again.",
+					"Close another open session of this project, only after the user's yes and after checking that the named session is really gone (for example when aide_orchestration_begin or aide_session_event answered HALT and the user chooses to close the session it names). Pass `sessionId` exactly as the HALT entry gave it: a session log id, or the Claude conversation id of a session that never reported (written as `<id> (conversation)`). It closes another session, never the caller's own: its own conversation is refused. It deletes nothing: it only appends a closing mark to that session's log. A later report from the closed session is still recorded and reopens it. Replies are one line: `closed <id>`, `<id> is already closed; nothing changed`, `refused: <id> is this session's own conversation; it closes through its own window`, `unknown session <id>`, `invalid id: <detail>` or `not closed (<detail>)`. After `closed` the other session no longer holds the project; the next report answers `clean` once no other session is open.",
 				inputSchema: {
 					type: "object" as const,
 					properties: { sessionId: { type: "string" } },
@@ -577,17 +593,16 @@ export default async function startServer(): Promise<void> {
 				}
 				return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
 			}
-			case "aide_observer_start": {
-				ObserverStartInput.parse(args ?? {});
-				const reply = await observerStart({ root, entryScript: process.argv[1] });
-				return { content: [{ type: "text", text: formatStartReply(reply) }] };
-			}
-			case "aide_observer_event": {
-				const line = await observerEvent({ root, input: args });
+			case "aide_orchestration_begin": {
+				const line = await orchestrationBegin({ root, input: args });
 				return { content: [{ type: "text", text: line }] };
 			}
-			case "aide_observer_end_session": {
-				const line = await observerEndSession({ root, input: args });
+			case "aide_session_event": {
+				const line = await sessionEvent({ root, input: args });
+				return { content: [{ type: "text", text: line }] };
+			}
+			case "aide_session_end": {
+				const line = await sessionEnd({ root, input: args });
 				return { content: [{ type: "text", text: line }] };
 			}
 			default:

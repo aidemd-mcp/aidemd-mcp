@@ -34,7 +34,6 @@ describe("resolve", () => {
 			folder,
 			eventsFolder: `${folder}\\events`,
 			presenceFolder: `${folder}\\presence`,
-			endedFolder: `${folder}\\ended`,
 		});
 	});
 
@@ -48,7 +47,6 @@ describe("resolve", () => {
 			folder,
 			eventsFolder: `${folder}/events`,
 			presenceFolder: `${folder}/presence`,
-			endedFolder: `${folder}/ended`,
 		});
 	});
 
@@ -63,7 +61,6 @@ describe("resolve", () => {
 			folder,
 			eventsFolder: `${folder}/events`,
 			presenceFolder: `${folder}/presence`,
-			endedFolder: `${folder}/ended`,
 		});
 	});
 
@@ -77,15 +74,13 @@ describe("resolve", () => {
 		expect(paths.folder.endsWith(`/${paths.projectKey}`)).toBe(true);
 	});
 
-	it("places the presence and ended folders beside events, under the project folder", () => {
+	it("places the presence folder beside events, under the project folder", () => {
 		mockPlatform.mockReturnValue("linux");
 		mockHomedir.mockReturnValue("/home/me");
 		vi.stubEnv("XDG_STATE_HOME", "");
 		const paths = resolve({ projectRoot: "/home/me/code/app" });
 		expect(path.posix.dirname(paths.presenceFolder)).toBe(paths.folder);
-		expect(path.posix.dirname(paths.endedFolder)).toBe(paths.folder);
 		expect(path.posix.basename(paths.presenceFolder)).toBe("presence");
-		expect(path.posix.basename(paths.endedFolder)).toBe("ended");
 	});
 
 	it("never creates anything on disk", () => {
@@ -105,7 +100,7 @@ describe("resolve", () => {
 		expect(() => resolve({ projectRoot: "/home/me" })).toThrow("/home/me");
 	});
 
-	it("throws when the app-data root sits inside the project root, so presence and ended folders never land in a project", () => {
+	it("throws when the app-data root sits inside the project root, so the presence folder never lands in a project", () => {
 		mockPlatform.mockReturnValue("linux");
 		mockHomedir.mockReturnValue("/home/me");
 		vi.stubEnv("XDG_STATE_HOME", "/home/me/app/state");

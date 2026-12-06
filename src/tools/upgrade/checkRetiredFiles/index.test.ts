@@ -118,6 +118,18 @@ describe("checkRetiredFiles", () => {
 		]);
 	});
 
+	it("reports a retired session tool reference page under .aide/reference/tools by its clean name", async () => {
+		const repoPath = ".aide/reference/tools/aide_observer_start.md";
+		const body = "# aide_observer_start\n";
+		mockReadRetiredRecord.mockReturnValue({ ...makeRecord(), [repoPath]: [fingerprintRetiredFile(body)] });
+		const filePath = await writeHostFile(root, repoPath, body);
+		await writeHostFile(root, ".aide/reference/tools/aide_info.md", "# aide_info\n");
+
+		const results = await checkRetiredFiles({ projectRoot: root, config: makeConfig(".claude/commands") });
+
+		expect(results).toEqual([{ name: repoPath, filePath, status: "retired", category: "retired" }]);
+	});
+
 	it("carries no canonicalContent on any result", async () => {
 		await writeHostFile(root, ".claude/commands/aide/align.md", RELEASED);
 		await writeHostFile(root, ".claude/commands/aide/build.md", "# edited build\n");

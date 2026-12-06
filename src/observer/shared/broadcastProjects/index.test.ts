@@ -3,15 +3,15 @@ import type { ServerResponse } from "node:http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LivenessReport, ObserverEvent, SessionLiveness } from "@/types/index.js";
 
-vi.mock("@/service/observer/event/readLiveness/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readLiveness/index.js", () => ({ default: vi.fn() }));
 
-import readLiveness from "@/service/observer/event/readLiveness/index.js";
+import readLiveness from "@/service/session/records/readLiveness/index.js";
 import createStreamHub from "../../createStreamHub/index.js";
 import summarizeProjects from "../summarizeProjects/index.js";
 import type { HeldSession, ObserverContext } from "../../types/index.js";
 import broadcastProjects from "./index.js";
 
-const WORKING: SessionLiveness = { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false };
+const WORKING: SessionLiveness = { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false, heldBy: null, transcriptClosed: false };
 const mockReadLiveness = readLiveness as ReturnType<typeof vi.fn>;
 const NOW = Date.parse("2026-01-01T12:00:00.000Z");
 const DEAD_PID = 2_147_483_646;
@@ -51,7 +51,7 @@ function makeSession({ projectKey, sessionId, root }: { projectKey: string; sess
 		sessionId,
 		seq: 1,
 		pid: DEAD_PID,
-		kind: "session_started",
+		kind: "orchestration_began",
 		projectRoot: root,
 	} as ObserverEvent;
 	return { projectKey, sessionId, events: [event] };

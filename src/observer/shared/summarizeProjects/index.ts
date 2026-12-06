@@ -1,4 +1,4 @@
-import findNewestStart from "@/service/observer/event/shared/findNewestStart/index.js";
+import findNewestStart from "@/service/session/records/shared/findNewestStart/index.js";
 import type { LivenessReport } from "@/types/index.js";
 import summarizeSessions from "../summarizeSessions/index.js";
 import type { HeldSession, ProjectListing } from "../../types/index.js";

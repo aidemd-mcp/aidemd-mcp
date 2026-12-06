@@ -1,4 +1,4 @@
-import deleteSessionLog from "@/service/observer/event/delete/index.js";
+import deleteSessionLog from "@/service/session/records/delete/index.js";
 import isProjectKey from "@/util/runtimePaths/isProjectKey/index.js";
 import sendJson from "../../shared/sendJson/index.js";
 import type { RouteInput } from "../../types/index.js";

@@ -14,7 +14,7 @@ export default function secondSession(): FixtureSession {
 		pid: "live",
 		presence: { state: "working", minutesAgo: ago(112) },
 		events: [
-			{ offsetMin: ago(232), kind: "session_started" },
+			{ offsetMin: ago(232), kind: "orchestration_began" },
 			{
 				offsetMin: ago(226),
 				kind: "task",

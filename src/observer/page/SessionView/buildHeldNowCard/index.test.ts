@@ -14,14 +14,14 @@ describe("buildHeldNowCard", () => {
 	});
 
 	it("is empty while only the opening and a prompt are held", () => {
-		const events = [event({ kind: "session_started", seq: 1 }), event({ kind: "prompt", seq: 2, text: "go", ts: "2026-01-01T09:30:00.000Z" })];
+		const events = [event({ kind: "orchestration_began", seq: 1 }), event({ kind: "prompt", seq: 2, text: "go", ts: "2026-01-01T09:30:00.000Z" })];
 		const card = buildHeldNowCard({ events, focus: "s1", now: NOW });
 		expect(card).toMatchObject({ kind: "empty", state: "No activity yet" });
 		expect(card.parts).toHaveLength(1);
 	});
 
 	it("is idle once an event beyond the opening is held, with how long it has been quiet", () => {
-		const events = [event({ kind: "session_started", seq: 1 }), event({ kind: "commit", seq: 2, sha: "abc1234", ts: "2026-01-01T09:30:00.000Z" })];
+		const events = [event({ kind: "orchestration_began", seq: 1 }), event({ kind: "commit", seq: 2, sha: "abc1234", ts: "2026-01-01T09:30:00.000Z" })];
 		expect(buildHeldNowCard({ events, focus: "s1", now: NOW })).toMatchObject({
 			kind: "idle",
 			state: "Idle — no events for 30m",

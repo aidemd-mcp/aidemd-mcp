@@ -74,7 +74,7 @@ describe("showStatus", () => {
 	});
 
 	it("under DO_NOT_TRACK says no with the switch and still prints the payload", async () => {
-		const payload = { schema: 1, installId: "id-1", day: "2026-12-03", sessions: 2 };
+		const payload = { schema: 2, installId: "id-1", day: "2026-12-03", sessions: 2 };
 		mockDecide.mockResolvedValue({ allowed: false, decidedBy: "do-not-track" });
 		mockReadSetting.mockResolvedValue(makeSetting({ enabled: false, disabledBy: "do-not-track" }));
 		mockFindNextPayload.mockResolvedValue({ day: "2026-12-03", payload });
@@ -138,7 +138,7 @@ describe("showStatus", () => {
 	});
 
 	it("prints JSON that parses back to the composed payload", async () => {
-		const payload = { schema: 1, installId: "id-1", day: "2026-12-03", sessions: 2, qa: { passed: 1, issues: 0 } };
+		const payload = { schema: 2, installId: "id-1", day: "2026-12-03", sessions: 2, qa: { passed: 1, issues: 0 } };
 		mockFindNextPayload.mockResolvedValue({ day: "2026-12-03", payload });
 
 		const { lines } = await run();

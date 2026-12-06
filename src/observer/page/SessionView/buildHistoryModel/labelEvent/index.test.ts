@@ -20,10 +20,10 @@ function event(fields: Record<string, unknown> & { kind: ObserverEvent["kind"]; 
  */
 const HISTORY: { name: string; events: ObserverEvent[]; at: number; expected: { label: string; mono: string | null; meta: string | null } }[] = [
 	{
-		name: "session started",
-		events: [event({ kind: "session_started", seq: 1, projectRoot: "~/code/aidemd-mcp", kanbanTag: "aidemd" })],
+		name: "orchestration began",
+		events: [event({ kind: "orchestration_began", seq: 1, projectRoot: "~/code/aidemd-mcp", kanbanTag: "aidemd" })],
 		at: 0,
-		expected: { label: "Session started", mono: null, meta: "~/code/aidemd-mcp · kanban aidemd" },
+		expected: { label: "Orchestration began", mono: null, meta: "~/code/aidemd-mcp · kanban aidemd" },
 	},
 	{
 		name: "prompt",
@@ -254,7 +254,14 @@ describe("labelEvent for pipeline events", () => {
 
 describe("labelEvent: kind and drawer item", () => {
 	it.each([
-		["session_started", { kind: "session_started", seq: 1 }, "start", { kind: "event", sessionId: "s1", seq: 1 }],
+		["orchestration_began", { kind: "orchestration_began", seq: 1 }, "start", { kind: "event", sessionId: "s1", seq: 1 }],
+		["started", { kind: "started", seq: 20, by: "hook" }, "status", { kind: "event", sessionId: "s1", seq: 20 }],
+		["closed", { kind: "closed", seq: 21, how: "end_hook" }, "status", { kind: "event", sessionId: "s1", seq: 21 }],
+		["reopened", { kind: "reopened", seq: 22, by: "prompt" }, "status", { kind: "event", sessionId: "s1", seq: 22 }],
+		["halted", { kind: "halted", seq: 23, holders: [{ sessionId: "abc" }] }, "hold", { kind: "event", sessionId: "s1", seq: 23 }],
+		["halt_cleared", { kind: "halt_cleared", seq: 24, holders: [{ sessionId: "abc" }] }, "hold", { kind: "event", sessionId: "s1", seq: 24 }],
+		["cleared", { kind: "cleared", seq: 25, fromClaudeSessionId: "a", toClaudeSessionId: "b" }, "status", { kind: "event", sessionId: "s1", seq: 25 }],
+		["compacted", { kind: "compacted", seq: 26 }, "status", { kind: "event", sessionId: "s1", seq: 26 }],
 		["prompt", { kind: "prompt", seq: 2, text: "go" }, "prompt", { kind: "event", sessionId: "s1", seq: 2 }],
 		["task", { kind: "task", seq: 3, slug: "t-1", action: "picked" }, "task", { kind: "task", slug: "t-1" }],
 		["phase_started", { kind: "phase_started", seq: 4, phase: "plan", agent: "a", module: `${ROOT}/src/x` }, "phase", { kind: "module", folder: "src/x" }],
@@ -353,8 +360,8 @@ describe("labelEvent: what no event reported stays out", () => {
 	});
 
 	it("shows only the reported part of the session opening, and words a long prompt by its first line", () => {
-		const bare = event({ kind: "session_started", seq: 1 });
-		const tagOnly = event({ kind: "session_started", seq: 2, kanbanTag: "aidemd" });
+		const bare = event({ kind: "orchestration_began", seq: 1 });
+		const tagOnly = event({ kind: "orchestration_began", seq: 2, kanbanTag: "aidemd" });
 		const long = event({ kind: "prompt", seq: 3, text: "\n  First line  \nsecond line" });
 		expect(labelEvent({ event: bare, events: [bare], projectRoot: ROOT }).meta).toBeNull();
 		expect(labelEvent({ event: tagOnly, events: [tagOnly], projectRoot: ROOT }).meta).toBe("kanban aidemd");
@@ -364,5 +371,34 @@ describe("labelEvent: what no event reported stays out", () => {
 	it("shows the root module of a gate as `.`", () => {
 		const gate = event({ kind: "gate_waiting", seq: 1, gate: "approve", file: ".aide/plan.aide" });
 		expect(labelEvent({ event: gate, events: [gate], projectRoot: ROOT })).toMatchObject({ mono: "plan.aide", meta: "." });
+	});
+});
+
+describe("labelEvent: the session guard's lines", () => {
+	const HOLDERS = [{ sessionId: "0123456789abcdef" }, { claudeSessionId: "fedcba9876543210" }];
+	it.each([
+		["started by the hook", { kind: "started", seq: 1, by: "hook" }, { kind: "status", label: "Session opened", meta: "by hook" }],
+		["started by the server", { kind: "started", seq: 1, by: "server" }, { kind: "status", label: "Session opened", meta: "by aide_orchestration_begin" }],
+		["closed by its end hook", { kind: "closed", seq: 1, how: "end_hook" }, { kind: "status", label: "Session closed", meta: "end hook" }],
+		[
+			"closed from another session",
+			{ kind: "closed", seq: 1, how: "other_session", bySessionId: "0123456789abcdef" },
+			{ kind: "status", label: "Session closed", meta: "from 01234567" },
+		],
+		["reopened by a prompt", { kind: "reopened", seq: 1, by: "prompt" }, { kind: "status", label: "Session reopened", meta: "prompt" }],
+		["reopened by a tool call", { kind: "reopened", seq: 1, by: "tool_call" }, { kind: "status", label: "Session reopened", meta: "tool call" }],
+		["reopened by a report", { kind: "reopened", seq: 1, by: "report" }, { kind: "status", label: "Session reopened", meta: "report" }],
+		["reopened by a session start", { kind: "reopened", seq: 1, by: "session_start" }, { kind: "status", label: "Session reopened", meta: "session start" }],
+		["halted", { kind: "halted", seq: 1, holders: HOLDERS }, { kind: "hold", label: "Held", meta: "01234567, fedcba98" }],
+		["halt cleared", { kind: "halt_cleared", seq: 1, holders: HOLDERS }, { kind: "hold", label: "Hold lifted", meta: "01234567, fedcba98" }],
+		["cleared", { kind: "cleared", seq: 1, fromClaudeSessionId: "a", toClaudeSessionId: "b" }, { kind: "status", label: "Conversation cleared", meta: "/clear" }],
+		["compacted", { kind: "compacted", seq: 1 }, { kind: "status", label: "Conversation compacted", meta: null }],
+	])("words %s as its own row, targeting its event", (_name, fields, expected) => {
+		const row = event(fields as Parameters<typeof event>[0]);
+		expect(labelEvent({ event: row, events: [row], projectRoot: ROOT })).toEqual({
+			...expected,
+			mono: null,
+			target: { kind: "event", sessionId: "s1", seq: 1 },
+		});
 	});
 });

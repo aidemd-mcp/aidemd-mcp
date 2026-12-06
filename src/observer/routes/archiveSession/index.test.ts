@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ObserverContext } from "../../types/index.js";
 
-vi.mock("@/service/observer/event/archive/index.js", () => ({ default: vi.fn() }));
-vi.mock("@/service/observer/event/readLiveness/index.js", () => ({
+vi.mock("@/service/session/records/archive/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readLiveness/index.js", () => ({
 	default: vi.fn(async () => ({
 		sessions: { s2: { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false } },
 		unlinked: [],
 	})),
 }));
 
-import archiveSessionLog from "@/service/observer/event/archive/index.js";
+import archiveSessionLog from "@/service/session/records/archive/index.js";
 import archiveSession from "./index.js";
 
 const mockArchive = archiveSessionLog as ReturnType<typeof vi.fn>;

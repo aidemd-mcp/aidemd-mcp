@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { schema } from "@/service/observer/event/shared/schema/index.js";
+import { schema } from "@/service/session/records/shared/schema/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import writeSessionLog from "./index.js";
 import type { FixtureEvent, FixtureSession } from "@/observer/seedFixtures/types/index.js";
@@ -25,7 +25,7 @@ afterEach(async () => {
 
 function makeSession(overrides: Partial<FixtureSession> = {}): FixtureSession {
 	const events: FixtureEvent[] = [
-		{ offsetMin: 30, kind: "session_started" },
+		{ offsetMin: 30, kind: "orchestration_began" },
 		{ offsetMin: 20, kind: "prompt", text: "Start the plan" },
 		{ offsetMin: 5, kind: "phase_started", pipeline: "rank-misaligned", phase: "build", agent: "aide-implementor", module: "src/tools/score" },
 	];
@@ -39,26 +39,39 @@ async function readLog({ projectKey, sessionId }: { projectKey: string; sessionI
 }
 
 describe("writeSessionLog", () => {
-	it("writes lines that all parse with the event schema, seq 1..n, ts = now minus the offset", async () => {
+	it("writes lines that all parse with the event schema: a started line first, then the events at seq 2..n+1, ts = now minus the offset", async () => {
 		const written = await writeSessionLog({ projectRoot, session: makeSession(), now: NOW });
 		const lines = await readLog(written);
 
 		const events = lines.map((line) => schema.parse(line));
-		expect(events.map((event) => event.seq)).toEqual([1, 2, 3]);
+		expect(events.map((event) => event.kind)).toEqual(["started", "orchestration_began", "prompt", "phase_started"]);
+		expect(events.map((event) => event.seq)).toEqual([1, 2, 3, 4]);
 		expect(events.map((event) => event.ts)).toEqual([
+			"2026-11-23T11:30:00.000Z",
 			"2026-11-23T11:30:00.000Z",
 			"2026-11-23T11:40:00.000Z",
 			"2026-11-23T11:55:00.000Z",
 		]);
 		expect(new Set(events.map((event) => event.sessionId))).toEqual(new Set([written.sessionId]));
-		expect(events.map((event) => event.v)).toEqual([2, 2, 2]);
+		expect(events.map((event) => event.v)).toEqual([2, 2, 2, 2]);
+		expect(events[0]).toMatchObject({ kind: "started", by: "hook" });
+	});
+
+	it("ends a session that carries closedHow with a closed line at its last event's time, and leaves any other open", async () => {
+		const closed = await writeSessionLog({ projectRoot, session: makeSession({ closedHow: "end_hook" }), now: NOW });
+		const open = await writeSessionLog({ projectRoot, session: makeSession(), now: NOW });
+
+		const closedLines = (await readLog(closed)).map((line) => schema.parse(line));
+		expect(closedLines.map((line) => line.seq)).toEqual([1, 2, 3, 4, 5]);
+		expect(closedLines.at(-1)).toMatchObject({ kind: "closed", how: "end_hook", ts: "2026-11-23T11:55:00.000Z", seq: 5 });
+		expect((await readLog(open)).map((line) => schema.parse(line).kind)).not.toContain("closed");
 	});
 
 	it("stamps process.pid for a live session", async () => {
 		const written = await writeSessionLog({ projectRoot, session: makeSession({ pid: "live" }), now: NOW });
 
 		const pids = (await readLog(written)).map((line) => schema.parse(line).pid);
-		expect(pids).toEqual([process.pid, process.pid, process.pid]);
+		expect(pids).toEqual([process.pid, process.pid, process.pid, process.pid]);
 	});
 
 	it("stamps one exited pid for a dead session", async () => {
@@ -74,7 +87,7 @@ describe("writeSessionLog", () => {
 		const older = await writeSessionLog({ projectRoot, session: makeSession(), now: NOW });
 		const newer = await writeSessionLog({
 			projectRoot,
-			session: { pid: "live", events: [{ offsetMin: 2, kind: "session_started" }] },
+			session: { pid: "live", events: [{ offsetMin: 2, kind: "orchestration_began" }] },
 			now: NOW,
 		});
 
@@ -85,19 +98,19 @@ describe("writeSessionLog", () => {
 
 	it("fills the first event's root and tag, and lets the event's own values win", async () => {
 		const reported = { projectRoot, kanbanTag: "aidemd-mcp" };
-		const own = makeSession({ events: [{ offsetMin: 3, kind: "session_started", kanbanTag: "own-tag" }] });
+		const own = makeSession({ events: [{ offsetMin: 3, kind: "orchestration_began", kanbanTag: "own-tag" }] });
 
 		const filled = await writeSessionLog({ projectRoot, session: makeSession(), now: NOW, reported });
 		const kept = await writeSessionLog({ projectRoot, session: own, now: NOW, reported });
 
-		expect((await readLog(filled))[0]).toMatchObject(reported);
-		expect((await readLog(kept))[0]).toMatchObject({ kanbanTag: "own-tag", projectRoot });
+		expect((await readLog(filled))[1]).toMatchObject(reported);
+		expect((await readLog(kept))[1]).toMatchObject({ kanbanTag: "own-tag", projectRoot });
 	});
 
 	it("reports no root when none is given", async () => {
 		const written = await writeSessionLog({ projectRoot, session: makeSession(), now: NOW });
 
-		expect((await readLog(written))[0]).not.toHaveProperty("projectRoot");
+		expect((await readLog(written))[1]).not.toHaveProperty("projectRoot");
 	});
 
 	it("writes under the app-data root, never under the project", async () => {
@@ -108,16 +121,16 @@ describe("writeSessionLog", () => {
 		await expect(readdir(projectRoot)).rejects.toThrow();
 	});
 
-	it("throws when the first event is not session_started", async () => {
+	it("throws when the first event is not orchestration_began", async () => {
 		const session = makeSession({ events: [{ offsetMin: 5, kind: "prompt", text: "hi" }] });
 
-		await expect(writeSessionLog({ projectRoot, session, now: NOW })).rejects.toThrow("must start with session_started");
+		await expect(writeSessionLog({ projectRoot, session, now: NOW })).rejects.toThrow("must start with orchestration_began");
 	});
 
 	it("throws, writing nothing, when an event fails the schema", async () => {
 		const session = makeSession({
 			events: [
-				{ offsetMin: 9, kind: "session_started" },
+				{ offsetMin: 9, kind: "orchestration_began" },
 				{ offsetMin: 5, kind: "commit", sha: "not-a-sha" },
 			],
 		});
@@ -129,7 +142,7 @@ describe("writeSessionLog", () => {
 	it("throws when an event is older than the one before it", async () => {
 		const session = makeSession({
 			events: [
-				{ offsetMin: 5, kind: "session_started" },
+				{ offsetMin: 5, kind: "orchestration_began" },
 				{ offsetMin: 9, kind: "prompt", text: "earlier" },
 			],
 		});

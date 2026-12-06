@@ -1,5 +1,5 @@
 import { unlink } from "node:fs/promises";
-import readObserverRecord from "@/service/observer/event/shared/readObserverRecord/index.js";
+import readObserverRecord from "@/service/session/records/shared/readObserverRecord/index.js";
 
 /**
  * Remove `observer.json` on stop, but only when it still names this process's pid and token,

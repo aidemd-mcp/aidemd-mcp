@@ -4,7 +4,8 @@ import type { HeldSession, SessionListing } from "../../types/index.js";
 /**
  * Turns the held sessions into the rows of the sessions list. Each row's liveness is copied from
  * `liveness` (the recording side's judgement, read by `readHeldLiveness`); nothing is judged here, so
- * every listing agrees with the archive refusal. A session with no entry in `liveness` throws:
+ * every listing agrees with the archive refusal. The start details (project root, kanban tag) come
+ * from the session's first `orchestration_began` event; the brain folder is never reported. A session with no entry in `liveness` throws:
  * the caller asked for every session it passes.
  */
 export default function summarizeSessions({
@@ -17,7 +18,7 @@ export default function summarizeSessions({
 	return sessions.map(({ sessionId, events }) => {
 		const judged = liveness[sessionId];
 		if (judged === undefined) throw new Error(`No liveness was read for session ${sessionId}.`);
-		const started = events.find((event) => event.kind === "session_started");
+		const started = events.find((event) => event.kind === "orchestration_began");
 		const anchor = started ?? events[0];
 		const metadata =
 			started === undefined
@@ -25,7 +26,6 @@ export default function summarizeSessions({
 				: {
 						...(started.projectRoot !== undefined && { projectRoot: started.projectRoot }),
 						...(started.kanbanTag !== undefined && { kanbanTag: started.kanbanTag }),
-						...(started.brainPath !== undefined && { brainPath: started.brainPath }),
 					};
 		return {
 			sessionId,

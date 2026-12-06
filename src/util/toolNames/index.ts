@@ -17,9 +17,9 @@ const toolNames = [
 	"aide_brain",
 	"aide_init",
 	"aide_inspect",
-	"aide_observer_start",
-	"aide_observer_event",
-	"aide_observer_end_session",
+	"aide_orchestration_begin",
+	"aide_session_event",
+	"aide_session_end",
 ] as const;
 
 /** One registered AIDE tool name, derived from the list. */

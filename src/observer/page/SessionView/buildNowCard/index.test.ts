@@ -171,7 +171,7 @@ describe("buildNowCard: run", () => {
 
 describe("buildNowCard: pipeline", () => {
 	const railOf = (fields: Partial<PipelineRail> = {}): PipelineRail => ({ sessionId: "s1", pipeline: "feature-x", pipelineState: "running", outside: false, stages: [], ...fields });
-	const opening = event({ kind: "session_started", seq: 1 });
+	const opening = event({ kind: "orchestration_began", seq: 1 });
 	const commit = event({ kind: "commit", seq: 2, sha: "414776fabc", ts: "2026-01-01T09:48:00.000Z" });
 
 	it("names the pipeline of the running session's rail on a run card, and keeps the phase as the title", () => {
@@ -253,7 +253,7 @@ describe("buildNowCard: fix", () => {
 });
 
 describe("buildNowCard: idle", () => {
-	const opening = event({ kind: "session_started", seq: 1 });
+	const opening = event({ kind: "orchestration_began", seq: 1 });
 	const closed = [
 		opening,
 		event({ kind: "phase_started", seq: 2, phase: "qa", agent: "aide-qa", module: MODULE, ts: "2026-01-01T09:40:00.000Z" }),
@@ -296,8 +296,8 @@ describe("buildNowCard: idle", () => {
 describe("buildNowCard: empty", () => {
 	it("is the dashed card when only the opening and prompts were recorded", () => {
 		const events = [
-			event({ kind: "session_started", seq: 1, sessionId: "s2", ts: "2026-01-01T09:00:00.000Z" }),
-			event({ kind: "session_started", seq: 1, ts: "2026-01-01T09:30:00.000Z" }),
+			event({ kind: "orchestration_began", seq: 1, sessionId: "s2", ts: "2026-01-01T09:00:00.000Z" }),
+			event({ kind: "orchestration_began", seq: 1, ts: "2026-01-01T09:30:00.000Z" }),
 			event({ kind: "prompt", seq: 2, text: "go", ts: "2026-01-01T09:31:00.000Z" }),
 		];
 		const card = buildNowCard({ status: statusOf(), events, focus: "s1", now: NOW });

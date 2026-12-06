@@ -1,5 +1,5 @@
-import readArchive from "@/service/observer/event/readArchive/index.js";
-import readLiveness from "@/service/observer/event/readLiveness/index.js";
+import readArchive from "@/service/session/records/readArchive/index.js";
+import readLiveness from "@/service/session/records/readLiveness/index.js";
 import readBoard from "@/service/observer/kanban/board/read/index.js";
 import boardUnavailable from "@/service/observer/kanban/shared/boardUnavailable/index.js";
 import buildStatus from "@/service/observer/status/index.js";

@@ -37,21 +37,10 @@ What the harness (`run.mjs`) relies on, and what it took to find out.
   Other projects' presence files change all the time from live sessions, so the check looks only for the test key.
 - **It never passes blind.** On 2026-11-25 a run from the Claude desktop app's terminal panel printed `observer pid none` while the real observer was listening on 24680. That observer had been started inside the app, so the MSIX redirect kept its record in the app's private AppData, where a standalone shell cannot read it. 9.real now FAILS whenever 24680 is listening (before or after the run) and neither root has a readable record. The message names both paths and the likely cause: an observer started inside the desktop app by a version from before `AIDEMD_HOME` keeps its record in the app's private AppData. The fix is to run the check from inside the app, or to restart that observer after upgrading.
 
-## Legacy-root move (10.move, Windows only)
+## Session identity in the simulated checks
 
-- **What the product does.** On Windows, `aide_observer_start` first runs a one-time move from the old `%LOCALAPPDATA%\aidemd`, as that process sees it, into the new root. It moves logs, the archive, presence files and ended marks, and verifies each copy byte for byte before deleting the original. It deletes the old `observer.json` and `observer-token`. The move never runs while `AIDEMD_HOME` is set.
-- **How the check sets up.** It starts one packed MCP server with `AIDEMD_HOME` removed from its env, `USERPROFILE=<tmp>\home` (with `HOMEDRIVE` and `HOMEPATH` to match) and `LOCALAPPDATA=<tmp>\la`.
-  - On Windows, `os.homedir()` reads `USERPROFILE`. Before starting the server, the check runs node with the same env to confirm that.
-  - It refuses to run if either fake root resolves to a real root.
-- **What it seeds** under `<tmp>\la\aidemd`: a session log, its ended mark, a linked presence in the ended state, `observer.json` and `observer-token`. The seeded session is ended so it cannot cause a HALT.
-- **What it asserts.** After it reports `session_started` and calls `aide_observer_start`:
-  - each seeded file exists byte-identical under `<tmp>\home\.aidemd`;
-  - the old copies are gone;
-  - the old record and token are deleted.
-
-  A second start must leave every file hash in the new root unchanged.
-- **Cleanup.** It stops the observer it started, by the pid in `<tmp>\home\.aidemd\observer.json`, unless that pid or port matches the real observer.
-- **Other OSes.** The check is SKIP there, because the legacy root exists only on Windows.
+- Outside Claude Code no Claude process is an ancestor of the MCP server, so the server cannot find its conversation by `CLAUDE_PID`. The simulated checks start each server with `CLAUDE_CODE_SESSION_ID` set to the Claude id their hooks use, which is the fallback the server takes; 6s.session asserts begin wrote into the log the session-start hook opened. The harness strips `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID` from every child env, so a parent Claude Code session never leaks into the test.
+- The legacy `%LOCALAPPDATA%\aidemd` carry was retired (it had its own check, 10.move); the old root stays in the real-roots guard only, so the run still proves it is never written.
 
 - **Reaching outside the desktop app from its shell.** Every process the Claude desktop app starts runs inside its MSIX package, so its `%LOCALAPPDATA%` reads and writes go to the package's private copy. To see what a standalone terminal sees, launch a script through `explorer.exe` (`cmd /c start "" explorer.exe <script.cmd>`) and have it write its result to a non-AppData path (e.g. under the repo). Verified 2026-11-25: such a script saw no observer record under the real `%LOCALAPPDATA%`, and read a file the app had written to `%USERPROFILE%`, confirming the profile folder is not redirected.
 
@@ -60,7 +49,7 @@ What the harness (`run.mjs`) relies on, and what it took to find out.
 - `aidemd-mcp --help` is not a command. Any unknown first argument starts the MCP stdio server, which then waits on stdin. Use `aidemd-mcp sync --help` instead: it prints `Usage:` and exits 2 by design.
 - `init` always prints the SETUP INCOMPLETE block, because brain wiring and IDE are always deferred. So "idempotent" is checked with a file-hash snapshot before and after the second run, not from the output.
 - Brain wiring without an agent: in `.aide/config/brain.aide`, replace the bare `-` (YAML null) last entry under `mcpServerConfig.args` with the vault path, then run `aidemd-mcp sync`. After that, `aide_info` reports `brain.status: ok`. The board needs the `kanban:` field's `  path:` filled too (the vault joined with `kanban`); the harness does that and seeds a board with an active sprint: `sprints/rc-sprint.md`, a task and a broken note in `board/todo/`, and a task in `backlog/`, all under `<vault>/kanban/release-check/`. Sessions report no brain folder, and 8.page asserts `/api/projects/<key>/status` shows the board available with the sprint's task only, and that the backlog view lists all three.
-- The hook needs only `session_id`, `hook_event_name` and `cwd` (or `CLAUDE_PROJECT_DIR`). A PostToolUse for any tool whose name ends in `__aide_observer_event` links the presence when `tool_response` contains `[observer-session <id>]`, whatever its shape. Each hook call takes about 300–400 ms through the `.cmd` shim.
+- The hook needs only `session_id`, `hook_event_name` and `cwd` (or `CLAUDE_PROJECT_DIR`). A PostToolUse for any tool whose name ends in `__aide_orchestration_begin` or `__aide_session_event` links the presence when `tool_response` contains `[observer-session <id>]`, whatever its shape. A hook whose ping finds no observer starts the page itself (detached), so the first SessionStart of a run starts the test observer; teardown stops it by the pid in the temp root's `observer.json`. Each hook call takes about 300–400 ms through the `.cmd` shim.
 
 ## Previous release and former name
 

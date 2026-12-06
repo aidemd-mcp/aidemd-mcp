@@ -19,7 +19,7 @@ Skill(skill="aide-observer")
 Skill(skill="aide-orchestrator", args="<the user's full request, verbatim>")
 ```
 
-1. **`aide-observer` first.** Follow its session start through to the end. If it has already run in this session, do not run it again. If it stops (a HALT, a STOPPED or a BLOCKED), stop: do not invoke `aide-orchestrator` and do no other work.
+1. **`aide-observer` first.** Follow its session start through to the end. If it has already run in this session, do not run it again. If it stops (a HALT or an ERROR), stop: do not invoke `aide-orchestrator` and do no other work.
 2. **Then `aide-orchestrator`.** It carries the MANDATORY BOOT SEQUENCE, the hard constraints, the pipeline stages, the refactor and align flows, and the routing rules.
 
 Do not handle the request from this file alone.

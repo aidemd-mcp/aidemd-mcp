@@ -1,4 +1,4 @@
-import type { SessionLog } from "@/service/observer/event/types/index.js";
+import type { SessionLog } from "@/service/session/records/types/index.js";
 import type { SessionEvents } from "@/service/telemetry/types/index.js";
 
 /**

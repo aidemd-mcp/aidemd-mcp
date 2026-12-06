@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import read from "@/service/observer/event/read/index.js";
+import read from "@/service/session/records/read/index.js";
 import readBacklog from "@/service/observer/kanban/backlog/read/index.js";
 import readEpics from "@/service/observer/kanban/epics/read/index.js";
 import readRoadmap from "@/service/observer/kanban/roadmap/read/index.js";
@@ -10,7 +10,7 @@ import readSprint from "@/service/observer/kanban/sprint/read/index.js";
 import readTask from "@/service/observer/kanban/task/read/index.js";
 import { DAY_MS } from "@/util/timeUnits/index.js";
 import type { BoardTask, DerivedEpicStatus, EpicWithTasks } from "@/service/observer/kanban/types/index.js";
-import { inputSchema, movedInputSchema } from "@/service/observer/event/shared/schema/index.js";
+import { beginInputSchema, inputSchema, movedInputSchema } from "@/service/session/records/shared/schema/index.js";
 import rebuildStatus from "@/observer/rebuildStatus/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import seedFixtures from "@/observer/seedFixtures/index.js";
@@ -133,14 +133,19 @@ describe("scenarios catalog", () => {
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 
-	it("only holds events that parse as agent input, in time order, and starts every session with session_started", () => {
+	it("only holds events that parse as agent input (the first being the begin input), in time order, and starts every session with orchestration_began", () => {
 		for (const { id, project } of (["sessions", "home-many"] as const).flatMap((set) => scenarios({ set }))) {
 			for (const session of project.sessions) {
-				expect(session.events[0]?.kind, `${id} first event`).toBe("session_started");
+				expect(session.events[0]?.kind, `${id} first event`).toBe("orchestration_began");
 
 				let previous = Number.POSITIVE_INFINITY;
 				for (const { offsetMin, ...input } of session.events) {
-					expect(inputSchema.safeParse(input).success || movedInputSchema.safeParse(input).success, `${id} ${input.kind}`).toBe(true);
+					if (input.kind === "orchestration_began") {
+						const { kind: _kind, ...fields } = input;
+						expect(beginInputSchema.safeParse(fields).success, `${id} orchestration_began`).toBe(true);
+					} else {
+						expect(inputSchema.safeParse(input).success || movedInputSchema.safeParse(input).success, `${id} ${input.kind}`).toBe(true);
+					}
 					expect(offsetMin, `${id} ${input.kind} offset`).toBeGreaterThanOrEqual(0);
 					expect(offsetMin, `${id} ${input.kind} order`).toBeLessThanOrEqual(previous);
 					previous = offsetMin;
@@ -186,7 +191,7 @@ describe("scenarios catalog", () => {
 		const kinds = (id: string, session = 0) => scenarioOf(id).project.sessions[session]!.events.map((event) => event.kind);
 		const last = (id: string, session = 0) => scenarioOf(id).project.sessions[session]!.events.at(-1)!;
 
-		expect(kinds("noEvents")).toEqual(["session_started", "prompt"]);
+		expect(kinds("noEvents")).toEqual(["orchestration_began", "prompt"]);
 		expect(last("building")).toMatchObject({ kind: "phase_started", phase: "build" });
 		expect(kinds("building").at(-2)).toBe("commit");
 		expect(last("idle")).toMatchObject({ kind: "release", version: "v0.9.2" });
@@ -291,7 +296,7 @@ describe("scenarios as the observer reads them", () => {
 		expect(states("building").filter((liveness) => liveness.state === "working" && !liveness.maybeStuck)).toHaveLength(1);
 		expect(states("waiting").filter((liveness) => liveness.state === "waiting")).toHaveLength(1);
 		expect(states("idle").filter((liveness) => liveness.state === "working" && liveness.maybeStuck)).toHaveLength(1);
-		expect(states("building").filter((liveness) => liveness.state === "ended" && liveness.endedBy === "user")).toHaveLength(3);
+		expect(states("building").filter((liveness) => liveness.state === "ended" && liveness.closedHow === "end_hook")).toHaveLength(3);
 		expect(states("noEvents")).toMatchObject([{ state: "working", maybeStuck: false }]);
 	});
 

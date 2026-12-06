@@ -12,7 +12,7 @@ const STARTED = {
 	sessionId: "a",
 	seq: 1,
 	pid: 1,
-	kind: "session_started",
+	kind: "orchestration_began",
 	projectRoot: "/project",
 	kanbanTag: "tag",
 };

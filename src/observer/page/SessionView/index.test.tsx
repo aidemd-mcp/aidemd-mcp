@@ -69,7 +69,7 @@ function statusOf(overrides: Partial<Status> = {}): Status {
 }
 
 const events = [
-	{ v: 1, pid: 1, seq: 1, ts: stamp(30), sessionId: "s1", kind: "session_started", kanbanTag: "app" },
+	{ v: 1, pid: 1, seq: 1, ts: stamp(30), sessionId: "s1", kind: "orchestration_began", kanbanTag: "app" },
 	{ v: 1, pid: 1, seq: 2, ts: stamp(10), sessionId: "s1", kind: "phase_started", phase: "build", agent: "aide-implementor", module: "src/a" },
 ] as unknown as StreamState["held"][number]["events"];
 

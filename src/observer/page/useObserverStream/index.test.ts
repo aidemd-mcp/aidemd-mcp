@@ -87,7 +87,7 @@ describe("useObserverStream", () => {
 		await until(() => expect(mockConnect).toHaveBeenCalledTimes(1));
 		const { onFrame, onConnection } = streamArgs();
 		const view: ProjectView = { state: "ready", projectKey: "app-abc123", status: makeStatus() };
-		const event = makeEvent({ seq: 1, ts: "2026-11-23T14:00:00.000Z", kind: "session_started" });
+		const event = makeEvent({ seq: 1, ts: "2026-11-23T14:00:00.000Z", kind: "orchestration_began" });
 
 		onConnection("live");
 		onFrame({ name: "status", data: { projectKey: "app-abc123", view } });

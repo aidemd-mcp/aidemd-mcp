@@ -67,7 +67,7 @@ describe("timeline", () => {
 
 			expect(offsets, through).toEqual([...offsets].sort((a, b) => b - a));
 			expect(offsets.at(-1), through).toBeCloseTo(3);
-			expect(events[0]?.kind, through).toBe("session_started");
+			expect(events[0]?.kind, through).toBe("orchestration_began");
 		}
 	});
 });

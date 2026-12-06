@@ -74,9 +74,9 @@ describe("SessionRow", () => {
 		expect(html).not.toContain("Archive");
 	});
 
-	it("draws an ended row with the Ended badge and a labelled Archive button, and no Delete", () => {
+	it("draws an ended row with the Closed badge and a labelled Archive button, and no Delete", () => {
 		const html = render();
-		expect(html).toContain('<span class="av-badge neutral"><span class="ic i-power" aria-hidden="true"></span>Ended</span>');
+		expect(html).toContain('<span class="av-badge neutral"><span class="ic i-power" aria-hidden="true"></span>Closed by its end hook</span>');
 		expect(html).toContain('<button type="button" class="av-btn" aria-label="Archive session Yesterday 16:40">Archive</button>');
 		expect(html).not.toContain("Delete");
 		expect(html).not.toContain("av-confirm");

@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LivenessReport, SessionLiveness } from "@/types/index.js";
 import type { HeldSession, ObserverContext } from "../../types/index.js";
 
-vi.mock("@/service/observer/event/readLiveness/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/readLiveness/index.js", () => ({ default: vi.fn() }));
 
-import readLiveness from "@/service/observer/event/readLiveness/index.js";
+import readLiveness from "@/service/session/records/readLiveness/index.js";
 import readHeldLiveness from "./index.js";
 
 const mockReadLiveness = readLiveness as ReturnType<typeof vi.fn>;
 const NOW = Date.parse("2026-01-01T12:00:00.000Z");
-const WORKING: SessionLiveness = { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false };
+const WORKING: SessionLiveness = { state: "working", lastActivityAt: null, quietMinutes: 0, maybeStuck: false, heldBy: null, transcriptClosed: false };
 
 function makeHeld({ projectKey, sessionId }: { projectKey: string; sessionId: string }): HeldSession {
 	return { projectKey, sessionId, events: [] };

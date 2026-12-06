@@ -1,4 +1,4 @@
-import readLiveness from "@/service/observer/event/readLiveness/index.js";
+import readLiveness from "@/service/session/records/readLiveness/index.js";
 import type { LivenessReport } from "@/types/index.js";
 import type { HeldSession, ObserverContext } from "../../types/index.js";
 

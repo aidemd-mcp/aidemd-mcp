@@ -18,7 +18,7 @@ function makeEvent({
 }
 
 function makeSessionLog({ sessionId, events }: { sessionId: string; events: ObserverEvent[] }): SessionLog {
-	return { sessionId, started: null, events, skippedLines: 0, liveness: { state: "ended", lastActivityAt: null, quietMinutes: 0, maybeStuck: false }, unreadable: false };
+	return { sessionId, started: null, events, skippedLines: 0, liveness: { state: "ended", lastActivityAt: null, quietMinutes: 0, maybeStuck: false, closedHow: "end_hook", heldBy: null, transcriptClosed: false }, unreadable: false };
 }
 
 function makeProject({ projectKey, sessions }: { projectKey: string; sessions: SessionLog[] }): ProjectLog {

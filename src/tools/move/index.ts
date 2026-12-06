@@ -1,5 +1,5 @@
 import { z } from "zod";
-import recordMove from "@/service/observer/event/record/move/index.js";
+import recordMove from "@/service/session/records/record/move/index.js";
 import carryOut from "./carryOut/index.js";
 import prepare from "./prepare/index.js";
 import type { MoveResult } from "./types/index.js";

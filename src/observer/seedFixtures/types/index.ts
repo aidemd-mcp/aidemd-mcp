@@ -1,9 +1,9 @@
 import type { AlignmentValue, ApprovalValue, WorkStatus } from "@/types/index.js";
-import type { MovedEventInput, ObserverEventInput } from "@/service/observer/event/shared/schema/index.js";
+import type { BeginInput, MovedEventInput, ObserverEventInput } from "@/service/session/records/shared/schema/index.js";
 import type { BoardTask, TaskFolderId } from "@/service/observer/kanban/types/index.js";
 
-/** One event of a fixture session: the fields the writer does not stamp (an agent event or a recorded move) and its age. */
-export type FixtureEvent = { offsetMin: number } & (ObserverEventInput | MovedEventInput);
+/** One event of a fixture session: the fields the writer does not stamp (an agent event, a recorded move, or the `orchestration_began` that opens every fixture session) and its age. */
+export type FixtureEvent = { offsetMin: number } & (ObserverEventInput | MovedEventInput | ({ kind: "orchestration_began" } & BeginInput));
 
 /** The hook presence a fixture session carries: the state its last hook call mapped to, and how long ago that call was. */
 export type FixturePresence = { state: "working" | "waiting" | "ended"; minutesAgo: number };
@@ -15,8 +15,8 @@ export type FixtureSession = {
 	events: FixtureEvent[];
 	/** The presence file the session's hooks left; none leaves the session without one. */
 	presence?: FixturePresence;
-	/** True writes an ended mark (`endedBy: "user"`) for the session. */
-	ended?: boolean;
+	/** Set, the session's log ends with a `closed` line of this kind, so it reads ended. */
+	closedHow?: "end_hook";
 };
 
 /** Which cut of the handoff's history the timeline returns; each names the last event the cut keeps. */
@@ -81,7 +81,7 @@ export type FixtureProject = {
 		| { kanbanTag: string; tasks: FixtureTask[]; plan?: FixtureBoardPlan }
 		| { kanbanTag: string; missingBrain: true }
 		| null;
-	/** False makes the sessions' `session_started` events report no project root. */
+	/** False makes the sessions' `orchestration_began` events report no project root. */
 	reportRoot: boolean;
 	sessions: FixtureSession[];
 };

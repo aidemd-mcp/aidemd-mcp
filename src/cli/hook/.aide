@@ -2,28 +2,30 @@
 scope: src/cli/hook
 alignment: unreviewed
 approval: approved
-description: "Terminal entry called by Claude Code hooks that records each call as session presence, reopens a closed session on activity and keeps the observer running, fast and never failing the agent."
+description: "Terminal entry called by Claude Code hooks that opens each conversation's log, records each call as session presence, reopens closed sessions and keeps the observer running, never failing the agent."
 intent: >
-  Claude Code runs hooks itself, apart from the aide server, when a session
-  starts, on each prompt and tool call, when the agent stops and when the
-  session ends. This entry turns each call into that session's presence
-  (working, waiting on the user, or ended) with the time and records it; a
-  prompt or tool call in a closed session reopens it. The session start
-  launches the observer in the background, and a ping that finds it down
-  restarts it. It returns fast, prints nothing meant for a person, and
-  never fails, blocks or slows the agent's work.
+  Claude Code runs hooks itself, apart from the aide server, for every
+  conversation in an AIDE project, /aide or not: at session start, each
+  prompt and tool call, the agent stopping and session end. Each call
+  records that session's presence with the time. The start creates the
+  session's log with a started line; the end, and activity reopening a
+  closed session, append a status line. The start launches the
+  observer in the background, and a ping that finds it down restarts it.
+  It returns fast, prints nothing meant for a person, and never fails,
+  blocks or slows the agent's work.
 outcomes:
   desired:
-    - A session start, a prompt or a tool call records the session as working, the agent stopping records it as waiting on the user, and the session's end records it ended, each with the hook's time.
+    - A session start, a prompt or a tool call records the session as working, the agent stopping records it as waiting on the user, and the session's end records it ended and appends a closed line saying so by its end hook, each with the hook's time. A session start also creates that conversation's log with a started line, whether or not /aide is ever typed.
     - Presence is recorded before any attempt to reach the observer, so it survives the observer being off, and a running observer is pinged so open pages show the change without a reload.
     - A session start launches the observer in the background when none runs, and a presence ping that finds it down restarts it, so a project with AIDE's hooks has its page without the agent starting it.
-    - A prompt or tool call in a closed session reopens it, and its history records a reopened event.
+    - A prompt or tool call in a closed session reopens it, appending a reopened line to its log. A /clear or a compaction, manual or automatic, is recorded in the session's history as an event with its time, never as a new log, a second started line or a close.
     - Every call exits successfully and fast, whether recording, pinging or reading the hook's input fails, so the agent's work never waits on it or breaks because of it.
-    - Presence lands in per-user storage outside the project, under the hook's own session and project, apart from that session's report log.
+    - Presence lands in per-user storage outside the project, under the hook's own session and project. A started, closed or reopened line is appended as one small line to that session's newest log first, then the project status index is updated.
   undesired:
     - A hook call that fails, errors, prompts or takes long enough to slow the agent, including when the observer is down, is being launched or the hook's input is malformed.
-    - Presence written into the project, or into a session's report log so that log gains a second writer.
+    - Presence or a status line written into the project, presence written into a session's log, a status line appended to another session's log, or the index updated before the log.
     - A hook call that starts a second observer beside a running one, ends any session but its own, or deletes any record.
     - Presence recorded under the wrong session or project, or the agent stopping recorded as ended, so a session waiting on the user reads as closed.
-    - A closed session that sees a prompt or tool call left closed, or reopened with no reopened event in its history.
+    - A closed session that sees a prompt or tool call left closed, or reopened with no reopened event in its history. A /clear or compaction missing from the session's history, or recorded as a close, a new session start or a second log for the same conversation.
+    - A conversation in the project left without a log opening with a started line because /aide was never typed in it.
 ---

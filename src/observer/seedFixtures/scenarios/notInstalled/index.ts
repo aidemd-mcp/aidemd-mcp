@@ -16,7 +16,7 @@ export default function notInstalled(): FixtureScenario {
 				{
 					pid: "live",
 					presence: { state: "working", minutesAgo: lastEventAgoMin },
-					events: [{ offsetMin: lastEventAgoMin, kind: "session_started" }],
+					events: [{ offsetMin: lastEventAgoMin, kind: "orchestration_began" }],
 				},
 			],
 		},

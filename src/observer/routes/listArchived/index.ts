@@ -1,4 +1,4 @@
-import readArchive from "@/service/observer/event/readArchive/index.js";
+import readArchive from "@/service/session/records/readArchive/index.js";
 import isProjectKey from "@/util/runtimePaths/isProjectKey/index.js";
 import sendJson from "../../shared/sendJson/index.js";
 import summarizeSessions from "../../shared/summarizeSessions/index.js";

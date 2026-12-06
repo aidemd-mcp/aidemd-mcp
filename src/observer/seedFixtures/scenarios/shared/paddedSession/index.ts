@@ -9,7 +9,7 @@ import type { FixtureEvent, FixturePresence, FixtureSession } from "@/observer/s
  * `prompt` events spread evenly between the task and the end of the padding, to meet the count, the last of
  * them at the end of that span. When there are `workEvents`, a `pipeline_started` for the task's slug follows the
  * task (it counts toward `events`), so the work events' pipeline has a start; `workEvents` name that pipeline.
- * A `dead` session is also written with an ended mark; `presence` is the hook presence a live one carries.
+ * A `dead` session is also closed with a `closed` line (`closedHow: "end_hook"`); `presence` is the hook presence a live one carries.
  */
 export default function paddedSession({
 	pid,
@@ -41,9 +41,9 @@ export default function paddedSession({
 	return {
 		pid,
 		...(presence !== undefined ? { presence } : {}),
-		...(pid === "dead" ? { ended: true } : {}),
+		...(pid === "dead" ? { closedHow: "end_hook" as const } : {}),
 		events: [
-			{ offsetMin: at(0), kind: "session_started" },
+			{ offsetMin: at(0), kind: "orchestration_began" },
 			{ offsetMin: at(taskAt), kind: "task", slug: task.slug, title: task.title, action: "picked", column: "In Progress" },
 			...(firstPhase !== undefined && "phase" in firstPhase
 				? [{ offsetMin: at(taskAt + step / 4), kind: "pipeline_started" as const, pipeline: task.slug, phase: firstPhase.phase }]

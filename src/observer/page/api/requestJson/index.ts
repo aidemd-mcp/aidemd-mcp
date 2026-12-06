@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import type { ApiResponse } from "@/observer/types/index.js";
 import type { ApiResult } from "@/observer/page/types/index.js";
 

@@ -8,8 +8,6 @@ export type RuntimePaths = {
 	eventsFolder: string;
 	/** `<folder>/presence`, holding one hook presence record per Claude session. */
 	presenceFolder: string;
-	/** `<folder>/ended`, holding one ended mark per observer session. */
-	endedFolder: string;
 };
 
 /** The per-user locations shared by every project, at the app-data root. */
@@ -28,26 +26,7 @@ export type ProjectFolder = {
 	eventsFolder: string;
 	/** `<root>/<projectKey>/presence`, holding that project's hook presence records. */
 	presenceFolder: string;
-	/** `<root>/<projectKey>/ended`, holding that project's ended marks. */
-	endedFolder: string;
 };
-
-/** What happened to one legacy file. `superseded`: the new root already held this file or a newer form of it, so the old copy was dropped. */
-export type FileMove =
-	| { outcome: "moved" }
-	| { outcome: "superseded" }
-	| { outcome: "left"; reason: "diverged" | "changed" | "error"; detail?: string };
-
-/** What `moveLegacyRoot` did: nothing to move, or the counts and every file it had to leave in place (its path is the source path). */
-export type LegacyMove =
-	| { outcome: "none" }
-	| {
-			outcome: "moved";
-			legacyRoot: string;
-			moved: number;
-			superseded: number;
-			left: { path: string; reason: "diverged" | "changed" | "error"; detail?: string }[];
-	  };
 
 /** The per-user telemetry locations, shared by every project, under the app-data root. */
 export type TelemetryPaths = {

@@ -1,8 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Readable } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ObserverContext } from "../../types/index.js";
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
+import { build } from "@/service/session/records/shared/statusLine/index.js";
+import resolvePresenceFile from "@/util/runtimePaths/resolvePresenceFile/index.js";
+import resolveSessionLog from "@/util/runtimePaths/resolveSessionLog/index.js";
+import createEventStore from "../../createEventStore/index.js";
 import announceSessions from "../../shared/announceSessions/index.js";
 import broadcastProjects from "../../shared/broadcastProjects/index.js";
 import postPresence from "./index.js";
@@ -58,9 +65,43 @@ async function post({
 	return { status: sent.status, body: JSON.parse(sent.body) };
 }
 
+const NOW = Date.parse("2026-12-06T10:00:00.000Z");
+
+let appData: string;
+
+function makeRealContext(): ObserverContext {
+	const store = createEventStore();
+	store.finishReplay([]);
+	return { store, hub: { broadcast: vi.fn() }, statusPusher: { push: vi.fn() } } as unknown as ObserverContext;
+}
+
+async function writeHookLog({ logId, kinds }: { logId: string; kinds: ("started" | "closed")[] }): Promise<void> {
+	const file = resolveSessionLog({ projectKey: KEY, sessionId: logId });
+	await mkdir(path.dirname(file), { recursive: true });
+	const lines = kinds.map((kind, index) =>
+		JSON.stringify(
+			build({
+				logId,
+				pid: 1,
+				now: NOW + index * 1000,
+				fields: kind === "started" ? { kind, by: "hook" } : { kind, how: "end_hook" },
+			}),
+		),
+	);
+	await writeFile(file, lines.map((text) => `${text}
+`).join(""), "utf-8");
+}
+
 describe("postPresence", () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		vi.clearAllMocks();
+		appData = await mkdtemp(path.join(tmpdir(), "aide-post-presence-"));
+		vi.stubEnv("AIDEMD_HOME", path.join(appData, "aidemd"));
+	});
+
+	afterEach(async () => {
+		vi.unstubAllEnvs();
+		await rm(appData, { recursive: true, force: true });
 	});
 
 	it.each([
@@ -137,5 +178,92 @@ describe("postPresence", () => {
 		expect(result.status).toBe(202);
 		expect(write).toHaveBeenCalledWith(expect.stringContaining("disk gone"));
 		write.mockRestore();
+	});
+
+	it("shows a hook-appended closed line in the store after a ping, and a second ping adds nothing", async () => {
+		await writeHookLog({ logId: PING.claudeSessionId, kinds: ["started", "closed"] });
+		const ctx = makeRealContext();
+
+		await post({ ctx, body: JSON.stringify(PING) });
+		const kinds = () => ctx.store.sessions({ projectKey: KEY })[0]?.events.map((event) => event.kind);
+		expect(kinds()).toEqual(["started", "closed"]);
+
+		await post({ ctx, body: JSON.stringify(PING) });
+		expect(kinds()).toEqual(["started", "closed"]);
+		expect(mockAnnounceSessions).toHaveBeenCalledTimes(2);
+	});
+
+	it("shows a closed other_session line appended into another conversation's log after a ping from a different conversation", async () => {
+		await writeHookLog({ logId: PING.claudeSessionId, kinds: ["started"] });
+		await writeHookLog({ logId: "target-conversation", kinds: ["started"] });
+		const ctx = makeRealContext();
+		const kindsOfTarget = () =>
+			ctx.store
+				.sessions({ projectKey: KEY })
+				.find((session) => session.sessionId === "target-conversation")
+				?.events.map((event) => event.kind);
+
+		await post({ ctx, body: JSON.stringify(PING) });
+		expect(kindsOfTarget()).toEqual(["started"]);
+
+		await appendFile(
+			resolveSessionLog({ projectKey: KEY, sessionId: "target-conversation" }),
+			`${JSON.stringify(
+				build({
+					logId: "target-conversation",
+					pid: 1,
+					now: NOW + 5000,
+					fields: { kind: "closed", how: "other_session", bySessionId: PING.claudeSessionId },
+				}),
+			)}\n`,
+			"utf-8",
+		);
+
+		await post({ ctx, body: JSON.stringify(PING) });
+		expect(kindsOfTarget()).toEqual(["started", "closed"]);
+		expect(mockAnnounceSessions).toHaveBeenLastCalledWith({ ctx, projectKey: KEY });
+	});
+
+	it("announces a project that gained its first session from the ping", async () => {
+		await writeHookLog({ logId: PING.claudeSessionId, kinds: ["started"] });
+		const ctx = makeRealContext();
+
+		await post({ ctx, body: JSON.stringify(PING) });
+
+		expect(mockAnnounceSessions).toHaveBeenCalledWith({ ctx, projectKey: KEY });
+		expect(mockBroadcastProjects).not.toHaveBeenCalled();
+	});
+
+	it("ingests nothing for a conversation with no log and still pushes the project list", async () => {
+		const ctx = makeRealContext();
+
+		const result = await post({ ctx, body: JSON.stringify(PING) });
+
+		expect(result.status).toBe(202);
+		expect(ctx.store.sessions({ projectKey: KEY })).toEqual([]);
+		expect(mockBroadcastProjects).toHaveBeenCalledWith({ ctx });
+	});
+
+	it("ingests the joined log of a /clear-joined conversation", async () => {
+		await writeHookLog({ logId: "first-conversation", kinds: ["started"] });
+		const presence = resolvePresenceFile({ projectKey: KEY, claudeSessionId: PING.claudeSessionId });
+		await mkdir(path.dirname(presence), { recursive: true });
+		await writeFile(
+			presence,
+			JSON.stringify({
+				v: 1,
+				claudeSessionId: PING.claudeSessionId,
+				sessionId: "first-conversation",
+				state: "working",
+				at: "2026-12-06T10:00:00.000Z",
+				hookEvent: "SessionStart",
+			}),
+			"utf-8",
+		);
+		const ctx = makeRealContext();
+
+		await post({ ctx, body: JSON.stringify(PING) });
+
+		expect(ctx.store.sessions({ projectKey: KEY })[0]?.sessionId).toBe("first-conversation");
 	});
 });

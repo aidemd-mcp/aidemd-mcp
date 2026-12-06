@@ -37,10 +37,10 @@ describe("describeSessionRow", () => {
 		expect(describeSessionRow({ row: makeRow({ startedAt, lastEventAt: startedAt }), now: NOW }).startLabel).toBe("Yesterday 16:40");
 	});
 
-	it("keeps a transcript-closed session ended and not live, under its own word", () => {
-		const liveness = { ...makeLiveness({ state: "ended", minutesQuiet: 90, now: NOW }), endedBy: "transcript" as const };
+	it("keeps a session closed from another session ended and not live, under its own word", () => {
+		const liveness = makeLiveness({ state: "ended", minutesQuiet: 90, now: NOW, closedHow: "other_session" });
 		const description = describeSessionRow({ row: makeRow({ liveness }), now: NOW });
-		expect(description.badge).toEqual({ className: "neutral", icon: "power", word: "Closed without reporting its end" });
+		expect(description.badge).toEqual({ className: "neutral", icon: "power", word: "Closed from another session" });
 		expect(description.ended).toBe(true);
 		expect(description.live).toBe(false);
 	});
@@ -49,7 +49,7 @@ describe("describeSessionRow", () => {
 		["working", 1, { className: "run", icon: "run", word: "Working" }, true, false],
 		["waiting", 1, { className: "wait", icon: "wait", word: "Waiting on you" }, true, false],
 		["working", 20, { className: "neutral", icon: "idle", word: "Quiet 20 min · maybe stuck" }, false, false],
-		["ended", 90, { className: "neutral", icon: "power", word: "Ended" }, false, true],
+		["ended", 90, { className: "neutral", icon: "power", word: "Closed by its end hook" }, false, true],
 	] as const)("%s, %i min quiet gets its badge, live and ended flags", (state, minutesQuiet, badge, live, ended) => {
 		const description = describeSessionRow({ row: makeRow({ liveness: makeLiveness({ state, minutesQuiet, now: NOW }) }), now: NOW });
 		expect(description.badge).toEqual(badge);

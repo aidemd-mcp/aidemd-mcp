@@ -1,6 +1,7 @@
 ---
 scope: src/service/observer/status
 alignment: unreviewed
+approval: approved
 description: "Builds what the observer page shows from the project's files, recorded events, session liveness and board: the AIDE file tree, the live pipeline's rail, the waiting file, sessions and history."
 intent: >
   Turns the project's files, the recorded events, each session's liveness
@@ -37,7 +38,7 @@ The inputs disagree in predictable ways. Files are always current but say nothin
 
 ## Strategy
 
-**Inputs as given; nothing judged twice.** Liveness, events and the board arrive judged and read; status never reads presence, logs or the board itself and never re-judges a session. One judgement means the page shows the same open session the start tool just halted on.
+**Inputs as given; nothing judged twice.** Liveness, events and the board arrive judged and read; status never reads presence, logs or the board itself and never re-judges a session. One judgement means the page shows the same open session the agent was just halted on.
 
 **Files outrank events for current state.** A phase or a waiting gate is confirmed against the file it concerns: a plan still proposed cannot be in Build, a spec shows the approval its file records (none reads as approved, an unreadable one as neither), and a waiting file is surfaced only while it still awaits approval. A file that no longer exists surfaces nothing, so a missed report or move costs a history row, never a wrong screen.
 
@@ -70,3 +71,4 @@ The inputs disagree in predictable ways. Files are always current but say nothin
 - User decisions on session-scoped rails, resuming from kept logs with deleted sessions forgotten, skip reports, boundaries that end a running phase, and working outside the pipeline, relayed by the orchestrator (2026-11-25) -- stage, boundary and rail-choice decisions
 - User answer that a just-ended session's rail is hidden, relayed by the orchestrator (2026-11-25) -- only live sessions get a rail
 - User decisions on files deciding state, the surfaced waiting file and checkbox counts matching cleanup, relayed by the orchestrator (2026-11-22) -- files-outrank-events and counting decisions
+- User decision renaming the session's start call to orchestration begin, relayed by the orchestrator (2026-12-06, #177) -- the halt wording in the inputs-as-given decision

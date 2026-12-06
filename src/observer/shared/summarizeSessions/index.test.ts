@@ -3,7 +3,7 @@ import type { ObserverEvent, SessionLiveness } from "@/types/index.js";
 import summarizeSessions from "./index.js";
 
 function makeLiveness(overrides: Partial<SessionLiveness> = {}): SessionLiveness {
-	return { state: "working", lastActivityAt: "2026-01-01T00:00:02.000Z", quietMinutes: 0, maybeStuck: false, ...overrides };
+	return { state: "working", lastActivityAt: "2026-01-01T00:00:02.000Z", quietMinutes: 0, maybeStuck: false, heldBy: null, transcriptClosed: false, ...overrides };
 }
 
 function makeStarted(seq: number, extra: Record<string, string> = {}): ObserverEvent {
@@ -13,7 +13,7 @@ function makeStarted(seq: number, extra: Record<string, string> = {}): ObserverE
 		sessionId: "a",
 		seq,
 		pid: 1,
-		kind: "session_started",
+		kind: "orchestration_began",
 		...extra,
 	} as ObserverEvent;
 }
@@ -23,7 +23,7 @@ function makePrompt(seq: number): ObserverEvent {
 }
 
 describe("summarizeSessions", () => {
-	it("summarizes a session with its session_started metadata and the liveness handed in, unchanged", () => {
+	it("summarizes a session with its orchestration_began metadata and the liveness handed in, unchanged", () => {
 		const events = [makeStarted(1, { projectRoot: "/p", kanbanTag: "t" }), makePrompt(2)];
 		const liveness = makeLiveness({ state: "waiting", quietMinutes: 3 });
 
@@ -41,18 +41,18 @@ describe("summarizeSessions", () => {
 		]);
 	});
 
-	it("copies an ended liveness with its endedBy", () => {
-		const liveness = makeLiveness({ state: "ended", endedBy: "user" });
+	it("copies an ended liveness with its closedHow", () => {
+		const liveness = makeLiveness({ state: "ended", closedHow: "end_hook" });
 
 		const [listing] = summarizeSessions({
 			sessions: [{ projectKey: "p-aaaaaa", sessionId: "a", events: [makeStarted(1)] }],
 			liveness: { a: liveness },
 		});
 
-		expect(listing!.liveness).toEqual({ ...liveness, endedBy: "user" });
+		expect(listing!.liveness).toEqual({ ...liveness, closedHow: "end_hook" });
 	});
 
-	it("falls back to the first event's ts and no metadata without a session_started", () => {
+	it("falls back to the first event's ts and no metadata without an orchestration_began", () => {
 		const events = [makePrompt(3), makePrompt(4)];
 
 		const [listing] = summarizeSessions({
@@ -71,7 +71,7 @@ describe("summarizeSessions", () => {
 		).toEqual([{ sessionId: "a", startedAt: null, metadata: null, eventCount: 0, lastEventAt: null, liveness }]);
 	});
 
-	it("gives empty metadata when session_started carries no fields", () => {
+	it("gives empty metadata when orchestration_began carries no fields", () => {
 		const [listing] = summarizeSessions({
 			sessions: [{ projectKey: "p-aaaaaa", sessionId: "a", events: [makeStarted(1)] }],
 			liveness: { a: makeLiveness() },

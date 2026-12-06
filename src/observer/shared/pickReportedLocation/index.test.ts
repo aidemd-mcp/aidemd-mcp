@@ -6,22 +6,19 @@ import pickReportedLocation from "./index.js";
 function makeStarted({
 	sessionId,
 	ts,
-	brainPath,
 	kanbanTag,
 }: {
 	sessionId: string;
 	ts: string;
-	brainPath?: string;
 	kanbanTag?: string;
 }): ObserverEvent {
 	return {
-		v: 1,
+		v: 2,
 		ts,
 		sessionId,
 		seq: 1,
 		pid: 4242,
-		kind: "session_started",
-		...(brainPath !== undefined ? { brainPath } : {}),
+		kind: "orchestration_began",
 		...(kanbanTag !== undefined ? { kanbanTag } : {}),
 	};
 }
@@ -31,15 +28,15 @@ function makeSession({ sessionId, events }: { sessionId: string; events: Observe
 }
 
 describe("pickReportedLocation", () => {
-	it("takes the newest session_started over older sessions", () => {
+	it("takes the newest orchestration_began over older sessions", () => {
 		const sessions = [
 			makeSession({
 				sessionId: "old",
-				events: [makeStarted({ sessionId: "old", ts: "2026-01-01T00:00:00.000Z", brainPath: "/old", kanbanTag: "old-tag" })],
+				events: [makeStarted({ sessionId: "old", ts: "2026-01-01T00:00:00.000Z", kanbanTag: "old-tag" })],
 			}),
 			makeSession({
 				sessionId: "new",
-				events: [makeStarted({ sessionId: "new", ts: "2026-02-01T00:00:00.000Z", brainPath: "/new", kanbanTag: "new-tag" })],
+				events: [makeStarted({ sessionId: "new", ts: "2026-02-01T00:00:00.000Z", kanbanTag: "new-tag" })],
 			}),
 		];
 
@@ -50,11 +47,11 @@ describe("pickReportedLocation", () => {
 		const sessions = [
 			makeSession({
 				sessionId: "old",
-				events: [makeStarted({ sessionId: "old", ts: "2026-01-01T00:00:00.000Z", brainPath: "/old", kanbanTag: "old-tag" })],
+				events: [makeStarted({ sessionId: "old", ts: "2026-01-01T00:00:00.000Z", kanbanTag: "old-tag" })],
 			}),
 			makeSession({
 				sessionId: "new",
-				events: [makeStarted({ sessionId: "new", ts: "2026-02-01T00:00:00.000Z", brainPath: "/new" })],
+				events: [makeStarted({ sessionId: "new", ts: "2026-02-01T00:00:00.000Z" })],
 			}),
 		];
 
@@ -64,16 +61,22 @@ describe("pickReportedLocation", () => {
 		expect(result).not.toHaveProperty("kanbanTag");
 	});
 
-	it("returns an empty location when the newest session_started reported nothing", () => {
+	it("returns an empty location when the newest orchestration_began reported nothing", () => {
 		const sessions = [makeSession({ sessionId: "a", events: [makeStarted({ sessionId: "a", ts: "2026-01-01T00:00:00.000Z" })] })];
 
 		expect(pickReportedLocation({ sessions })).toEqual({});
 	});
 
-	it("returns null with no sessions or no session_started", () => {
+	it("returns null with no sessions or no orchestration_began", () => {
 		const prompt: ObserverEvent = { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId: "a", seq: 1, pid: 1, kind: "prompt", text: "hi" };
 
 		expect(pickReportedLocation({ sessions: [] })).toBeNull();
 		expect(pickReportedLocation({ sessions: [makeSession({ sessionId: "a", events: [prompt] })] })).toBeNull();
+	});
+
+	it("gives none for a log whose only start record is an old session_started line", () => {
+		const old = { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId: "a", seq: 1, pid: 1, kind: "session_started", kanbanTag: "old-tag" } as unknown as ObserverEvent;
+
+		expect(pickReportedLocation({ sessions: [makeSession({ sessionId: "a", events: [old] })] })).toBeNull();
 	});
 });

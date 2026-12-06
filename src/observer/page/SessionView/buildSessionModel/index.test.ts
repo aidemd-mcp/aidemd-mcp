@@ -77,7 +77,7 @@ function stateOf(overrides: Partial<StreamState> = {}): StreamState {
 const readyView = (status: Status): StreamState["views"] => ({ [KEY]: { state: "ready", projectKey: KEY, status } });
 
 const events = [
-	event({ kind: "session_started", seq: 1, kanbanTag: "app" }),
+	event({ kind: "orchestration_began", seq: 1, kanbanTag: "app" }),
 	event({ kind: "file_written", seq: 2, path: "C:\\work\\app\\.aide\\session.aide", action: "updated", ts: "2026-01-01T09:20:00.000Z" }),
 	event({ kind: "gate_waiting", seq: 3, gate: "approve plan", file: "src/a/plan.aide", ts: "2026-01-01T09:55:00.000Z" }),
 ];
@@ -214,7 +214,7 @@ describe("buildSessionModel", () => {
 		});
 		const held = [
 			{ projectKey: KEY, sessionId: "s1", events },
-			{ projectKey: KEY, sessionId: "s2", events: [event({ kind: "session_started", seq: 1, sessionId: "s2", ts: "2026-01-01T09:30:00.000Z" })] },
+			{ projectKey: KEY, sessionId: "s2", events: [event({ kind: "orchestration_began", seq: 1, sessionId: "s2", ts: "2026-01-01T09:30:00.000Z" })] },
 		];
 
 		it("offers the switcher, following the link's session by default", () => {
@@ -257,7 +257,7 @@ describe("buildSessionModel", () => {
 		const live = summary({ sessionId: "s1", startedAt: "2026-01-01T09:00:00.000Z", liveness: makeLiveness() });
 		const held = [
 			{ projectKey: KEY, sessionId: "s1", events },
-			{ projectKey: KEY, sessionId: "s2", events: [event({ kind: "session_started", seq: 1, sessionId: "s2", ts: "2026-01-01T08:00:00.000Z" })] },
+			{ projectKey: KEY, sessionId: "s2", events: [event({ kind: "orchestration_began", seq: 1, sessionId: "s2", ts: "2026-01-01T08:00:00.000Z" })] },
 		];
 
 		it("leaves the sessions list and the history once the stream's status and snapshot frames arrive", () => {

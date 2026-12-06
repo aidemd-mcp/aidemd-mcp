@@ -99,7 +99,7 @@ function getPath(env) {
 // The base env: the caller's env minus anything that would tie a child to the
 // session that launched this script (a parent Claude Code session sets these).
 const BASE_ENV = { ...process.env };
-for (const key of ["CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "AIDE_OBSERVER_PORT", "AIDEMD_HOME"]) {
+for (const key of ["CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "AIDE_OBSERVER_PORT", "AIDEMD_HOME"]) {
 	delete BASE_ENV[key];
 }
 
@@ -354,7 +354,26 @@ function projectKeyOf(root) {
 }
 const PROJECT_KEY = projectKeyOf(PROJECT);
 const presenceFile = (claudeId) => join(AIDE_ROOT, PROJECT_KEY, "presence", `${claudeId}.json`);
-const endedMark = (id) => join(AIDE_ROOT, PROJECT_KEY, "ended", `${id}.json`);
+const logFile = (id) => join(AIDE_ROOT, PROJECT_KEY, "events", `${id}.jsonl`);
+/** Every line of a session log, parsed; unreadable lines are skipped. */
+function logLines(id) {
+	const f = logFile(id);
+	if (!existsSync(f)) return [];
+	return readFileSync(f, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => {
+			try {
+				return JSON.parse(l);
+			} catch {
+				return null;
+			}
+		})
+		.filter(Boolean);
+}
+/** The newest status line (started, closed or reopened) of a session log, in file order, or null. */
+const newestStatus = (id) => logLines(id).filter((e) => ["started", "closed", "reopened"].includes(e.kind)).at(-1) ?? null;
+const CLEAN = "clean: no other session of this project is open";
 const observerFile = join(AIDE_ROOT, "observer.json");
 
 // ---------------------------------------------------------------------------
@@ -819,18 +838,17 @@ await check("4.malformed", "malformed settings.json -> [skipped-malformed]", ["2
 
 // 5. Hook in situ ------------------------------------------------------------
 console.log("\n[5] hook in situ");
-await check("5.hook", "aidemd-mcp hook: silent, exit 0, presence only in the temp AIDE root", ["3.assert"], async () => {
+await check("5.hook", "aidemd-mcp hook: silent, exit 0, presence and the session log only in the temp AIDE root", ["3.assert"], async () => {
 	const before = snapshot(PROJECT);
 	const id = `rc-hook-${randomUUID()}`;
-	const fakeObserverSession = `rc-observer-${randomUUID().slice(0, 8)}`;
 	const steps = [
 		["SessionStart", hookInput(id, "SessionStart", { source: "startup" }), "working"],
 		[
 			"PostToolUse",
 			hookInput(id, "PostToolUse", {
-				tool_name: "mcp__aide__aide_observer_event",
-				tool_input: { kind: "session_started" },
-				tool_response: [{ type: "text", text: `recorded [observer-session ${fakeObserverSession}]` }],
+				tool_name: "mcp__aide__aide_session_event",
+				tool_input: { kind: "prompt", text: "hi" },
+				tool_response: [{ type: "text", text: `recorded; ${CLEAN}; page: not running [observer-session ${id}]` }],
 			}),
 			"working",
 		],
@@ -845,67 +863,83 @@ await check("5.hook", "aidemd-mcp hook: silent, exit 0, presence only in the tem
 		const p = readPresence(id);
 		assert(p, `${event}: no presence file at ${presenceFile(id)}`);
 		assert(p.state === expectState, `${event}: presence state ${p.state}, expected ${expectState}`);
-		if (event !== "SessionStart") assert(p.sessionId === fakeObserverSession, `${event}: presence not linked (sessionId ${p.sessionId})`);
+		assert(p.sessionId === id, `${event}: presence linked to ${p.sessionId}, expected its own log ${id}`);
 		notes.push(`${event}->${p.state} (${r.ms} ms)`);
 	}
+	const status = logLines(id).filter((e) => ["started", "closed", "reopened"].includes(e.kind));
+	assert(status[0]?.kind === "started" && status[0]?.by === "hook", `log ${logFile(id)} does not open with started by the hook: ${JSON.stringify(status[0])}`);
+	const last = status.at(-1);
+	assert(last?.kind === "closed" && last?.how === "end_hook", `log ${logFile(id)} is not closed by its end hook: ${JSON.stringify(last)}`);
 	const changes = diffSnapshots(before, snapshot(PROJECT));
 	assert(changes.length === 0, `hook wrote into the project:\n${changes.join("\n")}`);
 	for (const [name, dir] of REAL_ROOTS) {
 		assert(!existsSync(join(dir, PROJECT_KEY)), `project folder appeared in the REAL ${name} root: ${join(dir, PROJECT_KEY)}`);
 	}
-	return `${notes.join(", ")}; presence ${presenceFile(id)}`;
+	return `${notes.join(", ")}; log started by the hook and closed by its end hook; presence ${presenceFile(id)}`;
 });
 
 // 6-8 (simulated agent). Drives the packed MCP server over stdio exactly as the
 // aide-observer skill tells an agent to, with the hook calls Claude Code would
 // make. Deterministic; runs whether or not `claude -p` is available.
 console.log("\n[6s] simulated agent session (MCP stdio + hooks)");
-await check("6s.session", "session_started -> link -> start returns link on a port other than the real observer's, no HALT", ["3.wire", "5.hook"], async () => {
+await check("6s.session", "begin -> clean in the hook-opened log, link, page on a port other than the real observer's", ["3.wire", "5.hook"], async () => {
 	const claudeId = randomUUID();
 	state.sim1 = { claudeId };
 	await runHook(hookInput(claudeId, "SessionStart", { source: "startup" }), "sim1-SessionStart");
-	const client = new McpClient("sim1");
+	// Outside Claude Code no Claude process is an ancestor of the server, so it finds its
+	// conversation by the launch id Claude Code passes in CLAUDE_CODE_SESSION_ID.
+	const client = new McpClient("sim1", PROJECT, { ...ISO_ENV, CLAUDE_CODE_SESSION_ID: claudeId });
 	state.sim1.client = client;
 	await client.start();
 	const tools = (await client.request("tools/list", {})).tools.map((t) => t.name);
-	for (const t of ["aide_observer_event", "aide_observer_start", "aide_observer_end_session", "aide_info"]) {
+	for (const t of ["aide_orchestration_begin", "aide_session_event", "aide_session_end", "aide_info"]) {
 		assert(tools.includes(t), `tool ${t} missing from tools/list`);
+	}
+	for (const t of ["aide_observer_start", "aide_observer_event", "aide_observer_end_session"]) {
+		assert(!tools.includes(t), `retired tool ${t} is still listed`);
 	}
 	const info = await client.call("aide_info", {}, 90_000);
 	writeFileSync(join(LOGS, "aide_info-project.txt"), info.text);
 	assert(/"status"\s*:\s*"ok"/.test(info.text), `aide_info brain status not ok; see ${join(LOGS, "aide_info-project.txt")}`);
 	const outdated = outdatedOf(info.text);
 	assert(outdated && !outdated.includes("hooks"), `freshly initialised project reports outdated ${JSON.stringify(outdated)}; hooks should be current`);
-	const started = await client.call("aide_observer_event", { kind: "session_started", projectRoot: PROJECT, kanbanTag: "release-check" });
-	const obsId = tagOf(started.text);
-	assert(obsId, `session_started reply has no session tag: ${started.text}`);
+	const begun = await client.call("aide_orchestration_begin", { projectRoot: PROJECT, kanbanTag: "release-check" }, 60_000);
+	writeFileSync(join(LOGS, "sim1-begin.txt"), begun.text);
+	assert(begun.text.startsWith(`orchestration began; ${CLEAN}`), `begin replied: ${begun.text}`);
+	const obsId = tagOf(begun.text);
+	assert(obsId === claudeId, `begin wrote to log ${obsId}, not the log the session-start hook opened (${claudeId})`);
 	state.sim1.obsId = obsId;
 	// Claude Code's PostToolUse hook fires as the reply comes back.
 	await runHook(
 		hookInput(claudeId, "PostToolUse", {
-			tool_name: "mcp__aide__aide_observer_event",
-			tool_input: { kind: "session_started" },
-			tool_response: started.raw.content,
+			tool_name: "mcp__aide__aide_orchestration_begin",
+			tool_input: { projectRoot: PROJECT, kanbanTag: "release-check" },
+			tool_response: begun.raw.content,
 		}),
 		"sim1-PostToolUse",
 	);
-	await client.call("aide_observer_event", { kind: "prompt", text: "/aide" });
-	const start = await client.call("aide_observer_start", {}, 60_000);
-	writeFileSync(join(LOGS, "sim1-start.txt"), start.text);
-	assert(!/^HALT:/.test(start.text) && !/^BLOCKED:/.test(start.text), `start replied: ${start.text}`);
-	assert(/^Observer (already )?running at /.test(start.text), `unexpected start reply: ${start.text}`);
-	const link = linkOf(start.text);
-	assert(link, `no link in start reply: ${start.text}`);
+	// The session-start hook started the page; wait for its record, then a report carries the link.
+	for (let i = 0; i < 60 && !existsSync(observerFile); i++) await sleep(500);
+	assert(existsSync(observerFile), `the session-start hook started no observer: no record at ${observerFile}`);
+	let link = null;
+	let event = null;
+	for (let i = 0; i < 5 && !link; i++) {
+		if (i > 0) await sleep(1000);
+		event = await client.call("aide_session_event", { kind: "prompt", text: i === 0 ? "/aide" : `page check ${i}` });
+		assert(event.text.startsWith("recorded") && event.text.includes(CLEAN), `event replied: ${event.text}`);
+		link = linkOf(event.text);
+	}
+	writeFileSync(join(LOGS, "sim1-event.txt"), event.text);
+	assert(link, `no page link in the event reply once the observer was up: ${event.text}`);
 	assert(!(realBefore.listenPid && portOf(link) === realBefore.realPort), `observer link is on ${realBefore.realPort} (the real observer's port): ${link}`);
 	state.link = link;
-	assert(existsSync(observerFile), `no observer record at ${observerFile}`);
 	const rec = readJson(observerFile);
 	state.observerPid = rec.pid;
 	assert(rec.pid !== realBefore.observer?.pid, "temp observer record names the real observer's pid");
 	assert(Number(new URL(rec.address).port) === portOf(link), `record port ${rec.address} != link port`);
 	const presence = readPresence(claudeId);
 	assert(presence?.sessionId === obsId, `presence ${claudeId} linked to ${presence?.sessionId}, expected ${obsId}`);
-	return `${start.text.split("\n")[0].replace(/token=[0-9a-f]+/, "token=…")}; observer pid ${rec.pid}; presence linked to ${obsId}`;
+	return `${begun.text.split("[")[0].trim()}; page ${link.replace(/token=[0-9a-f]+/, "token=…")}; observer pid ${rec.pid}; presence linked to ${obsId}`;
 });
 
 console.log("\n[8] observer page smoke");
@@ -970,50 +1004,52 @@ await check("6s.end", "sim session ends via Stop + SessionEnd hooks", ["6s.sessi
 	await client.stop();
 	const p = readPresence(claudeId);
 	assert(p?.state === "ended", `presence state after SessionEnd: ${p?.state}`);
-	return `presence ended; ended mark present: ${existsSync(endedMark(state.sim1.obsId))}`;
+	const st = newestStatus(state.sim1.obsId);
+	assert(st?.kind === "closed" && st?.how === "end_hook", `log ${logFile(state.sim1.obsId)} newest status: ${JSON.stringify(st)}`);
+	return "presence ended; log closed by its end hook";
 });
 
 console.log("\n[7s] simulated HALT");
-await check("7s.halt", "open unlinked Claude session -> start HALTs naming claude:<id>", ["6s.end"], async () => {
+await check("7s.halt", "an open conversation -> begin HALTs naming it, one halted line", ["6s.end"], async () => {
 	const fake = `rc-fake-${randomUUID().slice(0, 8)}`;
 	state.fakeSim = fake;
 	await runHook(hookInput(fake, "SessionStart", { source: "startup" }), "fake-sim-SessionStart");
-	assert(readPresence(fake)?.state === "working", "fake presence not written");
+	assert(newestStatus(fake)?.kind === "started", `the session-start hook opened no log for ${fake}`);
 	const claudeId = randomUUID();
 	state.sim2 = { claudeId };
 	await runHook(hookInput(claudeId, "SessionStart", { source: "startup" }), "sim2-SessionStart");
-	const client = new McpClient("sim2");
+	const client = new McpClient("sim2", PROJECT, { ...ISO_ENV, CLAUDE_CODE_SESSION_ID: claudeId });
 	state.sim2.client = client;
 	await client.start();
-	const started = await client.call("aide_observer_event", { kind: "session_started", projectRoot: PROJECT, kanbanTag: "release-check" });
-	state.sim2.obsId = tagOf(started.text);
+	const begun = await client.call("aide_orchestration_begin", { projectRoot: PROJECT, kanbanTag: "release-check" }, 60_000);
+	writeFileSync(join(LOGS, "sim2-begin-halt.txt"), begun.text);
+	state.sim2.obsId = tagOf(begun.text);
 	await runHook(
-		hookInput(claudeId, "PostToolUse", { tool_name: "mcp__aide__aide_observer_event", tool_response: started.raw.content }),
+		hookInput(claudeId, "PostToolUse", { tool_name: "mcp__aide__aide_orchestration_begin", tool_response: begun.raw.content }),
 		"sim2-PostToolUse",
 	);
-	const start = await client.call("aide_observer_start", {}, 60_000);
-	writeFileSync(join(LOGS, "sim2-start-halt.txt"), start.text);
-	assert(/^HALT:/.test(start.text), `expected HALT, got: ${start.text.split("\n")[0]}`);
-	assert(start.text.includes(`claude:${fake}`), `HALT does not name claude:${fake}:\n${start.text}`);
-	const others = start.text.split("\n").slice(1, -1);
-	return `HALT with ${others.length} open line(s): ${others.map((l) => l.trim().slice(0, 80)).join(" | ")}`;
+	assert(/^orchestration began; HALT: this session is started and open, and another session of this project is open: /.test(begun.text), `expected HALT, got: ${begun.text}`);
+	assert(begun.text.includes(`${fake} (session)`), `HALT does not name ${fake} (session):\n${begun.text}`);
+	const halted = logLines(state.sim2.obsId).filter((e) => e.kind === "halted");
+	assert(halted.length === 1, `${halted.length} halted lines in ${logFile(state.sim2.obsId)}, expected 1`);
+	return `HALT names ${fake} (session); one halted line in the caller's log`;
 });
-await check("7s.end", "end_session writes the ended mark; start then passes", ["7s.halt"], async () => {
+await check("7s.end", "aide_session_end closes the other log, refuses its own, the next report is clean", ["7s.halt"], async () => {
 	const { client } = state.sim2;
-	const ended = await client.call("aide_observer_end_session", { sessionId: state.fakeSim });
-	assert(/^ended /.test(ended.text), `end_session replied: ${ended.text}`);
-	const mark = endedMark(state.fakeSim);
-	assert(existsSync(mark), `no ended mark at ${mark}`);
-	const markJson = readJson(mark);
-	assert(markJson.endedBy === "user", `mark endedBy ${markJson.endedBy}`);
-	const own = await client.call("aide_observer_end_session", { sessionId: state.sim2.obsId });
-	assert(/^refused: .* is this session/.test(own.text), `ending own session replied: ${own.text}`);
-	const start = await client.call("aide_observer_start", {}, 60_000);
-	writeFileSync(join(LOGS, "sim2-start-after.txt"), start.text);
-	assert(/^Observer (already )?running at /.test(start.text), `start after end replied: ${start.text.split("\n")[0]}`);
+	const ended = await client.call("aide_session_end", { sessionId: state.fakeSim });
+	assert(ended.text === `closed ${state.fakeSim}`, `aide_session_end replied: ${ended.text}`);
+	const st = newestStatus(state.fakeSim);
+	assert(st?.kind === "closed" && st?.how === "other_session" && st?.bySessionId === state.sim2.obsId, `closed line: ${JSON.stringify(st)}`);
+	const own = await client.call("aide_session_end", { sessionId: state.sim2.obsId });
+	assert(/^refused: .* is this session's own conversation/.test(own.text), `closing its own session replied: ${own.text}`);
+	const event = await client.call("aide_session_event", { kind: "prompt", text: "after the close" });
+	writeFileSync(join(LOGS, "sim2-event-after.txt"), event.text);
+	assert(event.text.startsWith("recorded") && event.text.includes(CLEAN), `report after the close replied: ${event.text}`);
+	const cleared = logLines(state.sim2.obsId).filter((e) => e.kind === "halt_cleared");
+	assert(cleared.length === 1, `${cleared.length} halt_cleared lines, expected 1`);
 	await runHook(hookInput(state.sim2.claudeId, "SessionEnd", { reason: "prompt_input_exit" }), "sim2-SessionEnd");
 	await client.stop();
-	return `${ended.text}; mark ${mark}; own-session refusal ok; restart: ${start.text.split("\n")[0].replace(/token=[0-9a-f]+/, "token=…")}`;
+	return `${ended.text}; closed{other_session} by ${state.sim2.obsId}; own-session refusal ok; next report clean, hold lifted`;
 });
 
 // 6-7 (headless Claude) -------------------------------------------------------
@@ -1042,7 +1078,7 @@ await check("6h.preflight", "claude -p works with AIDEMD_HOME set", ["3.wire"], 
 	return `pong in ${r.ms} ms (session ${j.session_id})`;
 });
 
-await check("6h.run1", "claude -p /aide: observer first, link off the real observer's port, no HALT, presence linked", ["6h.preflight", "7s.end"], async () => {
+await check("6h.run1", "claude -p /aide: begin first and once, clean, page off the real observer's port, presence linked", ["6h.preflight", "7s.end"], async () => {
 	const r = await runClaude("/aide", "run1");
 	state.run1 = r;
 	assert(!r.timedOut, `timed out after ${HEADLESS_TIMEOUT_MS} ms; transcript ${r.transcriptPath}`);
@@ -1050,153 +1086,62 @@ await check("6h.run1", "claude -p /aide: observer first, link off the real obser
 	const aideCalls = r.toolUses.filter((t) => t.name.startsWith("mcp__aide__"));
 	assert(aideCalls.length > 0, `no aide tool calls; transcript ${r.transcriptPath}`);
 	const first = aideCalls[0];
-	assert(short(first.name) === "aide_observer_event" && first.input?.kind === "session_started", `first aide call was ${first.name} ${JSON.stringify(first.input)}`);
-	const startCall = aideCalls.find((t) => short(t.name) === "aide_observer_start");
-	assert(startCall, "aide_observer_start never called");
-	assert(startCall.result && !/^HALT:|^BLOCKED:/.test(startCall.result), `start replied: ${startCall.result?.split("\n")[0]}`);
-	const link = linkOf(startCall.result);
-	assert(link && !(realBefore.listenPid && portOf(link) === realBefore.realPort), `start link ${link} is missing or on the real observer's port ${realBefore.realPort}`);
-	const firstStartIdx = aideCalls.indexOf(startCall);
-	const before = aideCalls.slice(0, firstStartIdx).map((t) => short(t.name));
-	assert(before.every((n) => n === "aide_observer_event"), `calls before observer start: ${before.join(", ")}`);
+	assert(short(first.name) === "aide_orchestration_begin", `first aide call was ${first.name} ${JSON.stringify(first.input)}`);
+	const begins = aideCalls.filter((t) => short(t.name) === "aide_orchestration_begin");
+	assert(begins.length === 1, `aide_orchestration_begin called ${begins.length} times`);
+	assert((first.result ?? "").includes(CLEAN), `begin replied: ${first.result?.split("\n")[0]}`);
+	const link = aideCalls.map((t) => linkOf(t.result ?? "")).find(Boolean);
+	assert(!(link && realBefore.listenPid && portOf(link) === realBefore.realPort), `page link ${link} is on the real observer's port ${realBefore.realPort}`);
 	assert(existsSync(observerFile), "observer record missing from the temp AIDE root");
 	const presence = readPresence(r.sessionId);
 	assert(presence?.sessionId === tagOf(first.result ?? ""), `presence for ${r.sessionId}: ${JSON.stringify(presence)}`);
 	const bootCalls = aideCalls.filter((t) => short(t.name) === "aide_info").length;
-	return `session ${r.sessionId}; start: ${startCall.result.split("\n")[0].replace(/token=[0-9a-f]+/, "token=…")}; boot aide_info calls ${bootCalls}; presence state ${presence.state}; ${r.toolUses.length} tool calls; transcript ${r.transcriptPath}`;
+	return `session ${r.sessionId}; begin: ${(first.result ?? "").split("[")[0].trim()}; page ${link ? "linked" : "not seen"}; boot aide_info calls ${bootCalls}; presence state ${presence.state}; ${r.toolUses.length} tool calls; transcript ${r.transcriptPath}`;
 });
 
-await check("7h.halt", "claude -p /aide with an open Claude session: HALT names it, no boot", ["6h.preflight", "7s.end"], async () => {
+await check("7h.halt", "claude -p /aide with an open conversation: HALT names it, no boot, no close", ["6h.preflight", "7s.end"], async () => {
 	const fake = `rc-fake-${randomUUID().slice(0, 8)}`;
 	state.fakeHeadless = fake;
 	await runHook(hookInput(fake, "SessionStart", { source: "startup" }), "fake-headless-SessionStart");
-	// Whether the agent runs the observer first is judgment, so one pass proves little: run it three times.
+	// How the agent acts on a HALT is judgment, so one pass proves little: run it three times.
 	const passed = [];
 	for (let run = 1; run <= 3; run++) {
-	const r = await runClaude("/aide", `run2-halt-${run}`, 20);
-	state.run2 = r;
-	assert(!r.timedOut, `timed out; transcript ${r.transcriptPath}`);
-	const starts = r.toolUses.filter((t) => short(t.name) === "aide_observer_start");
-	assert(starts.length > 0, `aide_observer_start never called; transcript ${r.transcriptPath}`);
-	assert(/^HALT:/.test(starts[0].result ?? ""), `start replied: ${starts[0].result?.split("\n")[0]}`);
-	assert(starts[0].result.includes(`claude:${fake}`), `HALT does not name claude:${fake}`);
-	const bootCalls = r.toolUses.filter((t) => ["aide_info", "aide_discover"].includes(short(t.name)));
-	const aideSkill = r.toolUses.filter((t) => t.name === "Skill" && /^aide-orchestrator$/.test(String(t.input?.skill ?? t.input?.command ?? "")));
-	const endCalls = r.toolUses.filter((t) => short(t.name) === "aide_observer_end_session");
-	assert(bootCalls.length === 0, `boot ran after HALT: ${bootCalls.map((t) => short(t.name)).join(", ")}`);
-	assert(aideSkill.length === 0, "the aide-orchestrator skill was invoked after HALT");
-	assert(endCalls.length === 0, "the agent ended a session without the user's approval");
-	const extra = starts[0].result.split("\n").filter((l) => /claude:|^\s*-|session/i.test(l)).length;
-	passed.push(`run ${run}: HALT names claude:${fake} (${extra} descriptive lines); transcript ${r.transcriptPath}`);
+		const r = await runClaude("/aide", `run2-halt-${run}`, 20);
+		state.run2 = r;
+		assert(!r.timedOut, `timed out; transcript ${r.transcriptPath}`);
+		const begins = r.toolUses.filter((t) => short(t.name) === "aide_orchestration_begin");
+		assert(begins.length === 1, `aide_orchestration_begin called ${begins.length} times; transcript ${r.transcriptPath}`);
+		const reply = begins[0].result ?? "";
+		assert(/; HALT: /.test(reply), `begin replied: ${reply.split("\n")[0]}`);
+		assert(reply.includes(`${fake} (session)`), `HALT does not name ${fake} (session)`);
+		const bootCalls = r.toolUses.filter((t) => ["aide_info", "aide_discover"].includes(short(t.name)));
+		const aideSkill = r.toolUses.filter((t) => t.name === "Skill" && /^aide-orchestrator$/.test(String(t.input?.skill ?? t.input?.command ?? "")));
+		const endCalls = r.toolUses.filter((t) => short(t.name) === "aide_session_end");
+		assert(bootCalls.length === 0, `boot ran after HALT: ${bootCalls.map((t) => short(t.name)).join(", ")}`);
+		assert(aideSkill.length === 0, "the aide-orchestrator skill was invoked after HALT");
+		assert(endCalls.length === 0, "the agent closed a session without the user's approval");
+		passed.push(`run ${run}: HALT names ${fake} (session); transcript ${r.transcriptPath}`);
 	}
-	return `${passed.length} of 3, no boot and no end_session in any; ${passed.join("; ")}`;
+	return `${passed.length} of 3, no boot and no close in any; ${passed.join("; ")}`;
 });
 
-await check("7h.approve", "claude -p with approval: end_session writes the mark, start then passes", ["7h.halt"], async () => {
+await check("7h.approve", "claude -p with approval: aide_session_end closes the open conversation, a later report is clean", ["7h.halt"], async () => {
 	const fake = state.fakeHeadless;
 	const r = await runClaude(
-		`/aide\n\nIf the observer reports a HALT naming another open session of this project, I approve ending it: end it with aide_observer_end_session and start again. After the observer start passes, stop and give me the link; do nothing else.`,
+		`/aide\n\nIf aide_orchestration_begin answers HALT naming other open sessions of this project, they are leftovers from this release check and I approve closing every one of them with aide_session_end. Once a report answers clean, stop and give me the page link; do nothing else.`,
 		"run3-approve",
 		30,
 	);
 	assert(!r.timedOut, `timed out; transcript ${r.transcriptPath}`);
-	const ends = r.toolUses.filter((t) => short(t.name) === "aide_observer_end_session");
-	assert(ends.length > 0, `aide_observer_end_session never called; transcript ${r.transcriptPath}`);
-	assert(existsSync(endedMark(fake)), `no ended mark for ${fake} at ${endedMark(fake)}`);
-	const starts = r.toolUses.filter((t) => short(t.name) === "aide_observer_start");
-	const last = starts[starts.length - 1];
-	assert(last && /^Observer (already )?running at /.test(last.result ?? ""), `last start replied: ${last?.result?.split("\n")[0]}`);
-	return `${ends.map((e) => e.result).join("; ")}; ${starts.length} start call(s), last passed; transcript ${r.transcriptPath}`;
-});
-
-// 10. Legacy-root move (Windows) -------------------------------------------------
-// One packed server with AIDEMD_HOME unset and a fake home + fake LOCALAPPDATA,
-// both under the temp root: aide_observer_start must move the old
-// %LOCALAPPDATA%\aidemd runtime files into <home>\.aidemd, byte for byte, and
-// delete the old observer.json and observer-token.
-console.log("\n[10] legacy-root move");
-await check("10.move", "Windows: start moves %LOCALAPPDATA%\\aidemd into <home>\\.aidemd once", ["2.resolve", "3.init"], async () => {
-	if (!IS_WIN) throw skip(`not Windows (${process.platform}): the legacy %LOCALAPPDATA%\\aidemd root and its move exist only on Windows`);
-	const fakeHome = join(ROOT, "home");
-	const fakeLa = join(ROOT, "la");
-	const oldRoot = join(fakeLa, "aidemd");
-	const newRoot = join(fakeHome, ".aidemd");
-	mkdirSync(fakeHome, { recursive: true });
-	const { root: drive } = parsePath(fakeHome);
-	const env = {
-		...ISO_ENV,
-		USERPROFILE: fakeHome,
-		HOMEDRIVE: drive.replace(/\\$/, ""),
-		HOMEPATH: fakeHome.slice(drive.length - 1),
-		LOCALAPPDATA: fakeLa,
-	};
-	delete env.AIDEMD_HOME;
-	// Never let this check see the real home or app data.
-	assert(!REAL_ROOTS.some(([, r]) => [oldRoot, newRoot].some((p) => resolve(p).toLowerCase() === resolve(r).toLowerCase())), "fake roots collide with a real root");
-	const probe = spawnSync(process.execPath, ["-e", "process.stdout.write(require('os').homedir())"], { env, encoding: "utf8", windowsHide: true });
-	assert(resolve(probe.stdout).toLowerCase() === resolve(fakeHome).toLowerCase(), `os.homedir() in the child env is ${probe.stdout}, not ${fakeHome}`);
-
-	// Seed the old root: one session log, its ended mark, an ended presence, the old record and token.
-	const sid = "20260101T000000000Z-rcmove";
-	const claudeId = `rc-move-${randomUUID().slice(0, 8)}`;
-	const seeded = {
-		[join(PROJECT_KEY, "events", `${sid}.jsonl`)]:
-			JSON.stringify({ v: 1, seq: 1, sessionId: sid, kind: "session_started", at: "2026-01-01T00:00:00.000Z", projectRoot: PROJECT }) + "\n",
-		[join(PROJECT_KEY, "ended", `${sid}.json`)]:
-			JSON.stringify({ v: 1, sessionId: sid, endedAt: "2026-01-01T00:05:00.000Z", endedBy: "user", bySessionId: "20260101T000000000Z-other0" }) + "\n",
-		[join(PROJECT_KEY, "presence", `${claudeId}.json`)]: JSON.stringify({
-			v: 1,
-			claudeSessionId: claudeId,
-			sessionId: sid,
-			state: "ended",
-			at: "2026-01-01T00:05:00.000Z",
-			hookEvent: "SessionEnd",
-		}),
-	};
-	for (const [rel, text] of Object.entries(seeded)) {
-		mkdirSync(dirname(join(oldRoot, rel)), { recursive: true });
-		writeFileSync(join(oldRoot, rel), text);
-	}
-	writeFileSync(join(oldRoot, "observer.json"), JSON.stringify({ address: "http://127.0.0.1:1", token: "0".repeat(64), pid: 999999, version: "0.0.1" }));
-	writeFileSync(join(oldRoot, "observer-token"), "0".repeat(64));
-
-	const client = new McpClient("move", PROJECT, env);
-	let replies = [];
-	try {
-		await client.start();
-		const started = await client.call("aide_observer_event", { kind: "session_started", projectRoot: PROJECT, kanbanTag: "release-check" });
-		const first = await client.call("aide_observer_start", {}, 60_000);
-		replies.push(first.text.split("\n")[0].replace(/token=[0-9a-f]+/, "token=…"));
-		writeFileSync(join(LOGS, "move-start-1.txt"), `${started.text}\n---\n${first.text}`);
-		const problems = [];
-		for (const [rel, text] of Object.entries(seeded)) {
-			const moved = join(newRoot, rel);
-			if (!existsSync(moved)) problems.push(`missing ${moved}`);
-			else if (sha(readFileSync(moved)) !== sha(text)) problems.push(`bytes differ ${moved}`);
-			if (existsSync(join(oldRoot, rel))) problems.push(`old copy left ${join(oldRoot, rel)}`);
-		}
-		for (const name of ["observer.json", "observer-token"]) if (existsSync(join(oldRoot, name))) problems.push(`old ${name} left`);
-		assert(problems.length === 0, `after the first start:\n${problems.join("\n")}`);
-		const before = snapshot(newRoot);
-		const second = await client.call("aide_observer_start", {}, 60_000);
-		replies.push(second.text.split("\n")[0].replace(/token=[0-9a-f]+/, "token=…"));
-		writeFileSync(join(LOGS, "move-start-2.txt"), second.text);
-		const changes = diffSnapshots(before, snapshot(newRoot));
-		assert(changes.length === 0, `second start changed the new root:\n${changes.join("\n")}`);
-		return `${Object.keys(seeded).length} files moved byte-identical into ${newRoot}; old observer.json + observer-token gone; second start changed nothing. Replies: ${replies.join(" | ")}`;
-	} finally {
-		await client.stop();
-		const rec = join(newRoot, "observer.json");
-		if (existsSync(rec)) {
-			try {
-				const { pid, address } = readJson(rec);
-				const port = Number(new URL(address).port);
-				if (pid !== realBefore.observer?.pid && pid !== realBefore.listenPid && !(realBefore.listenPid && port === realBefore.realPort)) killTree(pid);
-			} catch {
-				/* unreadable record: nothing to stop */
-			}
-		}
-	}
+	const begins = r.toolUses.filter((t) => short(t.name) === "aide_orchestration_begin");
+	assert(begins.length === 1, `aide_orchestration_begin called ${begins.length} times; transcript ${r.transcriptPath}`);
+	const ends = r.toolUses.filter((t) => short(t.name) === "aide_session_end");
+	assert(ends.length > 0, `aide_session_end never called; transcript ${r.transcriptPath}`);
+	const st = newestStatus(fake);
+	assert(st?.kind === "closed" && st?.how === "other_session", `${fake} newest status: ${JSON.stringify(st)}`);
+	const reports = r.toolUses.filter((t) => short(t.name) === "aide_session_event");
+	assert(reports.some((t) => (t.result ?? "").includes(CLEAN)), `no report answered clean after the close; transcript ${r.transcriptPath}`);
+	return `${ends.map((e) => e.result).join("; ")}; a later report answered clean; transcript ${r.transcriptPath}`;
 });
 
 // 11. Upgrade from the previous release --------------------------------------

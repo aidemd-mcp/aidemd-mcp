@@ -4,7 +4,7 @@ import type { UsagePayload } from "@/service/telemetry/types/index.js";
 
 function makePayload(overrides: Partial<UsagePayload<string | null>> = {}): UsagePayload<string | null> {
 	return {
-		schema: 1,
+		schema: 2,
 		installId: "8b0c5f0e-3c1e-4a57-9b1d-2f1f6e0a4c3d",
 		day: "2026-12-09",
 		aidemdVersion: "0.26.0",

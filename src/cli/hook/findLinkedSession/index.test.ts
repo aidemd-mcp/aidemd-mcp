@@ -5,7 +5,7 @@ import findLinkedSession from "./index.js";
 const make = (overrides: Partial<HookInput>): HookInput => ({
 	session_id: "s1",
 	hook_event_name: "PostToolUse",
-	tool_name: "mcp__aide__aide_observer_event",
+	tool_name: "mcp__aide__aide_session_event",
 	...overrides,
 });
 
@@ -20,8 +20,18 @@ describe("findLinkedSession", () => {
 	});
 
 	it("finds the tag for a plugin-prefixed tool name", () => {
-		const input = make({ tool_name: "mcp__plugin_aide_aide__aide_observer_event", tool_response: "[observer-session obs-9]" });
+		const input = make({ tool_name: "mcp__plugin_aide_aide__aide_session_event", tool_response: "[observer-session obs-9]" });
 		expect(findLinkedSession(input)).toBe("obs-9");
+	});
+
+	it("finds the tag for an aide_orchestration_begin reply", () => {
+		const input = make({ tool_name: "mcp__aide__aide_orchestration_begin", tool_response: "[observer-session obs-3]" });
+		expect(findLinkedSession(input)).toBe("obs-3");
+	});
+
+	it("does not link a tool whose name ends __aide_observer_event", () => {
+		const input = make({ tool_name: "mcp__aide__aide_observer_event", tool_response: "[observer-session obs-1]" });
+		expect(findLinkedSession(input)).toBeNull();
 	});
 
 	it("is null for another tool, even with a tag in the reply", () => {

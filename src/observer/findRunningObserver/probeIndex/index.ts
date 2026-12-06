@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 
 const PROBE_TIMEOUT_MS = 1_000;
 const UNKNOWN_VERSION = "unknown";

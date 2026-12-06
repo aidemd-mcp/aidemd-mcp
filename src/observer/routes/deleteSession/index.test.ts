@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ObserverContext } from "../../types/index.js";
 
-vi.mock("@/service/observer/event/delete/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/session/records/delete/index.js", () => ({ default: vi.fn() }));
 
-import deleteSessionLog from "@/service/observer/event/delete/index.js";
+import deleteSessionLog from "@/service/session/records/delete/index.js";
 import deleteSession from "./index.js";
 
 const mockDelete = deleteSessionLog as ReturnType<typeof vi.fn>;

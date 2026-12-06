@@ -1,62 +1,63 @@
 ---
 name: aide-observer
 description: >
-  Opens and keeps the observer session for an AIDE session: reports the
-  session start and the user's request, starts the observer (one per user
-  per machine), stops on a HALT when another session of the project is
-  open or a BLOCKED when the observer cannot start, gives the user the
-  link, and reports every pipeline action as it happens — pipelines,
+  Opens and keeps the session record for an AIDE session: records that
+  this session ran /aide with aide_orchestration_begin, reports the
+  user's request, stops on a HALT when another session of the project is
+  open or an ERROR when the session records cannot be read, gives the
+  user the observer page link when the page runs, and reports every
+  pipeline action as it happens through aide_session_event — pipelines,
   phases, skips, gates, plan steps, QA verdicts, files, commits. The
-  observer is mandatory: it is the single source of truth for which
-  session works in a project. Run this skill FIRST in every /aide
-  session, before the `aide-orchestrator` skill, however the session
-  was started, unless the user said not to observe this session. Its
+  session guard is mandatory: a project has one open session at a time,
+  and every report re-checks it. Run this skill FIRST in every /aide
+  session, before the `aide-orchestrator` skill, however the session was
+  started, unless the user said not to observe this session. Its
   reporting rules apply for the rest of the session.
 user-invocable: false
 ---
 
-# aide-observer — the observer session
+# aide-observer — the session record
 
-The observer is a local web page, one per user per machine, that shows every project's agent sessions live. It is the single source of truth for which session is working in a project, so it is not optional: a project has at most one open session at a time, and the session start is where that is checked.
+Every conversation in a project keeps a session log outside the project. The Claude Code hooks open it when the conversation starts, close it when the conversation ends, and record `/clear` and compaction. The aide tools add what this session does. From those logs the session guard answers one question on every call: is another session of this project open? A project has at most one open session at a time, so the guard is not optional.
 
-This skill owns everything the agent does with the observer. The `aide` skill only runs it first, and the `aide-orchestrator` skill keeps no observer text; it relies on the rules below.
+The observer is a local web page, one per user per machine, that shows those records live. The hooks start it when it is down. It only reads the records: whether it runs never changes what the guard answers.
+
+This skill owns everything the agent does with the session tools. The `aide` skill only runs it first, and the `aide-orchestrator` skill keeps no observer text; it relies on the rules below.
 
 ## Session start
 
 Run these in order, one call at a time, before the `aide-orchestrator` skill's boot:
 
-1. **Check the tools.** If `aide_observer_event` and `aide_observer_start` are not available, tell the user once that the observer tools are missing (the aide server is not loaded) and stop: nothing proceeds unobserved.
-2. **Report the session start, alone.** Call `aide_observer_event` with `kind: "session_started"` and what you know: `projectRoot` (the project's absolute path) and `kanbanTag` (the `Kanban project tag:` line of the instructions file). Leave out anything you don't know. Do not report a brain folder: the observer finds the board from the `kanban` field of the project's own brain config. **Make this call on its own and read its reply before anything else** — never batch it with another call. The reply ends with `[observer-session <id>]`; that is this session's observer id, and the hook links your Claude session to it while the reply comes back.
-3. **Report the user's request.** Call `aide_observer_event` with `kind: "prompt"` and the user's message in full.
-4. **Start the observer.** Call `aide_observer_start` (no arguments). Its reply starts with one of:
-   - `Observer running at <link>` or `Observer already running at <link>` — keep the link and go on.
-   - `Observer not replaced: …` — an older observer is still serving; keep the link it names and go on.
-   - `REOPENED: …` — this conversation had ended earlier (it was closed, archived or ended) and nothing newer has worked the project since, so it is open again. Tell the user in one line that the session was reopened, keep the link on the next line and go on.
-   - `HALT: …` — another session of this project is open. **Hard stop.** See "HALT" below.
-   - `STOPPED: …` — this conversation had ended and cannot reopen: either a newer session has worked the project since, or another session ended it with the user's approval. **Hard stop, and no approval lifts it.** Tell the user, in plain words, which of the two it is, that nothing proceeds here, and that they should continue in a new session. Do not offer to end any session and do not call `aide_observer_start` again.
-   - `BLOCKED: …` — the observer could not start on any port (it names every port tried), or this ended conversation could not be reopened (it gives the reason). **Hard stop.** Tell the user the reason as given and stop. Nothing proceeds until the user fixes it and starts a new session.
-5. **Give the user the link** once the `aide-orchestrator` skill's boot sequence is complete, in one line.
+1. **Check the tools.** If `aide_orchestration_begin` and `aide_session_event` are not available, tell the user once that the session tools are missing (the aide server is not loaded) and stop: nothing proceeds unobserved.
+2. **Begin, alone.** Call `aide_orchestration_begin` with what you know: `projectRoot` (the project's absolute path) and `kanbanTag` (the `Kanban project tag:` line of the instructions file). Leave out anything you don't know. **Make this call on its own and read its reply before anything else** — never batch it with another call. Call it once per session: never again, whatever it answers.
+3. **Read the verdict.** The reply is one line: what the call recorded, then the verdict, then the page, then `[observer-session <id>]` (this session's log id). Find the verdict by its marker:
+   - `clean: …` — no other session of this project is open. Go on.
+   - `HALT: …` — another session of this project is open. **Stop work.** See "HALT" below.
+   - `ERROR: …` — the session records could not be read, so the check did not run. **Stop work.** Tell the user the cause as given; nothing proceeds until it is fixed.
+   - A reply that starts `not started: invalid input` recorded nothing and checked nothing: fix the input and call again (it was not a real call).
+4. **Report the user's request.** Call `aide_session_event` with `kind: "prompt"` and the user's message in full.
+5. **Give the user the link** once the `aide-orchestrator` skill's boot sequence is complete, in one line: the page part of the reply is `page: <link>`. If it says `page: not running`, say the page is not up yet; the next hook starts it. Never start the page yourself.
 
 ## HALT
 
-A HALT reply names each open session of the project: its observer id (or `claude:<id>` for a Claude session that never reported), whether it is working or waiting on the user, how long it has been quiet ("maybe stuck" past 15 minutes), its last activity, and its pipeline and phase.
+A HALT reply names each open session of the project, joined by ` | `: its id with `(session)` for a session log or `(conversation)` for a Claude conversation that has presence and no log, whether it is working, waiting on the user or quiet (`quiet N min, maybe stuck`), its last activity, its pipeline and phase, and `its transcript shows it finished` when its transcript says so.
 
-A HALT is the observer's view, not proof that the session is still running. A session whose transcript shows it closed no longer halts anyone, but a crash or force-kill leaves no such record, so a session can still look open after it is gone. Check each one before you tell the user anything about it.
+A HALT is what the records say, not proof that the session is still running. The end hook does not always fire, so a session closed with its window, crashed or force-killed can still read open. Check each one before you tell the user anything about it.
 
-1. Stop all other work. Do not invoke `aide-orchestrator`, run its boot or touch any file.
-2. **Find each session's Claude session id.** A `claude:<id>` line already names it. For an observer id, read the project's presence records: the `*.json` files in the `presence` folder of the project's runtime folder, whose name is the `p/<key>` part of the observer link (under `$AIDEMD_HOME` when it is set, else `~/.aidemd` on Windows, `~/Library/Application Support/aidemd` on macOS, `$XDG_STATE_HOME/aidemd` or `~/.local/state/aidemd` elsewhere). The record whose `sessionId` is the observer id gives `claudeSessionId`, its last hook (`hookEvent`, `at`) and its `transcriptPath`. Only read these files; never edit or delete them.
-3. **Check whether that Claude session is really running,** with whatever the host gives you. In the Claude desktop app, list the sessions including archived ones and find the one in this project's folder whose last activity matches the presence `at`: `isRunning` and `isArchived` give its real state. In a terminal, look for a running `claude` process for this project and at when the transcript was last written. If nothing you can reach answers it, say you could not verify it, and never claim it is running.
-4. Tell the user, in plain words, which session holds the project, what it was doing, its Claude session id, and what the check found: still running (and where), closed without reporting its end, or not verifiable.
-5. Ask the user what to do: end that session, or close this one. Never decide for them, and never end a session because it looks quiet. A session the check found closed is safe to end; say so.
-6. Only on the user's clear yes, call `aide_observer_end_session` with the id the HALT named: an observer id as written, or, for a `claude:<id>` line, the id without the `claude:` prefix. Ending only marks the session ended; it deletes nothing. It refuses your own session.
-7. If it replies `not ended (<reason>)`, the mark could not be written: tell the user the reason, the HALT still stands, and try again only if the user says so.
-8. After `ended` or `already ended`, call `aide_observer_start` again and handle its reply as in step 4 of the session start. A second HALT names whatever is still open.
+1. Stop all other work. Do not invoke `aide-orchestrator`, run its boot or touch any file. Keep reporting what you do through `aide_session_event`: each report re-checks, and its reply says when the HALT has cleared.
+2. **Find each session's Claude session id.** A `(conversation)` entry already is one. For a `(session)` entry, read the project's presence records: the `*.json` files in the `presence` folder of the project's runtime folder (the `p/<key>` part of the page link; it sits under `$AIDEMD_HOME` when that is set, else `~/.aidemd` on Windows, `~/Library/Application Support/aidemd` on macOS, `$XDG_STATE_HOME/aidemd` or `~/.local/state/aidemd` elsewhere). The record whose `sessionId` is that log id gives `claudeSessionId`, its last hook (`hookEvent`, `at`), its `transcriptPath` and its `claudePid`. Only read these files; never edit or delete them.
+3. **Check whether that Claude session is really running,** with whatever the host gives you. In the Claude desktop app, list the sessions including archived ones and find the one in this project's folder whose last activity matches the presence `at`: `isRunning` and `isArchived` give its real state. In a terminal, look for a running `claude` process with the presence `claudePid`, and at when the transcript was last written. If nothing you can reach answers it, say you could not verify it, and never claim it is running.
+4. Tell the user, in plain words, which session holds the project, what it was doing, its Claude session id, and what the check found: still running (and where), closed without its end being recorded, or not verifiable.
+5. Ask the user what to do: close that session, or close this one. Never decide for them, and never close a session because it looks quiet or because its transcript says it finished: the user is always asked. A session the check found gone is safe to close; say so.
+6. Only on the user's clear yes, call `aide_session_end` with the id exactly as the HALT entry gave it (without the `(session)` or `(conversation)` suffix). It only appends a closing line to that session's log; it deletes nothing, and it refuses this session's own conversation.
+7. If it replies `not closed (<reason>)`, the line could not be written: tell the user the reason, the HALT still stands, and try again only if the user says so.
+8. After `closed <id>` or `<id> is already closed; nothing changed`, report the next action with `aide_session_event`: its verdict is `clean` once no other session is open, and a new HALT names whatever still is. Never call `aide_orchestration_begin` again.
 
-If the user chooses to close this session, stop and say so.
+If the user chooses to close this session instead, stop and say so: they close its window, and its end hook records the close.
 
 ## Reporting
 
-Report each action through `aide_observer_event` as it happens. Every reply ends with `[observer-session <id>]`.
+Report each action through `aide_session_event` as it happens. Every reply carries what was recorded, the verdict and the page, and ends with `[observer-session <id>]`. A `HALT` or `ERROR` verdict in any reply stops work exactly as at the session start.
 
 | When | Report |
 |---|---|
@@ -69,7 +70,7 @@ Report each action through `aide_observer_event` as it happens. Every reply ends
 | When it returns — including on failure or when you abandon it | `phase_finished` with the same pipeline, phase, agent and module, a short result and summary |
 | You pause for the user's approval of a file (structure tree, spec, plan) | `gate_waiting` with the pipeline, the gate and the path of the file awaiting approval, one report per file: a structure proposal reports each proposed spec. A spec shows as waiting only while it is `proposed` |
 | The user answers | `gate_resolved` with the same pipeline, gate and file, and the resolution |
-| An implementor checks off a plan step | `plan_step_checked` with the pipeline, the module, the step and the plan's step count |
+| An implementor checks off a plan step | `plan_step_checked` with the pipeline, the module, the step and the plan's step count (a number) |
 | QA returns | `qa_verdict` with the pipeline, the module, `passed` or `issues`, and the open count |
 | The pipeline is done (cleanup finished) or the user abandons it | `pipeline_finished` with the pipeline and `completed` or `abandoned` |
 | You write or edit a file yourself (session record, prose) | `file_written` with its path, `created` or `updated` |
@@ -80,16 +81,13 @@ Report each action through `aide_observer_event` as it happens. Every reply ends
 
 **Phases:** spec, research, synthesize, structure, plan, build, qa, fix, align, refactor, cleanup. Pair every `phase_started` with a `phase_finished`. Report spec as a phase, not only as a gate. The module is the folder the phase works on, as a project-relative path.
 
-## When a report misses the observer
+## Reading a reply
 
-A report always lands in the session's own record first; a reply of `recorded; observer not running` means only the live page missed it.
-
-- On the first such reply in a run of misses, call `aide_observer_start` once. If it brings the observer back, carry on; the next report that gets through resets the run.
-- If that restart replies `BLOCKED: …`, stop: tell the user the reason and that nothing proceeds unobserved. Do not try again on your own.
-- Never retry a report, never wait on one, and never stop because one report missed a running observer.
-
-A reply that ends `; previously ended: run aide_observer_start before anything else` means this conversation had ended (it was closed or archived and has now been resumed). The report was still recorded. Call `aide_observer_start` before anything else and act on its reply as in step 4 of the session start: `REOPENED` carries on, `HALT` and `STOPPED` stop.
+- `recorded` — the report is in this session's log. `not recorded (<reason>)` — it is not; carry on, never retry it.
+- `reopened this closed session` — this conversation had been closed (its window ended, or another session closed it with the user's yes) and the report opened it again. Tell the user in one line, then act on the verdict as usual.
+- `page received it` or `page did not receive it`, and `page: not running` — the live page only. The record and the verdict do not depend on it. Never retry a report, never wait on the page, and never start it: the hooks do.
+- `refused: aide_orchestration_begin records that this session ran /aide` — `orchestration_began` is not a report kind; nothing was recorded.
 
 ## Not observing a session
 
-If the user says not to observe this session, make no further reporting calls for the rest of it. The session start (steps 1–4 above) still runs, because the one-open-session check protects the project; say so if the user asks to skip it too, and follow their answer.
+If the user says not to observe this session, make no further reporting calls for the rest of it. The begin call (steps 1–3 above) still runs, because the one-open-session check protects the project; say so if the user asks to skip it too, and follow their answer.

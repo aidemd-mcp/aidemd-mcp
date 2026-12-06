@@ -11,6 +11,10 @@ import findRound from "./findRound/index.js";
 import findStartedAt from "./findStartedAt/index.js";
 import findWaited from "./findWaited/index.js";
 import firstLine from "@/util/firstLine/index.js";
+import shortRefs from "./shortRefs/index.js";
+
+/** What brought a closed session back, as the `reopened` row's meta words it. */
+const REOPENED_BY = { prompt: "prompt", tool_call: "tool call", report: "report", session_start: "session start" } as const;
 
 type Label = { kind: HistoryKind; label: string; mono: string | null; meta: string | null; target: DrawerItem | null };
 
@@ -44,14 +48,40 @@ export default function labelEvent({
 	const eventItem: DrawerItem = { kind: "event", sessionId: event.sessionId, seq: event.seq };
 
 	switch (event.kind) {
-		case "session_started":
+		case "orchestration_began":
 			return {
 				kind: "start",
-				label: "Session started",
+				label: "Orchestration began",
 				mono: null,
 				meta: joinMeta([event.projectRoot, event.kanbanTag === undefined ? null : `kanban ${event.kanbanTag}`]),
 				target: eventItem,
 			};
+		case "started":
+			return {
+				kind: "status",
+				label: "Session opened",
+				mono: null,
+				meta: event.by === "hook" ? "by hook" : "by aide_orchestration_begin",
+				target: eventItem,
+			};
+		case "closed":
+			return {
+				kind: "status",
+				label: "Session closed",
+				mono: null,
+				meta: event.how === "end_hook" || event.bySessionId === undefined ? "end hook" : `from ${event.bySessionId.slice(0, 8)}`,
+				target: eventItem,
+			};
+		case "reopened":
+			return { kind: "status", label: "Session reopened", mono: null, meta: REOPENED_BY[event.by], target: eventItem };
+		case "halted":
+			return { kind: "hold", label: "Held", mono: null, meta: shortRefs({ holders: event.holders }), target: eventItem };
+		case "halt_cleared":
+			return { kind: "hold", label: "Hold lifted", mono: null, meta: shortRefs({ holders: event.holders }), target: eventItem };
+		case "cleared":
+			return { kind: "status", label: "Conversation cleared", mono: null, meta: "/clear", target: eventItem };
+		case "compacted":
+			return { kind: "status", label: "Conversation compacted", mono: null, meta: null, target: eventItem };
 		case "prompt":
 			return { kind: "prompt", label: `Prompt: “${firstLine({ text: event.text })}”`, mono: null, meta: null, target: eventItem };
 		case "task": {

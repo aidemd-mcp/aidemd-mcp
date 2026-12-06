@@ -22,6 +22,6 @@ The `@aidemd-mcp/aidemd-mcp` package runs as an MCP server named `aide`. Agents 
 | [aide_brain](./aide_brain.md) | Reads one section of the brain config, the bundled template or the contract, or checks a draft config. |
 | [aide_init](./aide_init.md) | Installs AIDE into a project, one category at a time. |
 | [aide_upgrade](./aide_upgrade.md) | Finds where the project's AIDE files have drifted from the running version and applies what the user confirms. |
-| [aide_observer_start](./aide_observer_start.md) | Starts the observer and halts if another session of the project is open. |
-| [aide_observer_event](./aide_observer_event.md) | Reports one action of the session to the observer. |
-| [aide_observer_end_session](./aide_observer_end_session.md) | Ends another open session of the project, after the user approves. |
+| [aide_orchestration_begin](./aide_orchestration_begin.md) | Records that this session ran /aide and checks that no other session of the project is open. |
+| [aide_session_event](./aide_session_event.md) | Records one action of the session and re-checks that no other session is open. |
+| [aide_session_end](./aide_session_end.md) | Closes another open session of the project, after the user approves. |

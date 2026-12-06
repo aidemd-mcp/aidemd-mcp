@@ -1,4 +1,4 @@
-import protocol from "@/service/observer/event/shared/protocol/index.js";
+import protocol from "@/service/session/records/shared/protocol/index.js";
 import parsePort from "../shared/parsePort/index.js";
 import type { PortChoice } from "../types/index.js";
 

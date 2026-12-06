@@ -10,21 +10,14 @@ export const ARCHIVE_FOLDER = "archive";
 /** Name of the folder inside a project's runtime folder that holds hook presence records. */
 export const PRESENCE_FOLDER = "presence";
 
-/** Name of the folder inside a project's runtime folder that holds ended marks. */
-export const ENDED_FOLDER = "ended";
+/** Name of the project's status index file inside its runtime folder, beside events/ and presence/. */
+export const STATUS_INDEX_FILE = "status-index.json";
 
-/** File extension of a presence record or an ended mark, each a single JSON object. */
+/** File extension of a presence record, a single JSON object. */
 export const RECORD_EXTENSION = ".json";
 
 /** Name of the one observer record at the root of the per-user folder. */
 export const OBSERVER_RECORD_FILE = "observer.json";
-
-/**
- * Name of the observer's token file at the root of the per-user folder. Must equal
- * the `TOKEN_FILE` name in `src/observer/loadToken` (util may not import it); the
- * legacy-root move deletes the old copy by this name.
- */
-export const OBSERVER_TOKEN_FILE = "observer-token";
 
 /** Name of the per-user telemetry setting file at the root of the per-user folder. */
 export const TELEMETRY_SETTING_FILE = "telemetry.json";

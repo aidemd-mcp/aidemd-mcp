@@ -7,7 +7,7 @@ import pickBucket from "./pickBucket/index.js";
 import zeroCounts from "./zeroCounts/index.js";
 
 /**
- * Adds up one finished day into the fixed counts of payload schema 1. Pure:
+ * Adds up one finished day into the fixed counts of payload schema 2. Pure:
  * the day, its sessions, the tool tally and the closed phase list all come from
  * the caller, and no text from any record reaches the result.
  */
