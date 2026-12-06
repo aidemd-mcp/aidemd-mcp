@@ -1,0 +1,79 @@
+---
+scope: src/service/session
+alignment: unreviewed
+approval: approved
+description: "Session guard owned by the aide tools and hooks: keeps every session's records outside the project and holds work while two sessions of a project are open; the observer only reads them."
+intent: >
+  The guard is the single source of truth for which agent sessions are
+  open in a project, owned by the aide tools and hooks and stored per user
+  outside the project. A session is open from its start until it is
+  closed, and any activity in a closed session reopens it. The one-open-
+  session check runs at the start and on every report, and only it gates
+  work. The hooks start the observer page, which reads the records and is
+  never needed for work; only its delete, archive and restore controls
+  change them, through the guard. Enforced per machine only.
+outcomes:
+  desired:
+    - Every session's start, reports, holds, reopenings and closing land in order in its own records outside the host project, each hold naming the session holding the lock and each closing saying how, written by the aide tools and hooks whether or not an observer page is running.
+    - A session is open from its start until the user closes its window or archives it, which the end hook marks or the transcript's closing record shows. When that close did not register, an agent in another session may mark it closed, only after checking it is really gone and with the user's yes.
+    - Any activity in a closed session, a prompt, a tool call or a report, reopens it and records a reopened event, its history reading in true order across the close and the reopen.
+    - aide_session_start is called once per session, recording the start and running the check, and every aide_session_event runs the same check. While another session of the project is open the answer is HALT, which undoes nothing and holds work in both until one is closed; the next report after that comes back clean.
+    - "The hooks start the observer page: the session start launches it in the background and a presence ping that finds it down restarts it. The session tools never start a process; they return the link and whether the page runs."
+    - The observer reads the records and never writes them, except through its delete, archive and restore controls, which call the guard's own record operations.
+  undesired:
+    - Work halted, stopped or slowed because the observer page is down or cannot start, or any gate on work other than the one-open-session check.
+    - Work going on in either of two open sessions of one project on this machine, or a session marked closed while it still runs or without the user's yes.
+    - A HALT treated as the session not having started, so the start is called again or undone, or a session refused for good because another session started or worked later.
+    - A session tool that starts any process, or a reply that says the page runs when it does not.
+    - The observer owning the records format or the one-open-session rule, or a page control that changes the records other than through the guard's record operations.
+    - Any session record written inside the host project, or a hold, reopening or closing missing from the session's own history.
+---
+
+## Context
+
+Several processes take part in one agent session and none of them sees the whole picture. The agent's MCP server takes the agent's calls; Claude Code's hook processes fire on every prompt, tool call and end, sometimes killed before they finish; the observer page is a separate, optional process that may be down, busy on its port or an older version. A user often runs a side session in the same project, closes it, and resumes the first conversation hours later in a fresh process, which Claude Code treats as the same conversation.
+
+The project needs one answer to "who is working here?" that does not depend on any of these being up. Until now the page held that answer, and a page that could not start blocked the session. The old check also counted any session that started after the caller as newer, so a side session that opened later and closed before the caller ended left the caller stopped for good (seen 2026-12-04).
+
+The user's frame for the fix: one call at session start, because it logs the start of a session, with the check bundled into it. A session is open until it is closed, and touching a closed one opens it again. A HALT is information, not a refusal: the session it answers has started, and stays started.
+
+## Strategy
+
+**One start per session, recording before judging.** The start call records the start with the project root, kanban tag and brain folder exactly as the agent gave them, then runs the check, so the caller is already in the records the check reads. A HALT changes none of that: the session has started, so the agent never calls start again and the next report is where the hold clears.
+
+**The caller is its conversation, known to the server itself.** Claude Code tells each server which conversation it serves, so the server knows its caller even at the first call, with no reply or hook to wait for. A resumed conversation in a fresh process is the same session, and the check never counts it as another open one. Hosts that supply no conversation behave as before; should the server not see it, the session-start hook hands it over.
+
+**Every report runs the same check, after the record.** The report always lands in the caller's history first, whatever the verdict, so a held session loses nothing. Then the check answers: HALT while another session of the project is open, so work waits in both, and clean on the first report after one closes. No session is ever refused for good, because which session came first or worked last decides nothing.
+
+**A hold is recorded twice: when it starts and when it lifts.** The first check that finds the project shared records the hold in the caller's history, naming the session holding the lock; the first clean check after it records the hold lifting, naming the same session. Checks in between record nothing, so history shows one span per hold, and each of two open sessions shows its own span naming the other.
+
+**Closing happens to a session; it never deletes.** A session closes when the user closes its window or archives it, seen by its end hook or, when that hook dies, by its transcript's closing record. Only when neither registered may an agent in another session mark it closed, after checking it is gone and with the user's yes. Each closing is recorded saying how, so history keeps everything.
+
+**Activity reopens, and the reopened session meets the check.** A prompt, a tool call or a report in a closed session reopens it and records the reopening, whichever process sees the activity first. A reopened session is simply open again: if another session opened meanwhile, both now answer HALT until one is closed, which is the user's call, not the guard's.
+
+**Hooks start the page; the tools only look.** The session-start hook launches the page in the background and a presence ping that finds it down restarts it. The session tools start nothing; they probe the page and return its link and whether it runs, so a down page gates nothing, and the page changes records only through the guard's operations. The old tool names go in one release; the server's startup note tells old projects to upgrade, then start a new session.
+
+## Good examples
+
+**A hold lifted without a second start.** Session B starts while A is open. B's start is recorded and the reply is HALT naming A; B's history gains a hold naming A, and A's next report gains one naming B. The user closes A's window. B's next report comes back clean and records the hold lifting, naming A; B never calls start again.
+
+**A closed session reopened by a prompt.** The user archives a session at the plan gate; its end hook records it closed. Next morning they resume it in a fresh process and type a prompt. The hook sees activity in a closed session and records it reopened; the agent's next report runs the check, finds nothing else open, and comes back clean.
+
+**Page down, session goes on.** Another program holds every observer port. The start call records the start, the check finds nothing else open, and the reply says no page runs. The agent works on; each report is recorded and says the page did not receive it, until the hook's next ping finds a free port and restarts it.
+
+## Bad examples
+
+**A HALT read as no start.** The agent treats HALT as a failed start and calls start again once the other session closes; history shows two starts for one session, and a guard that refused the second would wrongly lock the user out.
+
+**A hold logged on every report.** Each report during a ten-minute hold records the hold again, so history shows dozens of identical rows and the one span the user needs to read is lost among them.
+
+**A tool that launches the page.** A report finds no page and launches one, waiting for it before replying; every report in a session with a held port stalls, which makes the page a gate it was never allowed to be.
+
+## References
+
+- User decision on the session tools (one start call recording the start and running the check, reports via the event call, the old names removed with no aliases, the server's startup note to old projects), relayed by the orchestrator (2026-12-04) -- decisions 1 and 7 and the user's frame in Context
+- User decision on the session-guard tree (records and check under the guard, the page's delete, archive and restore as the guard's record operations, hooks writing presence), relayed by the orchestrator (2026-12-04) -- decision 7
+- User decision that the server reads its caller's conversation from its own environment, verified first, with the session-start hook as fallback, relayed by the orchestrator (2026-12-05) -- decision 2
+- User decision on the session model (open until closed, any activity reopens with a reopened record, HALT only informs and is re-checked on every report, start called once, hooks start the page, no stop and no newer rule), relayed by the orchestrator (2026-12-05) -- decisions 1, 3, 5, 6 and 7, the third Context paragraph, the first two good examples and the first and third bad examples
+- User decision that holds, reopenings and closings are recorded events naming the session holding the lock, relayed by the orchestrator (2026-12-05) -- decisions 4, 5 and 6 and the second bad example
+- kanban/aidemd-mcp/backlog/observer-newer-session-check-blocks-a-conversation -- the 2026-12-04 repro in the second Context paragraph

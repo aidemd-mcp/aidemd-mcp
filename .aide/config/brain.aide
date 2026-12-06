@@ -34,7 +34,7 @@ unwired-state signal — it means the brain path has not yet been filled in.
 
 The frontmatter also carries the board location the observer reads to show this project's kanban board: `kanban.source` is `folder` and `kanban.path` is the absolute path of the vault's `kanban` folder. YAML null at `kanban.path` means it has not been filled in yet. The brain works without it; only the observer's board needs it.
 
-Argument shape (Obsidian only): `/aide:brain config [<absolute-path>]`.
+Argument shape (Obsidian only): `config [<absolute-path>]` — the brain config flow takes an optional absolute vault path.
 
 This flow has two paths that NEVER overlap in the same session: WIRING and
 SEEDING. Wiring edits `brain.aide` and runs sync, then STOPS — the brain MCP
@@ -83,11 +83,11 @@ run AFTER the wiring restart.
    it. Emit this message verbatim and end the flow:
 
    > Sync wrote the brain entry. Restart Claude Code so the brain MCP server
-   > picks up the new entry, then re-run `/aide:brain config` to seed the
+   > picks up the new entry, then ask `/aide` to run the brain config again to seed the
    > entry-point artifacts into your brain.
 
-   **Do not output the sync command for the user to run** — `/aide:brain config`
-   completes wiring inside the slash-command session, never by handing the user
+   **Do not output the sync command for the user to run** — the brain config flow
+   completes wiring inside the session, never by handing the user
    a homework command.
 
 ### SEEDING flow — Step 5
@@ -100,7 +100,7 @@ run AFTER the wiring restart.
    this message verbatim and STOP:
 
    > The brain MCP server is not loaded in this session. Restart Claude Code,
-   > then re-run `/aide:brain config` to seed the entry-point artifacts.
+   > then ask `/aide` to run the brain config again to seed the entry-point artifacts.
 
    **Never fall back to native filesystem tools** (Read, Write, Bash `ls`,
    Glob, etc.) to inspect or write the brain. The brain is a backend-agnostic

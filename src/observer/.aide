@@ -1,32 +1,32 @@
 ---
 scope: src/observer
 alignment: unreviewed
-approval: approved
-description: "Local web page, one per user per machine, showing every project's AIDE sessions live from the user's own tools' events and hook presence pings, through a same-user endpoint."
+approval: proposed
+description: "Local web page, one per user per machine, showing every project's AIDE sessions live from the session records, posted events and hook presence pings, through a same-user endpoint."
 intent: >
-  The observer is where the user watches pipelines. One runs per user
-  per machine, on the first free port of a short list. Started from any
-  session or terminal, it opens on the caller's session; its home lists
-  every project's sessions. It replays recorded sessions, then streams
-  new events and presence pings. Its controls delete a past session and
-  set telemetry on or off; it hands usage counting its session records
-  and the tool-call tally. It writes nothing into any project, and a
-  recovered crash never stalls the pipeline. Only the same user on the
-  same machine can reach it.
+  Where the user watches pipelines: one per user per machine, on the first
+  free port of a short list. Started by the hooks or a terminal, it
+  opens on the caller's session; its home lists every project's sessions.
+  It replays the session records, then streams new events and presence
+  pings. Its controls delete, archive or restore a past session through
+  the records' operations and switch telemetry; it hands usage counting
+  session records and the tool-call tally. It writes nothing into any
+  project, and a failed page never stalls the pipeline. Only its user,
+  on that machine, can reach it.
 outcomes:
   desired:
     - At most one observer runs per user per machine; a start tries the user's port first if one is set, then a fixed list in order, takes the first free one and records it so tools and links find it. Starting it while one runs never starts a second and returns the link to the calling session's view.
     - A running observer older than the caller is replaced, never silently, by the caller's on the same port with no event lost, while a same or newer one is kept. A stopped observer can be brought back during a session without affecting the pipeline.
     - The home view lists every project with its live and past sessions, and opening one shows that session's tree, board, status and history. The view is rebuilt from that project's files at the root its newest session reported, its sessions' liveness and every kept log, archived ones included, on each event, presence ping and page load.
     - The browser shows every event exactly once and in order and every presence change live, whether the observer ran throughout or started late and replayed every session, including an event posted while the replay is still running. A malformed log line or a bad post is rejected without crashing the observer or losing the valid events around it.
-    - The page's delete control removes only that past session's record, and acknowledging the telemetry notice with Got it or using its on/off toggle changes only the per-user telemetry setting, and the notice counts as seen only on that acknowledgement, never merely on display. No other request changes any file, in any project or anywhere else, and the shutdown request is never a user control.
+    - The page's delete, archive and restore controls change only that past session's record, through the session records' own operations, and acknowledging the telemetry notice with Got it or using its on/off toggle changes only the per-user telemetry setting, and the notice counts as seen only on that acknowledgement, never merely on display. No other request changes any file, in any project or anywhere else, and the shutdown request is never a user control.
     - Only the same user's tools on the same machine can post events or presence pings or ask the observer to shut down, and only that user's browser can read what it serves. A session's view reads files only from inside the project it belongs to.
   undesired:
     - A web page on another site, or another user on the same machine, forging events or presence, shutting the observer down or reading what it serves, including through a domain name pointed at the local address.
     - One project's view showing another project's files or board, or the observer serving any file from outside the project a view belongs to, however the requested path is written.
     - Two observers running for one user on one machine, a running observer replaced silently or a newer one replaced by an older caller, or a running observer moving to another port or tools and links pointing anywhere but the address it recorded, so the user loses track of which address is live.
     - An event shown twice or out of order because its post overlapped the startup replay, or missed after a restart.
-    - The observer writing anything into any project, writing any per-user file other than its own record and token or the telemetry setting, removing tally days other than through tool-call counting's pruning, or deleting more than the one session the user chose, or a start that gives up while a port on its list is still free.
+    - The observer writing anything into any project, writing any per-user file other than its own record and token or the telemetry setting, changing session records other than through their own operations, removing tally days other than through tool-call counting's pruning, or deleting or changing more than the one session the user chose, or a start that gives up while a port on its list is still free.
     - A malformed log line or bad post crashing the observer or stalling the live stream for everything after it, or a telemetry send delaying the observer's start or its stream.
 ---
 
@@ -38,9 +38,9 @@ The address must be findable. Every session hands it out and open tabs hold it, 
 
 ## Strategy
 
-**One per-user record, checked before binding, naming the port taken.** A start probes the observer the record names, with its token; if it answers, nothing starts and the caller gets its own session's link. Otherwise it binds the first free port of the user's port, then a short fixed list, failing with each port named when none is free. The record is written only after the bind, removed only if it still names this server, and every tool, link and hook ping reads the port from it. A running observer never moves; a replacement reuses its predecessor's port so open tabs keep working.
+**One per-user record, checked before binding, naming the port taken.** A start (by the session-start hook, a ping that finds it down, or the view command; never a session tool) probes the observer the record names, with its token; if it answers, nothing starts. Otherwise it binds the first free port of the user's port, then a short fixed list, failing with each port named when none is free. The record is written only after the bind, removed only if it still names this server, and every tool, link and hook ping reads the port from it. A running observer never moves; a replacement reuses its predecessor's port so open tabs keep working.
 
-**Newer replaces older; older never replaces newer.** The record carries the running version. A newer caller sends a token-protected shutdown request, waits for that process to exit, then starts on its port when free; a same or newer server is kept. One way only, so two versions never swap the server back and forth; an old server that will not exit is named, never killed. Every event is on disk, so the replay loses nothing. The shutdown is a tool handshake, never a page control.
+**Newer replaces older; older never replaces newer.** The record carries the running version. A newer caller sends a token-protected shutdown request, waits for that process to exit, then starts on its port when free; a same or newer server is kept. One way only, so two versions never swap the server back and forth; an old server that will not exit is named, never killed. Every event is on disk, so the replay loses nothing. The shutdown is a handshake between starts, never a page control.
 
 **Open the door before reading history, then merge.** The observer accepts posts and publishes its record before replaying every project's session logs, holding posts until the replay ends, then merges both keyed on session and order. An event recorded mid-replay sits in a log the replay reads, arrives as a post, or both; the merge keeps one copy, in order. Publishing after the replay leaves a gap: an event lands in a log already read and is never posted.
 
@@ -54,13 +54,13 @@ The address must be findable. Every session hands it out and open tabs hold it, 
 
 ## Good examples
 
-- The user has a session open in one project with the observer running, then boots a second project. Its start finds the running observer, starts nothing, and returns the link to the new session's view; the home view now lists both projects, each opening onto its own tree and board.
-- A session on a newer AIDE boots while an older observer runs. It asks the old one to shut down, waits for it to exit, and starts on the same port; the replay reads every project's logs, including two events posted mid-replay, and each shows once. When the older session next calls start, it finds the newer server and keeps it.
+- The user has a session open in one project with the observer running, then opens a second project. Its session-start hook finds the running observer and starts nothing, and the session tools return the link to the new session's view; the home view now lists both projects, each opening onto its own tree and board.
+- A session on a newer AIDE opens while an older observer runs. Its session-start hook launches the newer observer, which asks the old one to shut down, waits for it to exit, and starts on the same port; the replay reads every project's logs, including two events posted mid-replay, and each shows once. When the older session's next ping finds the newer server, it keeps it.
 - In one project's session view, a request asks for a file through a path that climbs into a neighboring project with parent-directory steps. It is refused; the view keeps serving.
 
 ## Bad examples
 
-- The first port is held by another dev server, so the observer takes the next on the list, but the start tool builds its link from the first port instead of the record, and the user's link opens someone else's app.
+- The first port is held by another dev server, so the observer takes the next on the list, but the session tools build their link from the first port instead of the record, and the user's link opens someone else's app.
 - Any version difference triggers a replacement, so an older session booting after a newer one shuts the newer server down. The two sessions swap the server on every start, and each swap drops every open tab's live stream.
 - A session view resolves requested files against the folder of the session that started the server instead of its own project's reported root. The second project's view shows the first project's plan as its own.
 
