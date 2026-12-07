@@ -7,7 +7,8 @@ import type { Decision } from "@/service/telemetry/types/index.js";
 /**
  * Answers "may this process send now, and which row decided it", the one
  * precedence every caller shares (brief commitment 3, first match wins):
- * the two env switches, CI, a non-interactive caller, no notice recorded, the
+ * the two env switches, CI, a non-interactive caller, a setting file that could
+ * not be read (off, until a human turns telemetry on), no notice recorded, the
  * notice seen today (off until that UTC day is over, whichever process
  * recorded it: read from the persisted `noticeShownAt`, or from this
  * process's notice flag for a turn-on it recorded), the setting off, else on.
@@ -27,6 +28,7 @@ export default async function decide({
 	if (blocking !== null) return { allowed: false, decidedBy: blocking };
 
 	const setting = await readSetting();
+	if (setting.disabledBy === "unreadable") return { allowed: false, decidedBy: "setting-unreadable" };
 	if (setting.noticeShownAt === null) return { allowed: false, decidedBy: "notice-not-shown" };
 
 	const today = format({ at: now });

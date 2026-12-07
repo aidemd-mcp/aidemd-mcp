@@ -9,7 +9,11 @@ const TURNED_OFF_BY = {
 	user: "you",
 	"do-not-track": "DO_NOT_TRACK",
 	"aidemd-disabled": "AIDEMD_TELEMETRY_DISABLED",
+	unreadable: "a setting file that could not be read",
 } as const;
+
+const UNREADABLE_HELP =
+	"The telemetry setting file could not be read, so telemetry stays off until you turn it back on: run `aidemd-mcp telemetry on` in a terminal, or use the switch on the observer page.";
 
 /**
  * `aidemd-mcp telemetry status`: says whether telemetry would send and which
@@ -41,6 +45,7 @@ export default async function showStatus({
 	write(`Would send: ${decision.allowed ? "yes" : "no"} (${describeSwitch(decision.decidedBy)})`);
 	if (!setting.enabled && setting.disabledBy !== null) {
 		write(`Turned off by: ${TURNED_OFF_BY[setting.disabledBy]}`);
+		if (setting.disabledBy === "unreadable") write(UNREADABLE_HELP);
 	}
 	write(setting.installId === null ? "Install id: none yet" : `Install id: ${setting.installId}`);
 

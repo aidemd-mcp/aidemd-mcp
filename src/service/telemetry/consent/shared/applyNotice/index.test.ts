@@ -32,6 +32,16 @@ describe("applyNotice", () => {
 		expect(result.noticeShownAt).toBe(now.toISOString());
 	});
 
+	it("leaves a persisted unreadable off in place while recording the notice and drawing an id", () => {
+		const result = applyNotice({ current: { ...fresh, disabledBy: "unreadable" }, now, today: "2026-12-04" });
+
+		expect(result.noticeShownAt).toBe(now.toISOString());
+		expect(result.installId).toMatch(/^[0-9a-f-]{36}$/);
+		expect(result.enabled).toBe(false);
+		expect(result.enabledSince).toBeNull();
+		expect(result.disabledBy).toBe("unreadable");
+	});
+
 	it("keeps an existing install id", () => {
 		const id = "8b0c5f0e-3c1e-4a57-9b1d-2f1f6e0a4c3d";
 

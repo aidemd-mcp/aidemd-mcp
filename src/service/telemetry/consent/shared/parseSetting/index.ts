@@ -1,5 +1,6 @@
 import { z } from "zod";
 import isDate from "@/util/utcDate/isDate/index.js";
+import unreadableSetting from "@/service/telemetry/consent/shared/unreadableSetting/index.js";
 import type { TelemetrySetting } from "@/service/telemetry/types/index.js";
 
 const dateField = z.string().refine(isDate, { message: "not a calendar date" });
@@ -13,7 +14,7 @@ const settingSchema: z.ZodType<TelemetrySetting> = z.object({
 		.nullable(),
 	enabled: z.boolean(),
 	enabledSince: dateField.nullable(),
-	disabledBy: z.enum(["user", "do-not-track", "aidemd-disabled"]).nullable(),
+	disabledBy: z.enum(["user", "do-not-track", "aidemd-disabled", "unreadable"]).nullable(),
 	installId: z.string().nullable(),
 	lastHandledDay: dateField.nullable(),
 });
@@ -31,9 +32,10 @@ const DEFAULT_SETTING: TelemetrySetting = {
 const installIdSchema = z.uuidv4();
 
 /**
- * Turns the setting file's text into a `TelemetrySetting`. A missing file
- * (`null`), invalid JSON, a failed schema check or any other `version` all
- * read as the defaults: notice not shown, off, no id. An install id that is
+ * Turns the setting file's text into a `TelemetrySetting`. `null` means the
+ * file is missing and reads as never asked: the defaults (notice not shown,
+ * off, no id). Text that is not JSON, fails the schema check or carries any
+ * other `version` reads as the unreadable setting. An install id that is
  * not a version-4 UUID reads as no id and the notice not shown, with every
  * other field kept: the contract and the listener check `installId` as
  * version 4, so any other id would produce pings the check refuses every day,
@@ -48,11 +50,11 @@ export default function parseSetting(text: string | null): TelemetrySetting {
 	try {
 		json = JSON.parse(text);
 	} catch {
-		return { ...DEFAULT_SETTING };
+		return unreadableSetting();
 	}
 
 	const parsed = settingSchema.safeParse(json);
-	if (!parsed.success) return { ...DEFAULT_SETTING };
+	if (!parsed.success) return unreadableSetting();
 
 	const setting = parsed.data;
 	if (setting.installId === null || installIdSchema.safeParse(setting.installId).success) return setting;

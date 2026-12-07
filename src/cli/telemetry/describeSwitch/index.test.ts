@@ -8,6 +8,7 @@ const EXPECTED: Record<DecidedBy, string> = {
 	"aidemd-disabled": "AIDEMD_TELEMETRY_DISABLED is set",
 	ci: "CI detected",
 	"non-interactive": "not an interactive terminal",
+	"setting-unreadable": "per-user setting could not be read: off",
 	"notice-not-shown": "notice not shown yet",
 	"notice-this-run": "notice shown today",
 	"setting-off": "per-user setting: off",

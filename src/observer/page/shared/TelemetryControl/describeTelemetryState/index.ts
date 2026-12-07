@@ -17,6 +17,8 @@ function describeReason(view: TelemetryView): string {
 			return "not an interactive session";
 		case "notice-not-shown":
 			return "notice not acknowledged yet";
+		case "setting-unreadable":
+			return "the setting file could not be read; turn it back on with this switch";
 		case "notice-this-run":
 			return "starts tomorrow (UTC)";
 		case "setting-off": {
@@ -33,7 +35,8 @@ function describeReason(view: TelemetryView): string {
  * otherwise `Telemetry: off — <reason>` for the deciding row. The switch shows the persisted choice
  * and is disabled when CI or an environment switch forces the answer, with the reason naming which
  * one, and otherwise until the notice is acknowledged ("Read the notice first"; brief commitment 20),
- * so Got it is the only way to enable it.
+ * so Got it is the only way to enable it. A setting file that could not be read reads off with
+ * that reason and follows the same rule: Got it first, then the switch turns telemetry back on.
  */
 export default function describeTelemetryState(view: TelemetryView): TelemetryStateModel {
 	const line = view.allowed ? "Telemetry: on" : `Telemetry: off — ${describeReason(view)}`;

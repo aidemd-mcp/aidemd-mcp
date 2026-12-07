@@ -12,6 +12,12 @@ const BLOCKING = [
 	["non-interactive", {}, false],
 ] as const;
 
+const CORRUPT = [
+	["text that is not JSON", '{"version": 1, "noticeSho'],
+	["JSON that fails the schema check", JSON.stringify({ version: 1, enabled: "yes" })],
+	["version 2", JSON.stringify({ version: 2 })],
+] as const;
+
 let home: string;
 const settingPath = () => path.join(home, "telemetry.json");
 const readFileJson = async () => JSON.parse(await readFile(settingPath(), "utf8"));
@@ -75,6 +81,22 @@ describe("recordNoticeShown", () => {
 		expect(file.noticeShownAt).toBe(now.toISOString());
 		expect(file.enabled).toBe(false);
 		expect(file.disabledBy).toBe("user");
+	});
+
+	it.each(CORRUPT)("after a broken setting file (%s) records the notice but leaves telemetry off until a human turns it on", async (_name, text) => {
+		await writeFile(settingPath(), text, "utf8");
+		const { recordNoticeShown, decide } = await load();
+
+		expect(await recordNoticeShown({ interactive: true, now, env: {} })).toEqual({ outcome: "recorded" });
+
+		const file = await readFileJson();
+		expect(file.noticeShownAt).toBe(now.toISOString());
+		expect(file.installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		expect(file.enabled).toBe(false);
+		expect(file.enabledSince).toBeNull();
+		expect(file.disabledBy).toBe("unreadable");
+		const nextDay = new Date("2026-12-05T08:00:00.000Z");
+		expect(await decide({ interactive: true, now: nextDay, env: {} })).toEqual({ allowed: false, decidedBy: "setting-unreadable" });
 	});
 
 	it("a second notice is already-shown, leaves the file untouched and keeps the id", async () => {

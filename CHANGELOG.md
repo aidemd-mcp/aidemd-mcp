@@ -26,6 +26,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ### Changed
 
+- The `aide-architect` agent now searches for callers that compare a value against a single member of a union or decision chain when a plan adds a member or a row ahead of it, since the type checker does not flag them, and plans a guard on the fact it protects rather than on the decision value.
 - The `aide-orchestrator` skill now forbids starting a separate agent session in the project (a side, handed-off, background or cloud session). All delegated work runs in subagents inside the one session; when a fresh session is needed, the agent tells you and you open it.
 - The Claude Code hooks now start the observer page when it is down. No tool starts it any more, and whether it runs never changes the one-open-session verdict.
 - A HALT only informs: the session stays recorded and open, the agent tells you which other session holds the project and waits, and closing either one is always your call.
@@ -41,6 +42,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 - Only `201` and `200` from the listener count as delivered. A ping the check refuses is never posted: its day is dropped and only the check's error code is logged. A listener refusal logs only its reason.
 - The agent kind is counted once per server process start, not once per session.
 - A stored install id that is not a random version-4 UUID is dropped and the notice is shown again, which draws a new one; an off setting stays off.
+- A `telemetry.json` that exists but cannot be read (cut off by a crash, broken by a hand edit, or from an unknown version) counts as off, never as "not asked yet": showing the notice again does not turn telemetry on, `aidemd-mcp telemetry status` and the observer page say the file could not be read, and only `aidemd-mcp telemetry on` or the page's switch turns it back on. A missing file still means starting over.
 - No ping is sent, and no day is used up, while AIDEMD's own version cannot be read; one plain line says so.
 - A session's length now runs from its first to its last recorded event, the session guard's own status lines included, so it measures how long the session was open. A session counts on the UTC day of its first recorded event.
 - AIDEMD now runs on zod 4 (pinned to `4.6.7`, the version the telemetry contract and listener use; the MCP SDK floor is `1.29.0`), so the wording of tool input validation errors changes: a missing field now reads `Invalid input: expected string, received undefined` instead of `Required`.

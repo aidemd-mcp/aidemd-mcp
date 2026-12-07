@@ -2,8 +2,8 @@ import type { Agent, PingV2, RefusalReason } from "@aidemd-mcp/telemetry-contrac
 import type { ObserverEvent } from "@/types/index.js";
 import type { ToolName } from "@/util/toolNames/index.js";
 
-/** Why the setting is off: a human turned it off, or an env switch seen by an AIDEMD process forced it off. */
-export type DisabledBy = "user" | "do-not-track" | "aidemd-disabled";
+/** Why the setting is off: a human turned it off, an env switch seen by an AIDEMD process forced it off, or the setting file existed but could not be read. */
+export type DisabledBy = "user" | "do-not-track" | "aidemd-disabled" | "unreadable";
 
 /** The per-user telemetry setting persisted in `telemetry.json` (schema version 1). */
 export type TelemetrySetting = {
@@ -22,6 +22,7 @@ export type DecidedBy =
 	| "aidemd-disabled"
 	| "ci"
 	| "non-interactive"
+	| "setting-unreadable"
 	| "notice-not-shown"
 	| "notice-this-run"
 	| "setting-off"

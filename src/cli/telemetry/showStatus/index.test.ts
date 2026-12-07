@@ -88,6 +88,26 @@ describe("showStatus", () => {
 	});
 
 	it.each([
+		["setting-unreadable", { allowed: false, decidedBy: "setting-unreadable" }],
+		["non-interactive", { allowed: false, decidedBy: "non-interactive" }],
+	] as const)("explains an unreadable setting file and the way back when decided by %s", async (_name, decision) => {
+		mockDecide.mockResolvedValue(decision);
+		mockReadSetting.mockResolvedValue(
+			makeSetting({ enabled: false, disabledBy: "unreadable", noticeShownAt: null, installId: null, enabledSince: null }),
+		);
+
+		const { lines } = await run();
+
+		if (decision.decidedBy === "setting-unreadable") {
+			expect(lines).toContain("Would send: no (per-user setting could not be read: off)");
+		}
+		expect(lines).toContain("Turned off by: a setting file that could not be read");
+		expect(lines).toContain(
+			"The telemetry setting file could not be read, so telemetry stays off until you turn it back on: run `aidemd-mcp telemetry on` in a terminal, or use the switch on the observer page.",
+		);
+	});
+
+	it.each([
 		["user", "you"],
 		["do-not-track", "DO_NOT_TRACK"],
 		["aidemd-disabled", "AIDEMD_TELEMETRY_DISABLED"],
@@ -97,6 +117,42 @@ describe("showStatus", () => {
 		const { lines } = await run();
 
 		expect(lines).toContain(`Turned off by: ${label}`);
+	});
+
+	describe("an unreadable setting file", () => {
+		const TURN_BACK_ON =
+			"The telemetry setting file could not be read, so telemetry stays off until you turn it back on: run `aidemd-mcp telemetry on` in a terminal, or use the switch on the observer page.";
+		const unreadable = () =>
+			makeSetting({ enabled: false, disabledBy: "unreadable", noticeShownAt: null, installId: null, enabledSince: null });
+
+		it("names the unreadable setting as the deciding row, says why it is off and how to turn it back on", async () => {
+			mockDecide.mockResolvedValue({ allowed: false, decidedBy: "setting-unreadable" });
+			mockReadSetting.mockResolvedValue(unreadable());
+
+			const { lines } = await run();
+
+			expect(lines).toContain("Would send: no (per-user setting could not be read: off)");
+			expect(lines).toContain("Turned off by: a setting file that could not be read");
+			expect(lines).toContain(TURN_BACK_ON);
+		});
+
+		it("still explains the file when a piped status is decided by non-interactive", async () => {
+			mockDecide.mockResolvedValue({ allowed: false, decidedBy: "non-interactive" });
+			mockReadSetting.mockResolvedValue(unreadable());
+
+			const { lines } = await run();
+
+			expect(lines).toContain("Turned off by: a setting file that could not be read");
+			expect(lines).toContain(TURN_BACK_ON);
+		});
+
+		it("prints the turn-back-on line only for an unreadable setting", async () => {
+			mockReadSetting.mockResolvedValue(makeSetting({ enabled: false, disabledBy: "user" }));
+
+			const { lines } = await run();
+
+			expect(lines).not.toContain(TURN_BACK_ON);
+		});
 	});
 
 	it("prints no Turned off by line while on", async () => {

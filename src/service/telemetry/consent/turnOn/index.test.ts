@@ -23,6 +23,12 @@ const shownOn = {
 	lastHandledDay: null,
 };
 
+const CORRUPT = [
+	["text that is not JSON", '{"version": 1, "noticeSho'],
+	["JSON that fails the schema check", JSON.stringify({ version: 1, enabled: "yes" })],
+	["version 2", JSON.stringify({ version: 2 })],
+] as const;
+
 let home: string;
 const settingPath = () => path.join(home, "telemetry.json");
 const readFileJson = async () => JSON.parse(await readFile(settingPath(), "utf8"));
@@ -72,6 +78,33 @@ describe("turnOn", () => {
 		expect(file.disabledBy).toBeNull();
 		expect(file.enabledSince).toBe("2026-12-10");
 		expect(file.installId).toBe(id);
+	});
+
+	it.each(CORRUPT)("after a broken setting file (%s) turns telemetry on and clears the unreadable off", async (_name, text) => {
+		await writeFile(settingPath(), text, "utf8");
+		const { turnOn, decide } = await load();
+
+		expect(await turnOn({ interactive: true, now, env: {} })).toEqual({ outcome: "turned-on", noticeRecorded: true });
+
+		const file = await readFileJson();
+		expect(file.enabled).toBe(true);
+		expect(file.disabledBy).toBeNull();
+		expect(file.enabledSince).toBe("2026-12-04");
+		expect(file.installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		const nextDay = new Date("2026-12-05T08:00:00.000Z");
+		expect(await decide({ interactive: true, now: nextDay, env: {} })).toEqual({ allowed: true, decidedBy: "setting-on" });
+	});
+
+	it("a file persisted with the unreadable off and the notice shown is turned on and cleared", async () => {
+		await writeSetting({ ...shownOn, enabled: false, disabledBy: "unreadable" });
+		const { turnOn } = await load();
+
+		expect(await turnOn({ interactive: true, now: later, env: {} })).toEqual({ outcome: "turned-on", noticeRecorded: false });
+
+		const file = await readFileJson();
+		expect(file.enabled).toBe(true);
+		expect(file.disabledBy).toBeNull();
+		expect(file.enabledSince).toBe("2026-12-10");
 	});
 
 	it("when already on returns already-on and leaves the file untouched", async () => {

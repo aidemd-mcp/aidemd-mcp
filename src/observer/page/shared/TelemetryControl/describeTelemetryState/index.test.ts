@@ -66,6 +66,19 @@ describe("describeTelemetryState", () => {
 		expect(state.toggleDisabled).toBe(false);
 	});
 
+	it.each([
+		[false, true, "Read the notice first"],
+		[true, false, null],
+	] as const)("says the setting file could not be read, with noticeShown %s", (noticeShown, toggleDisabled, disabledReason) => {
+		const state = describeTelemetryState(makeView({ decidedBy: "setting-unreadable", enabled: false, disabledBy: "unreadable", noticeShown }));
+		expect(state).toEqual({
+			line: "Telemetry: off — the setting file could not be read; turn it back on with this switch",
+			toggle: "off",
+			toggleDisabled,
+			disabledReason,
+		});
+	});
+
 	it("covers a non-interactive decision with a usable switch", () => {
 		const state = describeTelemetryState(makeView({ decidedBy: "non-interactive", disabledBy: null }));
 		expect(state.line).toBe("Telemetry: off — not an interactive session");

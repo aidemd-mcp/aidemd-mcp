@@ -1511,6 +1511,19 @@ await check("14.offswitch", "an off switch seen by the CLI is saved as off", ["2
 	}
 	return results.join("; ");
 });
+await check("14.unreadable", "a telemetry.json that exists but cannot be read counts as off and status says why", ["2.resolve"], async () => {
+	const { env, setting } = telemetryEnv("unreadable");
+	// A file a crash cut off mid-write: it exists, but it is not JSON.
+	const broken = '{"version": 1, "noticeSho';
+	writeFileSync(setting, broken);
+	const r = await run("aidemd-mcp", ["telemetry", "status"], { cwd: ROOT, env, label: "telemetry-unreadable" });
+	assert(r.code === 0, `status with an unreadable setting exited ${r.code}: ${r.stdout}${r.stderr}`);
+	assert(/Would send: no/.test(r.stdout), `status does not say it would not send: ${r.stdout.slice(0, 300)}`);
+	assert(r.stdout.includes("Turned off by: a setting file that could not be read"), `status does not say the file could not be read: ${r.stdout.slice(0, 400)}`);
+	assert(r.stdout.includes("aidemd-mcp telemetry on"), "status does not say how to turn telemetry back on");
+	assert(readFileSync(setting, "utf8") === broken, "status changed the unreadable telemetry.json");
+	return "exit 0, would not send, names the unreadable file and `telemetry on`, file unchanged";
+});
 await check("14.server", "MCP stdout stays pure JSON-RPC and the tally holds tool names only", ["2.resolve"], async () => {
 	const { home, env } = telemetryEnv("server");
 	const dir = join(ROOT, "telemetry-server-cwd");

@@ -15,7 +15,7 @@ intent: >
 outcomes:
   desired:
     - "The send decision follows the telemetry contract's consent order and names the rule that decided it: DO_NOT_TRACK=1 always says no, then AIDEMD_TELEMETRY_DISABLED=1, then a CI run, then a non-interactive run, then the notice not yet seen or seen today, then the per-user setting."
-    - "Sending is allowed only once the notice has been recorded as shown and the UTC day it was shown is over, whichever process asks. A missing or unreadable setting reads as notice not shown."
+    - "Sending is allowed only once the notice has been recorded as shown and the UTC day it was shown is over, whichever process asks. A missing setting reads as notice not shown; one that exists but cannot be read reads as off, which a later notice never undoes, until a human turns it on from the terminal or the observer page's toggle, and status and the observer page say the file could not be read."
     - "The install id is random, made without reading anything about the machine, user or network, and kept in one per-user file outside every project that the user can delete."
     - "When any AIDEMD process sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, the setting turns off and stays off whatever environment a later process runs in, until a human turns it back on from the terminal or the observer page's toggle, which is refused while an off switch, CI or a non-interactive run applies to that process."
     - "Turning telemetry on or off and resetting the install id take effect from the next send decision, and a reset never reuses an earlier id."
@@ -25,13 +25,13 @@ outcomes:
     - "The per-user setting, or an earlier choice to turn telemetry on, overriding DO_NOT_TRACK or the AIDEMD switch."
     - "An install id derived from a hardware, operating-system, user or network identifier, or the setting kept inside a project where it lands in version control."
     - "An off switch seen by one process that leaves another, such as an observer spawned without it, free to send, or an off written because of an off switch turned back on by anything but a human's on from the terminal or the observer page's toggle, or while an off switch, CI or a non-interactive run applies to that process."
-    - "A deleted setting or a reset treated as carrying the earlier consent or id forward, so the old id keeps sending."
+    - "A deleted setting or a reset treated as carrying the earlier consent or id forward, so the old id keeps sending. A setting file that exists but cannot be read, such as one a crash left half-written or a hand edit broke, read as never asked, so the next notice turns telemetry on for a user who had turned it off."
     - "A notice that leaves out a field the ping carries, the country derived on arrival, or how to turn telemetry off, so a user agrees to less than is sent."
 ---
 
 ## Context
 
-Three different processes ask whether this machine may send: the observer before each day it would send, init before it shows the notice, and the terminal status when it explains the state. Each runs with its own environment, so an off switch set in one shell may be absent from a process an editor started. The observer runs detached with no terminal at all, so "interactive" cannot mean the same test everywhere. The one per-user file is all the memory consent has: whether the notice was shown and when sending was enabled, the on/off choice and what turned it off, the install id and the last day handled. A file the user deletes, or one that cannot be read, must leave the machine as if it had never been asked.
+Three different processes ask whether this machine may send: the observer before each day it would send, init before it shows the notice, and the terminal status when it explains the state. Each runs with its own environment, so an off switch set in one shell may be absent from a process an editor started. The observer runs detached with no terminal at all, so "interactive" cannot mean the same test everywhere. The one per-user file is all the memory consent has: whether the notice was shown and when sending was enabled, the on/off choice and what turned it off, the install id and the last day handled. A file the user deletes must leave the machine as if it had never been asked, but one that exists and cannot be read must leave it off, so a crash or a broken hand edit never undoes a user's off.
 
 ## Strategy
 
@@ -45,13 +45,14 @@ Three different processes ask whether this machine may send: the observer before
 
 **CI is read from the environment everywhere; a missing terminal only blocks recording.** Every caller treats known CI markers as a no. Recording the notice or turning telemetry on also needs a human at a terminal or on the page, so a script without a terminal can never enrol a machine. The detached observer has no terminal to test, so its gate is the recorded notice itself, which a headless machine never gets.
 
-**An unreadable setting reads as never asked, and writes never leave half a file.** A missing, unparseable or unknown-version file answers notice not shown, so the machine falls back to sending nothing rather than to a stale yes. Every write, the two machine writes included (the forced off and the last day handled), replaces the whole file at once, so a reader racing a writer sees the old or the new setting, never a mix.
+**A missing setting reads as never asked, an unreadable one reads as off, and writes never leave half a file.** A missing file answers notice not shown, because deleting it is how a user starts over. A file that exists but cannot be read (any read error other than its absence, text that is not JSON, a failed schema check, an unknown version) answers no, decided by the unreadable setting, and stays off until a human turns telemetry on from the terminal or the observer page's toggle; a notice shown or recorded meanwhile never turns it on, and nothing is sent. Status and the observer page say the file could not be read and how to turn telemetry back on. Every write, the two machine writes included (the forced off and the last day handled), replaces the whole file at once, so a reader racing a writer sees the old or the new setting, never a mix.
 
 ## Good examples
 
 - DO_NOT_TRACK=1 is set and the setting says on. The observer asks before Tuesday's ping and hears no, decided by DO_NOT_TRACK; status prints the same reason.
 - The user's shell sets DO_NOT_TRACK=1; the next server started there turns the setting off. The observer, spawned by an editor without the switch, then hears no, decided by the setting. On the 10th the user unsets it and types the on command; the setting is re-stamped, so the days between are never sent.
 - The user deletes the setting file. The next answer is no, notice not shown; after the page shows the notice again, a new random id is drawn.
+- A crash leaves the setting file half-written. The next answer is no, decided by the unreadable setting; init shows the notice but telemetry stays off, and status says the file could not be read and how to turn telemetry on.
 
 ## Bad examples
 

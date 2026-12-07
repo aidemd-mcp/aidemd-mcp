@@ -68,6 +68,15 @@ describe("resetId", () => {
 		expect((await readSaved()).installId).toBe(NEW_ID);
 	});
 
+	it("after a broken setting file keeps the setting off, decided by the unreadable setting", async () => {
+		await writeFile(settingPath(), "{{{", "utf8");
+		const { default: resetId } = await import("./index.js");
+
+		const { installId } = await resetId();
+
+		expect(await readSaved()).toMatchObject({ enabled: false, disabledBy: "unreadable", installId });
+	});
+
 	it("does not touch the setting file until it is called", async () => {
 		await import("./index.js");
 

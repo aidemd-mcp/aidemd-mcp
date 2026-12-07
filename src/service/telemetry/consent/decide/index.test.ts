@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -140,6 +140,42 @@ describe("decide", () => {
 		await writeSetting(shown);
 
 		expect(await decide({ interactive: true, now, env: {} })).toEqual({ allowed: true, decidedBy: "setting-on" });
+	});
+
+	it.each([
+		["the setting path is a folder", async () => mkdir(path.join(home, "telemetry.json"))],
+		["the text is not JSON", () => writeFile(path.join(home, "telemetry.json"), '{"version": 1, "noticeSho', "utf8")],
+		["the JSON fails the schema check", () => writeSetting({ ...shown, enabled: "yes" })],
+		["the version is 2", () => writeSetting({ ...shown, version: 2 })],
+	])("row 4b: a setting file that cannot be read (%s) decides setting-unreadable", async (_name, arrange) => {
+		const { decide } = await load();
+		await arrange();
+
+		expect(await decide({ interactive: true, now, env: {} })).toEqual({ allowed: false, decidedBy: "setting-unreadable" });
+	});
+
+	it("row 4b: a persisted unreadable off with a notice shown yesterday still decides setting-unreadable", async () => {
+		const { decide } = await load();
+		await writeSetting({ ...shown, noticeShownAt: "2026-12-03T10:00:00.000Z", enabled: false, disabledBy: "unreadable" });
+
+		expect(await decide({ interactive: true, now, env: {} })).toEqual({ allowed: false, decidedBy: "setting-unreadable" });
+	});
+
+	it("DO_NOT_TRACK with a broken file still decides do-not-track", async () => {
+		const { decide } = await load();
+		await writeFile(path.join(home, "telemetry.json"), "{{{", "utf8");
+
+		expect(await decide({ interactive: true, now, env: { DO_NOT_TRACK: "1" } })).toEqual({
+			allowed: false,
+			decidedBy: "do-not-track",
+		});
+	});
+
+	it("a non-interactive caller with a broken file still decides non-interactive", async () => {
+		const { decide } = await load();
+		await writeFile(path.join(home, "telemetry.json"), "{{{", "utf8");
+
+		expect(await decide({ interactive: false, now, env: {} })).toEqual({ allowed: false, decidedBy: "non-interactive" });
 	});
 
 	it("DO_NOT_TRACK beats a file that says on", async () => {

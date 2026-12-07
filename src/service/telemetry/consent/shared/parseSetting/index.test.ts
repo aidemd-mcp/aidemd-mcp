@@ -11,6 +11,8 @@ const defaults = {
 	lastHandledDay: null,
 };
 
+const unreadable = { ...defaults, disabledBy: "unreadable" };
+
 const full = {
 	version: 1,
 	noticeShownAt: "2026-12-01T10:02:11.000Z",
@@ -22,8 +24,11 @@ const full = {
 };
 
 describe("parseSetting", () => {
+	it("reads null (missing file) as the defaults", () => {
+		expect(parseSetting(null)).toEqual(defaults);
+	});
+
 	it.each([
-		["null (missing file)", null],
 		["garbage", "not json at all"],
 		["empty text", ""],
 		["an empty object", "{}"],
@@ -37,8 +42,14 @@ describe("parseSetting", () => {
 		["an unknown disabledBy", JSON.stringify({ ...full, disabledBy: "someone" })],
 		["a non-boolean enabled", JSON.stringify({ ...full, enabled: "yes" })],
 		["a missing field", JSON.stringify({ ...full, installId: undefined })],
-	])("reads %s as the defaults", (_name, text) => {
-		expect(parseSetting(text)).toEqual(defaults);
+	])("reads %s as the unreadable setting", (_name, text) => {
+		expect(parseSetting(text)).toEqual(unreadable);
+	});
+
+	it("round-trips a valid file persisted with disabledBy unreadable", () => {
+		const setting = { ...full, enabled: false, disabledBy: "unreadable" };
+
+		expect(parseSetting(JSON.stringify(setting))).toEqual(setting);
 	});
 
 	it.each([

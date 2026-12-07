@@ -59,6 +59,15 @@ describe("claimDay", () => {
 		expect((await stat(settingPath())).mtimeMs).toBe(before.mtimeMs);
 	});
 
+	it("after a broken setting file keeps the setting off, decided by the unreadable setting", async () => {
+		await writeFile(settingPath(), "{{{", "utf8");
+		const { default: claimDay } = await import("./index.js");
+
+		expect(await claimDay({ day: "2026-12-04" })).toEqual({ claimed: true });
+
+		expect(await readSaved()).toMatchObject({ enabled: false, disabledBy: "unreadable", lastHandledDay: "2026-12-04" });
+	});
+
 	it("reports only one of two overlapping claims of the same day as claimed", async () => {
 		await writeFile(settingPath(), JSON.stringify(shownOn), "utf8");
 		const { default: claimDay } = await import("./index.js");

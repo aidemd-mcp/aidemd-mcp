@@ -3,19 +3,23 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ObserverContext, TelemetryView } from "../../types/index.js";
 
 vi.mock("@/service/telemetry/consent/recordNoticeShown/index.js", () => ({ default: vi.fn() }));
-vi.mock("@/service/telemetry/consent/decide/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/telemetry/consent/readSetting/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/service/telemetry/consent/shared/findBlockingSwitch/index.js", () => ({ default: vi.fn() }));
 vi.mock("@/service/telemetry/consent/turnOn/index.js", () => ({ default: vi.fn() }));
 vi.mock("@/service/telemetry/consent/turnOff/index.js", () => ({ default: vi.fn() }));
 vi.mock("../../shared/buildTelemetryView/index.js", () => ({ default: vi.fn() }));
 
-import decide from "@/service/telemetry/consent/decide/index.js";
+import readSetting from "@/service/telemetry/consent/readSetting/index.js";
+import findBlockingSwitch from "@/service/telemetry/consent/shared/findBlockingSwitch/index.js";
 import recordNoticeShown from "@/service/telemetry/consent/recordNoticeShown/index.js";
 import turnOff from "@/service/telemetry/consent/turnOff/index.js";
 import turnOn from "@/service/telemetry/consent/turnOn/index.js";
 import buildTelemetryView from "../../shared/buildTelemetryView/index.js";
 import postTelemetrySetting from "./index.js";
 
-const mockDecide = decide as ReturnType<typeof vi.fn>;
+const mockReadSetting = readSetting as ReturnType<typeof vi.fn>;
+const mockFindBlockingSwitch = findBlockingSwitch as ReturnType<typeof vi.fn>;
+const SHOWN = { version: 1, noticeShownAt: "2026-12-01T10:02:11.000Z", enabled: false, enabledSince: null, disabledBy: null, installId: null, lastHandledDay: null };
 const mockTurnOn = turnOn as ReturnType<typeof vi.fn>;
 const mockTurnOff = turnOff as ReturnType<typeof vi.fn>;
 const VIEW: TelemetryView = { allowed: true, decidedBy: "setting-on", enabled: true, disabledBy: null, noticeShown: true, noticeText: "text" };
@@ -37,7 +41,8 @@ async function call(value: string): Promise<{ status: number; body: Record<strin
 beforeEach(() => {
 	vi.clearAllMocks();
 	(buildTelemetryView as ReturnType<typeof vi.fn>).mockResolvedValue(VIEW);
-	mockDecide.mockResolvedValue({ allowed: false, decidedBy: "setting-off" });
+	mockReadSetting.mockResolvedValue(SHOWN);
+	mockFindBlockingSwitch.mockReturnValue(null);
 });
 
 describe("postTelemetrySetting route", () => {
@@ -50,10 +55,9 @@ describe("postTelemetrySetting route", () => {
 	});
 
 	it("answers 409 Read the notice first when the notice is unrecorded, calling no consent write", async () => {
-		mockDecide.mockResolvedValue({ allowed: false, decidedBy: "notice-not-shown" });
+		mockReadSetting.mockResolvedValue({ ...SHOWN, noticeShownAt: null });
 
 		expect(await call("on")).toEqual({ status: 409, body: { error: { message: "Read the notice first.", details: "notice-not-shown" } } });
-		expect(mockDecide).toHaveBeenCalledWith({ interactive: true });
 		expect(mockTurnOn).not.toHaveBeenCalled();
 		expect(mockTurnOff).not.toHaveBeenCalled();
 		expect(recordNoticeShown).not.toHaveBeenCalled();
@@ -61,7 +65,8 @@ describe("postTelemetrySetting route", () => {
 	});
 
 	it("names the switch, not the notice, when a switch is set and the notice is unrecorded", async () => {
-		mockDecide.mockResolvedValue({ allowed: false, decidedBy: "ci" });
+		mockReadSetting.mockResolvedValue({ ...SHOWN, noticeShownAt: null });
+		mockFindBlockingSwitch.mockReturnValue("ci");
 		mockTurnOn.mockResolvedValue({ outcome: "refused", decidedBy: "ci" });
 
 		expect(await call("on")).toEqual({
@@ -71,11 +76,11 @@ describe("postTelemetrySetting route", () => {
 	});
 
 	it("still turns off with the notice unrecorded", async () => {
-		mockDecide.mockResolvedValue({ allowed: false, decidedBy: "notice-not-shown" });
+		mockReadSetting.mockResolvedValue({ ...SHOWN, noticeShownAt: null });
 
 		expect(await call("off")).toEqual({ status: 200, body: { data: VIEW } });
 		expect(mockTurnOff).toHaveBeenCalledOnce();
-		expect(mockDecide).not.toHaveBeenCalled();
+		expect(mockReadSetting).not.toHaveBeenCalled();
 		expect(recordNoticeShown).not.toHaveBeenCalled();
 	});
 
