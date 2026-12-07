@@ -463,6 +463,9 @@ describe("hook import graph (brief commitment #103)", () => {
 		"ink",
 		"react",
 		"yaml",
+		// The contract's entry builds every ping schema with zod 4 at import, so reaching it would break the zod-free hook path (brief #150)
+		// without the zod specifier ever appearing in our source; the walk does not follow bare package specifiers, so the package itself must be named.
+		"@aidemd-mcp/telemetry-contract",
 		"@/tools/",
 		"@/observer/",
 		"@/service/observer/status",
@@ -533,6 +536,11 @@ describe("hook import graph (brief commitment #103)", () => {
 		}
 		return { files, forbidden, fetchCalls, httpImports, zodImports };
 	}
+
+	it("forbids the telemetry contract package, so removing it from FORBIDDEN fails loudly", () => {
+		expect(FORBIDDEN).toContain("@aidemd-mcp/telemetry-contract");
+		expect(isForbidden("@aidemd-mcp/telemetry-contract/check")).toBe(true);
+	});
 
 	it("never reaches the MCP SDK, ink, react, yaml, the tools, the observer page or the status and kanban services", () => {
 		const { files, forbidden } = walk(path.join(SRC, "cli/hook/index.ts"));

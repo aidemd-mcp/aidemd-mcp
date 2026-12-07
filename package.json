@@ -54,13 +54,14 @@
 		"!.claude/skills/release-check"
 	],
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.12.1",
+		"@aidemd-mcp/telemetry-contract": "1.0.0",
+		"@modelcontextprotocol/sdk": "^1.29.0",
 		"ink": "^7.0.0",
 		"jsonc-parser": "3.3.1",
 		"react": "^19.2.5",
 		"typescript": "^5.8.3",
 		"yaml": "^2.8.3",
-		"zod": "^3.24.4"
+		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@fontsource/inter": "^5.3.0",

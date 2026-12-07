@@ -104,6 +104,30 @@ describe("decide", () => {
 		expect(await decide({ interactive: true, now: nextDay, env: {} })).toEqual({ allowed: true, decidedBy: "setting-on" });
 	});
 
+	it("row 6: a notice another process recorded today (read from the file) decides notice-this-run", async () => {
+		const { decide } = await load();
+		await writeSetting({ ...shown, noticeShownAt: "2026-12-04T00:30:00.000Z" });
+
+		expect(await decide({ interactive: true, now, env: {} })).toEqual({ allowed: false, decidedBy: "notice-this-run" });
+	});
+
+	it("row 6 ends at midnight UTC: shown yesterday 23:59 reads as setting-on at 00:01 today", async () => {
+		const { decide } = await load();
+		await writeSetting({ ...shown, noticeShownAt: "2026-12-03T23:59:00.000Z" });
+
+		expect(await decide({ interactive: true, now: new Date("2026-12-04T00:01:00.000Z"), env: {} })).toEqual({
+			allowed: true,
+			decidedBy: "setting-on",
+		});
+	});
+
+	it("row 6 comes before row 7: shown today and off decides notice-this-run", async () => {
+		const { decide } = await load();
+		await writeSetting({ ...shown, noticeShownAt: "2026-12-04T00:30:00.000Z", enabled: false, disabledBy: "user" });
+
+		expect(await decide({ interactive: true, now, env: {} })).toEqual({ allowed: false, decidedBy: "notice-this-run" });
+	});
+
 	it("row 7: an off setting decides setting-off", async () => {
 		const { decide } = await load();
 		await writeSetting({ ...shown, enabled: false, disabledBy: "user" });

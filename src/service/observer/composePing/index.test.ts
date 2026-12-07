@@ -5,6 +5,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { phases } from "@aidemd-mcp/telemetry-contract";
+import check from "@aidemd-mcp/telemetry-contract/check";
+
 import type { SessionLog } from "@/service/session/records/types/index.js";
 import type { ComposePing, RuntimeFacts, UsagePayload } from "@/service/telemetry/types/index.js";
 import resolveArchivedLog from "@/util/runtimePaths/resolveArchivedLog/index.js";
@@ -16,7 +19,7 @@ const readerFailure = vi.hoisted(() => ({ error: undefined as Error | undefined 
 vi.mock("./readSessionLogs/index.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./readSessionLogs/index.js")>();
 	return {
-		default: async (): Promise<SessionLog[]> => {
+		default: async (): Promise<SessionLog[][]> => {
 			if (readerFailure.error) throw readerFailure.error;
 			return actual.default();
 		},
@@ -27,7 +30,6 @@ vi.mock("@/service/telemetry/shared/describeRuntime/index.js", () => ({
 	default: async (): Promise<RuntimeFacts> => ({ aidemdVersion: "0.26.0", launch: "global", os: "linux", node: 22 }),
 }));
 
-import listPhases from "./listPhases/index.js";
 import composePing from "./index.js";
 
 const KEY_A = "alpha-3f9a2c";
@@ -37,7 +39,8 @@ const S2 = "20261203T110000000Z-bbbbbb";
 const S3 = "20261202T230000000Z-cccccc";
 const DAY = "2026-12-03";
 const NOW = "2026-12-04T10:00:00.000Z";
-const SCHEMA_1_KEYS = [
+const INSTALL_ID = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+const VERSION_2_KEYS = [
 	"schema",
 	"installId",
 	"day",
@@ -53,6 +56,8 @@ const SCHEMA_1_KEYS = [
 	"sessionLength",
 	"phasesPerSession",
 	"phaseDurations",
+	"projects",
+	"sessionsPerProject",
 ];
 
 let home: string;
@@ -153,6 +158,27 @@ describe("composePing", () => {
 		expect(payload.agents["claude-code"]).toBe(1);
 		expect(payload.phaseDurations.plan["1-5m"]).toBe(1);
 		expect(payload.phaseDurations.build["15-60m"]).toBe(1);
+		expect(payload.projects).toBe(2);
+		expect(payload.sessionsPerProject["1"]).toBe(2);
+	});
+
+	it("counts two sessions of one project as one project with two sessions", async () => {
+		await writeLive(KEY_A, S1, [{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began" }]);
+		await writeLive(KEY_A, S2, [{ seq: 1, ts: "2026-12-03T11:00:00.000Z", kind: "orchestration_began" }]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.projects).toBe(1);
+		expect(payload.sessionsPerProject["2-3"]).toBe(1);
+		expect(payload.sessionsPerProject["1"]).toBe(0);
+	});
+
+	it("composes a payload with a real install id that passes the contract's check", async () => {
+		await writeExampleDay();
+
+		const payload = await composePing({ day: DAY, installId: INSTALL_ID });
+
+		expect(check(payload)).toMatchObject({ data: expect.anything() });
 	});
 
 	it("does not count a session whose first event is on the day before", async () => {
@@ -168,13 +194,13 @@ describe("composePing", () => {
 		expect(payload.phases.fix).toBe(0);
 	});
 
-	it("keys phases and phaseDurations by exactly the event schema's phases", async () => {
+	it("keys phases and phaseDurations by exactly the contract's phases", async () => {
 		await writeExampleDay();
 
 		const payload = await composePing({ day: DAY, installId: "install-1" });
 
-		expect(Object.keys(payload.phases)).toEqual([...listPhases()]);
-		expect(Object.keys(payload.phaseDurations)).toEqual([...listPhases()]);
+		expect(Object.keys(payload.phases)).toEqual([...phases]);
+		expect(Object.keys(payload.phaseDurations)).toEqual([...phases]);
 	});
 
 	it("gives deep-equal payloads for two calls on the same day", async () => {
@@ -208,7 +234,7 @@ describe("composePing", () => {
 		expect(existsSync(path.join(resolveTelemetry().tallyFolder, "2026-11-01"))).toBe(true);
 	});
 
-	it("carries no path, name or log text, and exactly the schema 1 keys", async () => {
+	it("carries no path, name or log text, and exactly the version 2 keys", async () => {
 		const secrets = ["C:/secret/projectRoot", "secret-task-slug", "src/secret/modulePath", "secret prompt text", "secret summary text"];
 		await writeLive(KEY_A, S1, [
 			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began", projectRoot: secrets[0] },
@@ -232,7 +258,7 @@ describe("composePing", () => {
 		expect(payload.sessions).toBe(1);
 		const text = JSON.stringify(payload);
 		for (const secret of secrets) expect(text).not.toContain(secret);
-		expect(Object.keys(payload)).toEqual(SCHEMA_1_KEYS);
+		expect(Object.keys(payload)).toEqual(VERSION_2_KEYS);
 	});
 
 	it("does not count a conversation whose log holds only the hook's started and closed lines", async () => {
@@ -274,7 +300,7 @@ describe("composePing", () => {
 		expect(payload.phases.plan).toBe(0);
 	});
 
-	it("measures a resumed conversation by its reports, not by closed, reopened and compacted lines hours later", async () => {
+	it("measures a resumed conversation from its first to its last line, the guard's closed, reopened and compacted lines included", async () => {
 		await writeLive(KEY_A, S1, [
 			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began" },
 			{ seq: 2, ts: "2026-12-03T10:02:00.000Z", kind: "phase_started", phase: "plan", ...phaseFields },
@@ -287,10 +313,55 @@ describe("composePing", () => {
 		const payload = await composePing({ day: DAY, installId: "install-1" });
 
 		expect(payload.sessions).toBe(1);
-		expect(payload.sessionLength["5-15m"]).toBe(1);
+		expect(payload.sessionLength["3h+"]).toBe(1);
+		expect(Object.entries(payload.sessionLength).filter(([key, count]) => key !== "3h+" && count !== 0)).toEqual([]);
+		expect(payload.phases.plan).toBe(1);
+		expect(payload.phasesPerSession["1-2"]).toBe(1);
+		expect(payload.qa).toEqual({ passed: 0, issues: 0 });
+		expect(payload.toolCalls).toEqual(Object.fromEntries(Object.keys(payload.toolCalls).map((key) => [key, 0])));
 	});
 
-	it("leaves every count as it was when a held session's halted and halt_cleared lines are added", async () => {
+	it("adds nothing for a conversation of only started, closed and compacted lines", async () => {
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "started", by: "hook" },
+			{ seq: 2, ts: "2026-12-03T11:00:00.000Z", kind: "closed", how: "end_hook" },
+			{ seq: 3, ts: "2026-12-03T12:00:00.000Z", kind: "compacted" },
+		]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.sessions).toBe(0);
+		expect(payload.projects).toBe(0);
+		expect(Object.values(payload.sessionLength).every((count) => count === 0)).toBe(true);
+	});
+
+	it("counts a session on the day of its first recorded event, a hook started line the night before included", async () => {
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-02T23:58:00.000Z", kind: "started", by: "hook" },
+			{ seq: 2, ts: "2026-12-03T00:05:00.000Z", kind: "orchestration_began" },
+		]);
+
+		const onDay = await composePing({ day: DAY, installId: "install-1" });
+		const dayBefore = await composePing({ day: "2026-12-02", installId: "install-1" });
+
+		expect(onDay.sessions).toBe(0);
+		expect(dayBefore.sessions).toBe(1);
+	});
+
+	it("measures a session from its started line, 30 minutes here", async () => {
+		await writeLive(KEY_A, S1, [
+			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "started", by: "hook" },
+			{ seq: 2, ts: "2026-12-03T10:20:00.000Z", kind: "orchestration_began" },
+			{ seq: 3, ts: "2026-12-03T10:30:00.000Z", kind: "prompt", text: "x" },
+		]);
+
+		const payload = await composePing({ day: DAY, installId: "install-1" });
+
+		expect(payload.sessionLength["15-60m"]).toBe(1);
+		expect(payload.sessionLength["5-15m"]).toBe(0);
+	});
+
+	it("a held session's halted and halt_cleared lines lengthen it and change nothing else", async () => {
 		await writeExampleDay();
 		const without = await composePing({ day: DAY, installId: "install-1" });
 		await writeLive(KEY_A, S1, [
@@ -304,7 +375,13 @@ describe("composePing", () => {
 
 		const withHold = await composePing({ day: DAY, installId: "install-1" });
 
-		expect(withHold).toEqual(without);
+		expect({ ...withHold, sessionLength: undefined }).toEqual({ ...without, sessionLength: undefined });
+		expect(without.sessionLength["15-60m"]).toBe(1);
+		expect(withHold.sessionLength["3h+"]).toBe(1);
+		expect(withHold.sessionLength["15-60m"]).toBe(0);
+		const total = (lengths: Record<string, number>) => Object.values(lengths).reduce((sum, count) => sum + count, 0);
+		expect(total(without.sessionLength)).toBe(without.sessions);
+		expect(total(withHold.sessionLength)).toBe(withHold.sessions);
 	});
 
 	it("carries a null install id through for the status preview", async () => {

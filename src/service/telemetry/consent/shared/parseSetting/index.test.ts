@@ -30,7 +30,7 @@ describe("parseSetting", () => {
 		["an array", "[]"],
 		["JSON null", "null"],
 		["version 2", JSON.stringify({ ...full, version: 2 })],
-		["a bad UUID", JSON.stringify({ ...full, installId: "not-a-uuid" })],
+		["a numeric installId", JSON.stringify({ ...full, installId: 7 })],
 		["an impossible date", JSON.stringify({ ...full, enabledSince: "2026-02-30" })],
 		["an impossible lastHandledDay", JSON.stringify({ ...full, lastHandledDay: "2026-13-01" })],
 		["a non-ISO noticeShownAt", JSON.stringify({ ...full, noticeShownAt: "yesterday" })],
@@ -41,8 +41,34 @@ describe("parseSetting", () => {
 		expect(parseSetting(text)).toEqual(defaults);
 	});
 
+	it.each([
+		["a version-7 id", "018f3f2a-7b6c-7d4e-8f00-1a2b3c4d5e6f"],
+		["a version-1 id", "6ba7b810-9dad-11d1-80b4-00c04fd430c8"],
+		["text that is not a UUID", "not-a-uuid"],
+	])("an id that is not version 4, %s, reads as no id and no notice with every other field kept", (_name, installId) => {
+		const setting = {
+			...full,
+			enabled: false,
+			disabledBy: "user",
+			lastHandledDay: "2026-12-03",
+			installId,
+		};
+
+		expect(parseSetting(JSON.stringify(setting))).toEqual({
+			...setting,
+			installId: null,
+			noticeShownAt: null,
+		});
+	});
+
 	it("round-trips a full valid file unchanged", () => {
 		expect(parseSetting(JSON.stringify(full))).toEqual(full);
+	});
+
+	it("round-trips a noticeShownAt without seconds, as zod 3 read it", () => {
+		const setting = { ...full, noticeShownAt: "2026-12-01T10:02Z" };
+
+		expect(parseSetting(JSON.stringify(setting))).toEqual(setting);
 	});
 
 	it.each(["user", "do-not-track", "aidemd-disabled"] as const)("accepts disabledBy %s", (disabledBy) => {

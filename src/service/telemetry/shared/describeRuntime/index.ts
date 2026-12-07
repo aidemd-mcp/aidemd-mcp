@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import readPackageVersion from "@/util/readPackageVersion/index.js";
-import type { OsName, RuntimeFacts } from "@/service/telemetry/types/index.js";
+import type { OsName } from "@aidemd-mcp/telemetry-contract";
+import type { RuntimeFacts } from "@/service/telemetry/types/index.js";
 import classifyLaunch from "./classifyLaunch/index.js";
 
 type DescribeRuntimeInput = {

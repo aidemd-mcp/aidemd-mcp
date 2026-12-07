@@ -20,7 +20,7 @@ outcomes:
     - The server identifies itself to the connecting agent with the package's own name and version.
     - The package's terminal commands run without loading the server or any tool.
     - At startup, when the project's installed aide-observer skill still calls the removed observer tool names, the server's instructions tell the agent to run aide_upgrade for skills, agents, methodology-docs and version-metadata before running /aide, then start a new session. Otherwise the server sends no note.
-    - Each aide tool call the server answers, refusals included, is counted for usage telemetry by tool name, with the connecting agent's kind counted once per session, and its reply goes out exactly as it would without counting. When the server sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, it turns the per-user telemetry setting off.
+    - Each aide tool call the server answers, refusals included, is counted for usage telemetry by tool name, with the connecting agent's kind counted once per server start, and its reply goes out exactly as it would without counting. When the server sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, it turns the per-user telemetry setting off.
   undesired:
     - A tool or choice the package accepts missing from the advertisement, or one advertised that the tool refuses or the package no longer offers, such as a removed observer tool name.
     - A call is routed to the wrong tool, or its arguments are dropped, renamed or altered on the way.

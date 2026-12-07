@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import toolNames from "@/util/toolNames/index.js";
+import { toolNames } from "@aidemd-mcp/telemetry-contract";
 import mapToolCalls from "./index.js";
 
 describe("mapToolCalls", () => {
@@ -15,6 +15,13 @@ describe("mapToolCalls", () => {
 		expect(mapped.unknown).toBe(5);
 		expect(mapped.aide_session_event).toBe(2);
 		expect(mapped).not.toHaveProperty("aide_observer_event");
+	});
+
+	it("counts a name the contract does not list as unknown", () => {
+		const mapped = mapToolCalls({ aide_future: 4, aide_read: 1 });
+		expect(mapped.unknown).toBe(4);
+		expect(mapped.aide_read).toBe(1);
+		expect(mapped).not.toHaveProperty("aide_future");
 	});
 
 	it("has every registered name plus unknown present at zero for an empty tally", () => {

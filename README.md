@@ -213,31 +213,33 @@ Then try: "Scaffold an intent spec for my authentication module" — the agent w
 
 ## Telemetry
 
-AIDEMD counts how it is used so we can tell real users from download bots and see which parts of the pipeline matter. It is on by default, but nothing is ever sent until a person has seen the notice, either at the end of `aidemd-mcp init` in an interactive terminal or by clicking "Got it" on the observer page. Nothing is sent for the day you see it or any day before, and nothing is ever sent from CI. This is the notice, word for word:
+AIDEMD counts how it is used so we can tell real users from download bots and see which parts of the pipeline matter. It is on by default, but nothing is ever sent until a person has seen the notice, at the end of `aidemd-mcp init` in an interactive terminal, when `aidemd-mcp telemetry on` prints it the first time, or by clicking "Got it" on the observer page. Nothing is sent for the day you see it or any day before, and nothing is ever sent from CI. This is the notice, word for word:
 
-> AIDEMD sends one usage ping a day: counts of sessions, pipeline phases and how long they took, QA results and AIDE tool calls, plus your AIDEMD, Node and OS versions and a random id we can't trace back to you. Never paths, project or task names, prompts, code or error text. Nothing has been sent yet. Turn it off: `aidemd-mcp telemetry off` or AIDEMD_TELEMETRY_DISABLED=1 (DO_NOT_TRACK=1 works too). See exactly what would be sent: `aidemd-mcp telemetry status`.
+> AIDEMD sends one usage ping a day, for a finished UTC day, once you have seen this notice: its format version, a random install id that can't be traced back to you, the UTC day, your AIDEMD version, how AIDEMD was launched, your operating system and Node version, and counts of AIDE sessions, pipeline phases and how long phases took, QA results, AIDE tool calls, server starts by agent (Claude Code, Cursor or other), session lengths, phases per session, the number of projects and sessions per project. The listener derives your country from your address on arrival and never stores or logs the address. Never sent: paths, project keys, project, task, module or file names, prompts, code, commit hashes, tool arguments, refusal reasons, error text, hostnames or your agent's client name. Nothing has been sent yet. Turn it off: `aidemd-mcp telemetry off`, AIDEMD_TELEMETRY_DISABLED=1 or DO_NOT_TRACK=1. See exactly what would be sent: `aidemd-mcp telemetry status`.
 
-**What is sent.** At most one ping a day, for a UTC day that is already over (days missed while no observer ran go out later, for the last 7 days only). Every ping has exactly these fields, all present, zero-filled:
+**What is sent.** At most one ping a day, for a UTC day that is already over (days missed while no observer ran go out later, for the last 7 days only), posted to `https://telemetry.aidemd.dev/ping`. Every ping follows version 2 of the published ping format, [`@aidemd-mcp/telemetry-contract`](https://www.npmjs.com/package/@aidemd-mcp/telemetry-contract), and passes that package's check before it is posted. It has exactly these fields, all present, every count zero-filled:
 
 | Field | What it holds |
 | --- | --- |
-| `schema` | `1`, the version of this field list |
-| `installId` | a random id made on your machine, never derived from it, so installs can be counted but not traced back to you |
+| `schema` | `2`, the version of this field list |
+| `installId` | a random id made on your machine when you first saw the notice, never derived from it, so installs can be counted but not traced back to you |
 | `day` | the UTC date the counts are for |
 | `aidemdVersion` | the AIDEMD version |
 | `launch` | `global`, `npx` or `other` (a project-local install or a source checkout) |
 | `os` | `win32`, `darwin`, `linux` or `other` |
 | `node` | the Node major version, such as `22` |
-| `sessions` | sessions that started that day |
-| `phases` | pipeline phases started, by phase name (spec, research, synthesize, structure, plan, build, qa, fix, align, refactor, cleanup) |
+| `sessions` | AIDE sessions that day: conversations that ran /aide, each counted once, on the UTC day of its first recorded event |
+| `phases` | pipeline phases started, by phase name (`spec`, `research`, `synthesize`, `structure`, `plan`, `build`, `qa`, `fix`, `align`, `refactor`, `cleanup`) |
 | `qa` | QA runs that `passed` and that found `issues` |
-| `toolCalls` | calls per AIDE tool name; any other name counts as `unknown` |
-| `agents` | sessions by agent: `claude-code`, `cursor`, `other` |
-| `sessionLength` | sessions in buckets `<5m`, `5-15m`, `15-60m`, `1-3h`, `3h+` |
+| `toolCalls` | calls that day per AIDE tool name; any other name counts as `unknown` |
+| `agents` | AIDEMD server processes started that day, by agent: `claude-code`, `cursor`, `other` |
+| `sessionLength` | sessions in buckets `<5m`, `5-15m`, `15-60m`, `1-3h`, `3h+`, measured from a session's first recorded event to its last, the session guard's own status lines included, so it is how long the session was open |
 | `phasesPerSession` | sessions in buckets `0`, `1-2`, `3-5`, `6-10`, `11+` |
 | `phaseDurations` | for each phase, finished runs in buckets `<1m`, `1-5m`, `5-15m`, `15-60m`, `60m+` |
+| `projects` | the number of projects with at least one session that day, never their names, paths or keys |
+| `sessionsPerProject` | those projects in buckets by their session count: `1`, `2-3`, `4-10`, `11+` |
 
-**What is never sent:** paths, project keys, project or task names, module or file names, prompts, code, commit hashes, tool arguments, refusal reasons, error text or hostnames. The counting happens on your machine; only the totals leave it. The listener will not store IP addresses.
+**What is never sent:** paths, project keys, project, task, module or file names, prompts, code, commit hashes, tool arguments, refusal reasons, error text, hostnames or the agent's client name. The counting happens on your machine; only the totals leave it. The listener derives the country from the sender's address when a ping arrives and never stores or logs the address.
 
 **What decides whether it sends**, checked in this order; the first that applies wins:
 
@@ -259,8 +261,6 @@ Any AIDEMD process that sees `DO_NOT_TRACK=1` or `AIDEMD_TELEMETRY_DISABLED=1` s
 - `aidemd-mcp telemetry reset` makes a new random id, so later pings can't be linked to earlier ones.
 
 The setting lives in `telemetry.json` and the daily counts in `telemetry/tally/`, both in your per-user AIDEMD folder (`AIDEMD_HOME` when set, else `~/.aidemd` on Windows, `~/Library/Application Support/aidemd` on macOS, `$XDG_STATE_HOME/aidemd` or `~/.local/state/aidemd` elsewhere), never inside a project. Counts older than 7 days are deleted.
-
-The current release has no listener address yet, so nothing leaves your machine.
 
 ## Development
 

@@ -1,4 +1,4 @@
-import type { PhaseName, SessionEvents } from "../../types/index.js";
+import type { SessionEvents } from "../../types/index.js";
 import pairPhaseRuns from "./pairPhaseRuns/index.js";
 
 /** What one session contributes to the day's counts. */
@@ -6,7 +6,7 @@ export type SessionMeasure = {
 	minutes: number;
 	phaseRuns: Record<string, number>;
 	qa: { passed: number; issues: number };
-	timedRuns: { phase: PhaseName; minutes: number }[];
+	timedRuns: { phase: string; minutes: number }[];
 };
 
 /**

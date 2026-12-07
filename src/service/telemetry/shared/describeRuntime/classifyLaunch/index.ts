@@ -1,5 +1,5 @@
 import { posix, win32 } from "node:path";
-import type { LaunchKind } from "@/service/telemetry/types/index.js";
+import type { Launch } from "@aidemd-mcp/telemetry-contract";
 
 type ClassifyLaunchInput = {
 	entryPath: string;
@@ -20,7 +20,7 @@ const SEPARATORS = /[\\/]/;
  * nvm-windows, Volta, Homebrew, `%APPDATA%\npm`) has no `package.json` above its
  * `node_modules`. Pure: the one machine read is the injected `hasPackageJson`.
  */
-export default function classifyLaunch({ entryPath, entryRealPath, platform, hasPackageJson }: ClassifyLaunchInput): LaunchKind {
+export default function classifyLaunch({ entryPath, entryRealPath, platform, hasPackageJson }: ClassifyLaunchInput): Launch {
 	if ([entryPath, entryRealPath].some((path) => path.split(SEPARATORS).includes("_npx"))) return "npx";
 
 	const isWindows = platform === "win32";

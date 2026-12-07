@@ -10,8 +10,10 @@ import format from "@/util/utcDate/format/index.js";
  * persists an env off switch the observer sees, sends every finished day still
  * due (the observer has no terminal, so consent is asked as interactive and
  * rests on the recorded notice), then prunes the tally days that are done
- * with. Runs in the background and never rejects or writes to stdout or
- * stderr: a failed pass waits for the next hourly one.
+ * with. Runs in the background and never rejects or writes to stdout; the
+ * send step writes one plain line to stderr only when a ping is refused or
+ * cannot be sent (never a value from the ping). A failed pass waits for the
+ * next hourly one.
  */
 export default async function runUsagePass({ now = new Date() }: { now?: Date } = {}): Promise<void> {
 	try {

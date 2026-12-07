@@ -23,6 +23,7 @@ describe("measureSession", () => {
 	it("measures a session from 23:40 to 01:10 at 90 minutes", () => {
 		const measure = measureSession({
 			sessionId: "s1",
+			project: 0,
 			events: [makeEvent("prompt", 0, { text: "hi" }), makeEvent("prompt", 90, { text: "bye" })],
 		});
 		expect(measure.minutes).toBe(90);
@@ -31,6 +32,7 @@ describe("measureSession", () => {
 	it("counts runs by phase, timed runs apart from unfinished ones, and QA verdicts", () => {
 		const measure = measureSession({
 			sessionId: "s1",
+			project: 0,
 			events: [
 				phase("phase_started", "plan", 0),
 				phase("phase_finished", "plan", 4),
@@ -53,6 +55,7 @@ describe("measureSession", () => {
 	it("carries no prompt, module or message text", () => {
 		const measure = measureSession({
 			sessionId: "s1",
+			project: 0,
 			events: [
 				makeEvent("prompt", 0, { text: "my secret prompt" }),
 				phase("phase_started", "build", 1, "src/secret/module"),

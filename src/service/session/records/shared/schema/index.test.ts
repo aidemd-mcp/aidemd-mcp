@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, expectTypeOf } from "vitest";
 import parseLines from "@/service/session/records/shared/readSessionLog/parseLines/index.js";
 import {
 	beginInputSchema,
@@ -6,6 +6,7 @@ import {
 	movedInputSchema,
 	schema,
 	SCHEMA_VERSION,
+	type ObserverEvent,
 } from "@/service/session/records/shared/schema/index.js";
 
 const ENVELOPE = {
@@ -138,6 +139,16 @@ describe("shared/schema", () => {
 		["pid: 0", { pid: 0 }],
 	])("schema rejects %s", (_name, overrides) => {
 		expect(schema.safeParse(makeStored("prompt", overrides)).success).toBe(false);
+	});
+
+	it("accepts a ts without seconds as zod 3 did, and refuses an offset one", () => {
+		expect(schema.safeParse(makeStored("prompt", { ts: "2026-11-22T10:00Z" })).success).toBe(true);
+		expect(schema.safeParse(makeStored("prompt", { ts: "2026-11-22T10:00+01:00" })).success).toBe(false);
+	});
+
+	it("types pipeline as optional on the stored kinds that gained it in v2", () => {
+		expectTypeOf<Extract<ObserverEvent, { kind: "phase_started" }>["pipeline"]>().toEqualTypeOf<string | undefined>();
+		expectTypeOf<Extract<ObserverEvent, { kind: "qa_verdict" }>["pipeline"]>().toEqualTypeOf<string | undefined>();
 	});
 
 	it("round-trips a 50 000 character prompt with newlines unchanged", () => {

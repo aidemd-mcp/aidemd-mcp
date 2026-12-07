@@ -4,18 +4,18 @@ alignment: unreviewed
 approval: approved
 description: Counts each AIDE tool call by tool name and host agent kind in per-user storage, keeping no arguments, never delaying or failing the call it counts.
 intent: >
-  Counts every AIDE tool call the MCP server answers, refusals included,
-  by tool name, into per-user tally storage outside every project, and
-  records the host agent kind (Claude Code, Cursor or other) once per
-  session. Several servers may run at once on one machine and every call
-  is still counted once. Counting is invisible to the call: it never
-  waits on, slows or fails it, and keeps nothing the agent sent. It is
-  the only reader of the tally, handing it to the observer, and prunes
-  days past the last 7 once sent or expired.
+  Counts every AIDE tool call the MCP server answers, refusals included, by
+  tool name, into per-user tally storage outside every project, and records
+  the host agent kind (Claude Code, Cursor or other) once per server start.
+  Several servers may run at once on one machine and every call is still
+  counted once. Counting is invisible to the call: it never waits on, slows
+  or fails it, and keeps nothing the agent sent. It is the only reader of
+  the tally, handing it to the observer, and prunes days past the last 7
+  once sent or expired.
 outcomes:
   desired:
     - "Every AIDE tool call the server answers, refusals included, adds exactly one to that tool's count for its day, keeping only the tool name and the count."
-    - "Host agent kind is recorded once per session as claude-code, cursor or other, from the connecting client's identification."
+    - "Host agent kind is recorded once per server process start as claude-code, cursor or other, from the connecting client's name as the telemetry contract says, and the name itself is never kept."
     - "Calls counted at the same moment by several servers on one machine all land, none lost and none counted twice."
     - "The tally holds only tool names, counts, days and host agent kinds, and the observer reads it back only through this module, so reading it reveals nothing the agent sent."
     - "A tally day older than 7 days is pruned once it has been sent or has expired, so the tally never grows without bound."
@@ -24,7 +24,7 @@ outcomes:
     - "A refused call left uncounted, or tool arguments, results, refusal reasons, paths or error text kept in the tally in any form."
     - "Counts lost or doubled when two servers write at once, or the tally kept inside a project."
     - "A tally that keeps every day forever, or prunes a day still within the last 7 before it was sent."
-    - "Host agent kind counted once per call, so an agent's share grows with how many calls it makes rather than how many sessions it runs."
+    - "Host agent kind counted once per call or per session, so an agent's share follows its calls or sessions rather than the server processes it starts."
 ---
 
 ## Context

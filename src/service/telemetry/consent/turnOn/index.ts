@@ -11,7 +11,9 @@ import type { TurnOnOutcome } from "@/service/telemetry/types/index.js";
  * the notice when it was not yet shown, then, when the setting was off, sets
  * it on, clears `disabledBy` and re-stamps `enabledSince` to today, so no
  * earlier day is ever sent. Already on with the notice shown: no write. After
- * a write this process's notice flag is marked.
+ * a write this process's notice flag is marked. `noticeRecorded` tells the
+ * caller this call recorded the notice for the first time, so a caller that
+ * is not the observer page must show the notice text itself.
  */
 export default async function turnOn({
 	interactive,
@@ -27,9 +29,11 @@ export default async function turnOn({
 
 	const today = format({ at: now });
 	let wrote = false;
+	let noticeRecorded = false;
 	await updateSetting({
 		change: (current) => {
-			const noticed = current.noticeShownAt === null ? applyNotice({ current, now, today }) : current;
+			noticeRecorded = current.noticeShownAt === null;
+			const noticed = noticeRecorded ? applyNotice({ current, now, today }) : current;
 			if (noticed === current && current.enabled) return null;
 			wrote = true;
 			if (noticed.enabled) return noticed;
@@ -39,5 +43,5 @@ export default async function turnOn({
 
 	if (!wrote) return { outcome: "already-on" };
 	noticeFlag.mark(today);
-	return { outcome: "turned-on" };
+	return { outcome: "turned-on", noticeRecorded };
 }

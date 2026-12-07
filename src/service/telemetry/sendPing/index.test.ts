@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { examplePing } from "@aidemd-mcp/telemetry-contract";
 import type { DecidedBy, TelemetrySetting, UsagePayload } from "@/service/telemetry/types/index.js";
 
 const state = vi.hoisted(() => ({
@@ -35,6 +36,8 @@ vi.mock("@/service/telemetry/consent/claimDay/index.js", () => ({
 import sendPing from "./index.js";
 
 const TODAY = "2026-12-10";
+const INSTALL_ID = "8b0c5f0e-3c1e-4a57-9b1d-2f1f6e0a4c3d";
+const VERSION = "0.26.0";
 const ok = { allowed: true, decidedBy: "setting-on" } as const;
 
 const setting = (over: Partial<TelemetrySetting> = {}): TelemetrySetting => ({
@@ -43,19 +46,18 @@ const setting = (over: Partial<TelemetrySetting> = {}): TelemetrySetting => ({
 	enabled: true,
 	enabledSince: "2026-11-01",
 	disabledBy: null,
-	installId: "install-1",
+	installId: INSTALL_ID,
 	lastHandledDay: "2026-12-05",
 	...over,
 });
 
-const payloadFor = (day: string, empty = false): UsagePayload =>
-	({
-		schema: 2,
-		installId: "install-1",
-		day,
-		sessions: empty ? 0 : 2,
-		toolCalls: { aide_read: empty ? 0 : 3 },
-	}) as unknown as UsagePayload;
+/** A ping built from the contract's example; an empty day has no sessions and no tool calls. */
+const payloadFor = (day: string, empty = false): UsagePayload => {
+	const toolCalls = empty
+		? (Object.fromEntries(Object.keys(examplePing.toolCalls).map((name) => [name, 0])) as UsagePayload["toolCalls"])
+		: { ...examplePing.toolCalls, aide_read: 3 };
+	return { ...examplePing, installId: INSTALL_ID, day, sessions: empty ? 0 : 2, toolCalls };
+};
 
 const composer = (emptyDays: string[] = []) =>
 	vi.fn(async ({ day }: { day: string }) => {
@@ -71,12 +73,16 @@ const poster = (failDays: string[] = []) =>
 			: { data: { status: 200 } };
 	});
 
-const run = (compose: ReturnType<typeof composer>, post: ReturnType<typeof poster>) =>
+let log: ReturnType<typeof vi.fn<(line: string) => void>>;
+
+const run = (compose: ReturnType<typeof composer>, post: unknown, version: string = VERSION) =>
 	sendPing({
 		today: TODAY,
 		interactive: true,
 		compose: compose as never,
 		post: post as never,
+		log,
+		version,
 	});
 
 beforeEach(() => {
@@ -87,6 +93,7 @@ beforeEach(() => {
 	state.claimError = null;
 	state.alreadyClaimed = [];
 	state.onDecide = null;
+	log = vi.fn<(line: string) => void>();
 });
 
 describe("sendPing", () => {
@@ -199,7 +206,7 @@ describe("sendPing", () => {
 		});
 		const post = poster();
 
-		const report = await sendPing({ today: TODAY, interactive: true, compose: compose as never, post: post as never });
+		const report = await sendPing({ today: TODAY, interactive: true, compose: compose as never, post: post as never, log, version: VERSION });
 
 		expect(report).toEqual({ days: [], stoppedBy: "compose-failed" });
 		expect(state.setting.lastHandledDay).toBe("2026-12-05");
@@ -257,5 +264,174 @@ describe("sendPing", () => {
 		expect(state.decideCalls).toBe(0);
 		expect(compose).not.toHaveBeenCalled();
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it("runs compose, claim and post in that order for a valid ping and logs nothing", async () => {
+		state.setting = setting({ lastHandledDay: "2026-12-08" });
+
+		await run(composer(), poster());
+
+		expect(state.order).toEqual(["compose:2026-12-09", "claim:2026-12-09", "post:2026-12-09"]);
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("posts the checked ping unchanged", async () => {
+		state.setting = setting({ lastHandledDay: "2026-12-08" });
+		const post = poster();
+
+		await run(composer(), post);
+
+		expect(post).toHaveBeenCalledWith({ payload: payloadFor("2026-12-09") });
+	});
+
+	describe("a ping the contract's check refuses", () => {
+		const refusingComposer = (badDays: string[]) =>
+			vi.fn(async ({ day }: { day: string }) => {
+				state.order.push(`compose:${day}`);
+				const payload = payloadFor(day);
+				return (badDays.includes(day) ? { ...payload, extraKey: 1 } : payload) as UsagePayload;
+			});
+
+		it("is never posted, its day is claimed, the report says refused and only the code is logged", async () => {
+			const post = poster();
+
+			const report = await run(refusingComposer(["2026-12-07"]), post);
+
+			expect(report.days).toEqual([
+				{ day: "2026-12-06", outcome: "sent" },
+				{ day: "2026-12-07", outcome: "refused" },
+				{ day: "2026-12-08", outcome: "sent" },
+				{ day: "2026-12-09", outcome: "sent" },
+			]);
+			expect(state.order).toContain("claim:2026-12-07");
+			expect(state.order).not.toContain("post:2026-12-07");
+			expect(post).toHaveBeenCalledTimes(3);
+			expect(log).toHaveBeenCalledTimes(1);
+			expect(log).toHaveBeenCalledWith("telemetry: a ping was not sent: the check refused it (extra_field)");
+		});
+
+		it("is checked before its day is claimed, and the claim comes before any later day's compose", async () => {
+			await run(refusingComposer(["2026-12-07"]), poster());
+
+			expect(state.order.indexOf("compose:2026-12-07")).toBeLessThan(state.order.indexOf("claim:2026-12-07"));
+			expect(state.order.indexOf("claim:2026-12-07")).toBeLessThan(state.order.indexOf("compose:2026-12-08"));
+		});
+
+		it("stops with claim-failed when claiming the refused day rejects", async () => {
+			state.claimError = new Error("disk full");
+			const post = poster();
+
+			const report = await run(refusingComposer(["2026-12-06"]), post);
+
+			expect(report).toEqual({ days: [], stoppedBy: "claim-failed" });
+			expect(post).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("a listener refusal", () => {
+		const refusingPoster = () =>
+			vi.fn(async ({ payload }: { payload: UsagePayload }) => {
+				state.order.push(`post:${payload.day}`);
+				return { error: { code: "REJECTED" as const, message: "x", reason: "bad_value" as const } };
+			});
+
+		it("logs only its reason, and the day stays claimed and counted failed", async () => {
+			state.setting = setting({ lastHandledDay: "2026-12-08" });
+
+			const report = await run(composer(), refusingPoster());
+
+			expect(report.days).toEqual([{ day: "2026-12-09", outcome: "failed" }]);
+			expect(state.setting.lastHandledDay).toBe("2026-12-09");
+			expect(log).toHaveBeenCalledTimes(1);
+			expect(log).toHaveBeenCalledWith("telemetry: the listener refused a ping (bad_value)");
+		});
+
+		it("logs nothing for a REJECTED answer without a reason or for a TIMEOUT", async () => {
+			state.setting = setting({ lastHandledDay: "2026-12-07" });
+			const post = vi
+				.fn()
+				.mockResolvedValueOnce({ error: { code: "TIMEOUT", message: "slow" } })
+				.mockResolvedValueOnce({ error: { code: "REJECTED", message: "The listener answered 503." } });
+
+			const report = await run(composer(), post as never);
+
+			expect(report.days.map((entry) => entry.outcome)).toEqual(["failed", "failed"]);
+			expect(log).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("a version the contract does not accept", () => {
+		const NOT_A_VERSION = "telemetry: pings were not sent: this AIDEMD's version is not a valid version number";
+
+		it("stops before composing, claiming or posting, even with three due days, and logs one line", async () => {
+			state.setting = setting({ lastHandledDay: "2026-12-06" });
+			const compose = composer();
+			const post = poster();
+
+			const report = await run(compose, post, "unknown");
+
+			expect(report).toEqual({ days: [], stoppedBy: "version-unknown" });
+			expect(compose).not.toHaveBeenCalled();
+			expect(post).not.toHaveBeenCalled();
+			expect(state.order).toEqual([]);
+			expect(state.setting.lastHandledDay).toBe("2026-12-06");
+			expect(log).toHaveBeenCalledTimes(1);
+			expect(log).toHaveBeenCalledWith(NOT_A_VERSION);
+		});
+
+		it("stops the same way for a version over 64 characters", async () => {
+			const compose = composer();
+
+			const report = await run(compose, poster(), "1.0.0-" + "a".repeat(59));
+
+			expect(report).toEqual({ days: [], stoppedBy: "version-unknown" });
+			expect(compose).not.toHaveBeenCalled();
+			expect(log).toHaveBeenCalledWith(NOT_A_VERSION);
+		});
+
+		it("never logs the version itself", async () => {
+			await run(composer(), poster(), "not-a-version-xyz");
+
+			expect(log.mock.calls.flat().join(" ")).not.toContain("not-a-version-xyz");
+		});
+
+		it("still claims the due days as switched-off, logging nothing, when the setting is off", async () => {
+			state.decideWith = () => ({ allowed: false, decidedBy: "setting-off" });
+			const compose = composer();
+
+			const report = await run(compose, poster(), "unknown");
+
+			expect(report.stoppedBy).toBeNull();
+			expect(report.days.map((entry) => entry.outcome)).toEqual(["switched-off", "switched-off", "switched-off", "switched-off"]);
+			expect(compose).not.toHaveBeenCalled();
+			expect(log).not.toHaveBeenCalled();
+		});
+
+		it("is not reached without an install id: that stop comes first", async () => {
+			state.setting = setting({ installId: null });
+
+			const report = await run(composer(), poster(), "unknown");
+
+			expect(report).toEqual({ days: [], stoppedBy: "notice-not-shown" });
+			expect(log).not.toHaveBeenCalled();
+		});
+
+		it("lets a valid version through", async () => {
+			const report = await run(composer(), poster(), VERSION);
+
+			expect(report.stoppedBy).toBeNull();
+			expect(report.days).toHaveLength(4);
+		});
+	});
+
+	it("logs to stderr by default", async () => {
+		const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			await sendPing({ today: TODAY, interactive: true, compose: composer() as never, post: poster() as never, version: "unknown" });
+
+			expect(write).toHaveBeenCalledWith("telemetry: pings were not sent: this AIDEMD's version is not a valid version number\n");
+		} finally {
+			write.mockRestore();
+		}
 	});
 });

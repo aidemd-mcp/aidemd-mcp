@@ -2,28 +2,31 @@
 scope: src/service/telemetry/consent
 alignment: unreviewed
 approval: approved
-description: "The per-user telemetry setting and random install id: whether sending is allowed given the off switches, CI and the notice having been shown, and turning it on, off or reset."
+description: "The per-user telemetry setting, random install id and notice: whether sending is allowed under the telemetry contract's consent order, and turning it on, off or reset."
 intent: >
   Consent owns the per-user telemetry setting and the random install id,
-  kept in one per-user file outside every project. It answers every caller's
-  one question, may this machine send now and which switch decided, and
-  records a human's changes (notice seen, on, off, a reset to a new install
-  id) and two machine writes: off when an off switch is seen, and the last
-  day handled. Telemetry is opt-out, but no machine is enrolled
-  before a human has seen the notice, and CI never is.
+  kept in one per-user file outside every project, and the notice every
+  surface shows. It answers every caller's one question, may this machine
+  send now and which rule decided, following the telemetry contract's
+  consent order, and records a human's changes (notice seen, on, off, a
+  reset to a new install id) and two machine writes: off when an off switch
+  is seen, and the last day handled. Telemetry is opt-out, but no machine is
+  enrolled before a human has seen the notice, and CI never is.
 outcomes:
   desired:
-    - "The send decision follows one precedence and names the switch that decided it: DO_NOT_TRACK=1 always says no, then AIDEMD_TELEMETRY_DISABLED=1, then a CI or non-interactive run, then the per-user setting."
-    - "Sending is allowed only after the notice has been recorded as shown, and never by the process that recorded it before that UTC day is over. A missing or unreadable setting reads as notice not shown."
+    - "The send decision follows the telemetry contract's consent order and names the rule that decided it: DO_NOT_TRACK=1 always says no, then AIDEMD_TELEMETRY_DISABLED=1, then a CI run, then a non-interactive run, then the notice not yet seen or seen today, then the per-user setting."
+    - "Sending is allowed only once the notice has been recorded as shown and the UTC day it was shown is over, whichever process asks. A missing or unreadable setting reads as notice not shown."
     - "The install id is random, made without reading anything about the machine, user or network, and kept in one per-user file outside every project that the user can delete."
-    - "When any AIDEMD process sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, the setting turns off and stays off whatever environment a later process runs in, until a human turns it back on from the terminal or the observer page's toggle, which is refused while the switch is still set in that process's own environment."
+    - "When any AIDEMD process sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, the setting turns off and stays off whatever environment a later process runs in, until a human turns it back on from the terminal or the observer page's toggle, which is refused while an off switch, CI or a non-interactive run applies to that process."
     - "Turning telemetry on or off and resetting the install id take effect from the next send decision, and a reset never reuses an earlier id."
+    - "The notice says everything the telemetry contract requires: every field the ping holds, the number of projects and sessions per project included, that the install id is random and untraceable, that the listener derives the country from the sender's address on arrival and never stores or logs it, what is never sent, how to turn telemetry off and see what would be sent, and that nothing has been sent yet."
   undesired:
     - "A CI or non-interactive run enrolled, shown the notice, or allowed to send because the notice was shown in another context."
     - "The per-user setting, or an earlier choice to turn telemetry on, overriding DO_NOT_TRACK or the AIDEMD switch."
     - "An install id derived from a hardware, operating-system, user or network identifier, or the setting kept inside a project where it lands in version control."
-    - "An off switch seen by one process that leaves another, such as an observer spawned without it, free to send, or an off written because of an off switch turned back on by anything but a human's on from the terminal or the observer page's toggle, or while the switch is still set in that process."
+    - "An off switch seen by one process that leaves another, such as an observer spawned without it, free to send, or an off written because of an off switch turned back on by anything but a human's on from the terminal or the observer page's toggle, or while an off switch, CI or a non-interactive run applies to that process."
     - "A deleted setting or a reset treated as carrying the earlier consent or id forward, so the old id keeps sending."
+    - "A notice that leaves out a field the ping carries, the country derived on arrival, or how to turn telemetry off, so a user agrees to less than is sent."
 ---
 
 ## Context

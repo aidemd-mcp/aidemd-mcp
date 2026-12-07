@@ -6,9 +6,11 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-06
+
 ### Added
 
-- Usage telemetry, on by default, that sends nothing until a person has seen its notice. Once a day the observer adds up the previous day's use into one small ping: counts of sessions, pipeline phases and how long they took (in coarse buckets), QA results and AIDE tool calls, plus your AIDEMD version, how it was installed (global, npx or other), OS, Node major version, which agent ran it (Claude Code, Cursor or other) and a random id we can't trace back to you. It never sends paths, project or task names, prompts, code, arguments or error text. Days missed while no observer ran go out late, for the last 7 days only. This release ships with no listener address, so nothing leaves your machine yet.
+- Usage telemetry, on by default, that sends nothing until a person has seen its notice. Once a day the observer adds up the previous day's use into one small ping: counts of sessions, pipeline phases and how long they took (in coarse buckets), QA results and AIDE tool calls, plus your AIDEMD version, how it was installed (global, npx or other), OS, Node major version, which agent ran it (Claude Code, Cursor or other) and a random id we can't trace back to you. It never sends paths, project or task names, prompts, code, arguments or error text. Days missed while no observer ran go out late, for the last 7 days only. Pings go to the AIDEMD listener at `https://telemetry.aidemd.dev/ping`.
 - The notice shows once at the end of `aidemd-mcp init` in an interactive terminal, and on the observer page, where only a click on "Got it" counts. Nothing is sent on the day the notice is recorded, and never from CI.
 - `aidemd-mcp telemetry on|off|status|reset`. `status` says whether a ping would be sent, which switch decided it, and prints the exact next ping without sending it. `reset` makes a new random id. The observer page has the same on/off switch.
 - `DO_NOT_TRACK=1` and `AIDEMD_TELEMETRY_DISABLED=1` turn telemetry off. Any AIDEMD process that sees either one saves "off" in your per-user setting, so an observer started without it stays off too; only `aidemd-mcp telemetry on` or the page's switch turns it back on.
@@ -19,6 +21,8 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 - `/clear` and compaction are recorded in the session log. `/clear` keeps the conversation's one log: the hook joins the new session id to it by the Claude Code process id (`CLAUDE_PID`). `/clear` is still not recommended inside an `/aide` session; the agent asks you to open a new session instead.
 - A per-project status index (`status-index.json`, per-user, outside the project) makes the one-open-session check fast; it is a cache, rebuilt from the logs whenever it disagrees with them.
 - The observer page labels the new log lines (session opened, orchestration began, closed, reopened, held, hold lifted, cleared, compacted) and shows a held session as "Held · waiting on" the session that holds it.
+- Usage pings now go to the AIDEMD listener at `https://telemetry.aidemd.dev/ping`, in format version 2 of the published ping format `@aidemd-mcp/telemetry-contract` (a pinned runtime dependency), and every ping passes that package's check before it is posted.
+- Pings count `projects` (the number of projects with a session that day, never their names, paths or keys) and `sessionsPerProject`.
 
 ### Changed
 
@@ -32,6 +36,14 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
   - Detect: `.aide/reference/tools/aide_observer_start.md` is present in the project.
   - Migrate: `aide_upgrade` with the `reference` category installs the three new pages and the updated `index.md`; its `retired` category removes the three `aide_observer_*` pages when they are unedited, and keeps and names any page the user changed.
   - Confirm: once, as a batch.
+- The telemetry notice and the README name every field the ping holds, say the listener derives the country from the sender's address on arrival and never stores or logs it, and say how to see and switch off what is sent.
+- Telemetry stays off for the whole UTC day the notice was seen, whichever process recorded it.
+- Only `201` and `200` from the listener count as delivered. A ping the check refuses is never posted: its day is dropped and only the check's error code is logged. A listener refusal logs only its reason.
+- The agent kind is counted once per server process start, not once per session.
+- A stored install id that is not a random version-4 UUID is dropped and the notice is shown again, which draws a new one; an off setting stays off.
+- No ping is sent, and no day is used up, while AIDEMD's own version cannot be read; one plain line says so.
+- A session's length now runs from its first to its last recorded event, the session guard's own status lines included, so it measures how long the session was open. A session counts on the UTC day of its first recorded event.
+- AIDEMD now runs on zod 4 (pinned to `4.6.7`, the version the telemetry contract and listener use; the MCP SDK floor is `1.29.0`), so the wording of tool input validation errors changes: a missing field now reads `Invalid input: expected string, received undefined` instead of `Required`.
 
 ### Removed
 

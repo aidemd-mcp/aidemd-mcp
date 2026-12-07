@@ -2,10 +2,12 @@
 scope: src/service/telemetry/sendPing
 alignment: unreviewed
 approval: approved
-description: Sends a day's usage ping to the AIDEMD listener at most once per machine per day, in the background within a few seconds and one retry, then drops it.
+description: "Sends a day's usage ping, checked against the telemetry contract, to the listener it names at most once per machine per day, in the background with one retry, then drops it."
 intent: >
-  Delivers a finished day's counts to the AIDEMD listener: at most one ping per
-  machine per day, in the background, within a 3 to 5 second limit and one
+  Delivers a finished day's counts to the listener the telemetry contract
+  names, following the contract's posting rules: at most one ping per
+  machine per day, each passing the contract package's check before it is
+  posted, in the background, within a 4 second limit per attempt and one
   retry, then dropped. Days missed because no observer ran are sent late on
   the next observer start, one ping per day, for the last 7 days only. It
   sends only when consent allows it, and nothing it does can delay or fail
@@ -13,14 +15,16 @@ intent: >
 outcomes:
   desired:
     - "At most one ping per machine per day reaches the listener, even when several observers or sessions start that day, and only once that day is over, never for today."
-    - "A send that fails or runs past its 3 to 5 second limit is retried once, then that day's ping is dropped."
-    - "On observer start, each of the last 7 days missed because no observer ran is sent, one ping per day, and older missed days are dropped."
+    - "An attempt that times out after 4 seconds or gets any answer but stored or already stored, both of which mean delivered, is retried once after 1 second, then that day's ping is dropped."
+    - "On observer start, each of the last 7 finished days still unsent is sent, one ping per day, never the day the notice was seen or telemetry turned on or any earlier day, and older missed days are dropped. A day with no sessions and no tool calls is claimed and not sent."
     - "Consent is asked before every ping, catch-up days included, so an off switch or a CI run sends nothing."
+    - "A ping is posted to the listener address the contract names only after it passes the contract package's check, and its day is claimed before posting; a ping the check refuses is dropped, logging only the check's error code."
   undesired:
     - "An observer start, a page load or a pipeline that waits on a send, or fails because the listener is slow, down or unreachable."
     - "Two pings for one day, a ping for today sent before the day is over, or unsent days kept beyond the last 7 and piling up."
     - "A failed ping retried more than once, or kept to be sent on a later run."
     - "A ping sent without asking consent at send time, such as catch-up days sent from a CI run or after the user turned telemetry off."
+    - "A ping posted unchecked or after the check refused it, sent with credentials or cookies or over a followed redirect, or a refusal logged with more than its reason."
 ---
 
 ## Context

@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import pickBucket from "./index.js";
-import { SESSION_LENGTH, PHASES_PER_SESSION, PHASE_DURATION } from "../buckets/index.js";
+import {
+	phaseDuration as PHASE_DURATION,
+	phasesPerSession as PHASES_PER_SESSION,
+	sessionLength as SESSION_LENGTH,
+} from "@aidemd-mcp/telemetry-contract";
 
 describe("pickBucket", () => {
 	it.each([

@@ -27,7 +27,7 @@ This verb is the human's own channel to telemetry, typed at a terminal and never
 
 ## Strategy
 
-**Four verbs, one file.** On, off and reset change only the per-user setting and confirm the new state in one line. Typing on counts as seeing the notice, since the human chose it, starts the enabled-since day and clears an off that a seen switch forced; in CI, without a terminal or with an off switch still set in that shell it writes nothing and says why, so neither a script nor a stale shell re-enrols a machine.
+**Four verbs, one file.** On, off and reset change only the per-user setting and confirm the new state in one line. The first on shows the notice before turning telemetry on, so the human has seen it, then starts the enabled-since day and clears an off that a seen switch forced; in CI, without a terminal or with an off switch still set in that shell it writes nothing and says why, so neither a script nor a stale shell re-enrols a machine.
 
 **Status explains, then shows the payload the send would build.** It writes nothing but the off an env switch forces. It prints whether telemetry would send, the switch that decided it, and the exact payload for the next day due, built by the same composition the observer uses from the same records and tally. When no finished day is due it says so and names the day that will be next. A preview built its own way could disagree with what is sent, the gap the survey's backlashes came from.
 

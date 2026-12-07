@@ -1,24 +1,21 @@
 import { describe, it, expect } from "vitest";
+import { examplePing } from "@aidemd-mcp/telemetry-contract";
 import isEmptyDay from "./index.js";
 import type { UsagePayload } from "@/service/telemetry/types/index.js";
 
+/** The same shape with every number set to zero, so each count is present and none is counted. */
+function zeroed<T>(value: T): T {
+	if (typeof value === "number") return 0 as T;
+	if (typeof value === "object" && value !== null) {
+		return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, zeroed(entry)])) as T;
+	}
+	return value;
+}
+
 function makePayload(overrides: Partial<UsagePayload<string | null>> = {}): UsagePayload<string | null> {
 	return {
-		schema: 2,
-		installId: "8b0c5f0e-3c1e-4a57-9b1d-2f1f6e0a4c3d",
-		day: "2026-12-09",
-		aidemdVersion: "0.26.0",
-		launch: "global",
-		os: "linux",
-		node: 22,
-		sessions: 0,
-		phases: {} as UsagePayload["phases"],
-		qa: { passed: 0, issues: 0 },
-		toolCalls: { aide_read: 0, aide_discover: 0, unknown: 0 } as UsagePayload["toolCalls"],
-		agents: { "claude-code": 0, cursor: 0, other: 0 },
-		sessionLength: {} as UsagePayload["sessionLength"],
-		phasesPerSession: {} as UsagePayload["phasesPerSession"],
-		phaseDurations: {} as UsagePayload["phaseDurations"],
+		...zeroed(examplePing),
+		node: examplePing.node,
 		...overrides,
 	};
 }
@@ -33,17 +30,17 @@ describe("isEmptyDay", () => {
 	});
 
 	it("is false with a tool call", () => {
-		const toolCalls = { aide_read: 1, aide_discover: 0, unknown: 0 } as UsagePayload["toolCalls"];
+		const toolCalls = { ...zeroed(examplePing.toolCalls), aide_read: 1 };
 		expect(isEmptyDay(makePayload({ toolCalls }))).toBe(false);
 	});
 
 	it("is false with only an unknown tool call", () => {
-		const toolCalls = { aide_read: 0, aide_discover: 0, unknown: 2 } as UsagePayload["toolCalls"];
+		const toolCalls = { ...zeroed(examplePing.toolCalls), unknown: 2 };
 		expect(isEmptyDay(makePayload({ toolCalls }))).toBe(false);
 	});
 
 	it("stays true when only agents were counted", () => {
-		expect(isEmptyDay(makePayload({ agents: { "claude-code": 2, cursor: 1, other: 0 } }))).toBe(true);
+		expect(isEmptyDay(makePayload({ agents: { ...zeroed(examplePing.agents), "claude-code": 2, cursor: 1 } }))).toBe(true);
 	});
 
 	it("accepts a payload with no install id yet", () => {

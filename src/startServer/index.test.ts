@@ -629,7 +629,7 @@ describe("aide_upgrade registration", () => {
 	it("advertises exactly the categories UpgradeInput accepts, in order", async () => {
 		const { inputSchema } = await findTool("aide_upgrade");
 
-		expect(inputSchema.properties.category.enum).toEqual(UpgradeInput.innerType().shape.category.unwrap().options);
+		expect(inputSchema.properties.category.enum).toEqual(UpgradeInput.shape.category.unwrap().options);
 	});
 
 	it("describes the brain calls and no longer claims the config is never written", async () => {

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/service/telemetry/consent/turnOn/index.js", () => ({ default: vi.fn() }));
 
 import consentTurnOn from "@/service/telemetry/consent/turnOn/index.js";
+import noticeText from "@/service/telemetry/consent/noticeText/index.js";
 import turnOn from "./index.js";
 
 const mockConsentTurnOn = consentTurnOn as ReturnType<typeof vi.fn>;
@@ -12,8 +13,11 @@ beforeEach(() => {
 });
 
 describe("turnOn", () => {
-	it.each(["turned-on", "already-on"])("writes one confirmation line and returns 0 on %s", async (outcome) => {
-		mockConsentTurnOn.mockResolvedValue({ outcome });
+	it.each([
+		["turned-on", { outcome: "turned-on", noticeRecorded: false }],
+		["already-on", { outcome: "already-on" }],
+	])("writes one confirmation line and returns 0 on %s when the notice was already seen", async (_name, outcome) => {
+		mockConsentTurnOn.mockResolvedValue(outcome);
 		const lines: string[] = [];
 
 		const code = await turnOn({ interactive: true, write: (line) => lines.push(line) });
@@ -21,6 +25,16 @@ describe("turnOn", () => {
 		expect(code).toBe(0);
 		expect(lines).toEqual(["Telemetry is on."]);
 		expect(mockConsentTurnOn).toHaveBeenCalledWith({ interactive: true });
+	});
+
+	it("prints the notice text once, then the confirmation, when this on recorded the notice", async () => {
+		mockConsentTurnOn.mockResolvedValue({ outcome: "turned-on", noticeRecorded: true });
+		const lines: string[] = [];
+
+		const code = await turnOn({ interactive: true, write: (line) => lines.push(line) });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual([noticeText, "Telemetry is on."]);
 	});
 
 	it.each([
@@ -36,5 +50,6 @@ describe("turnOn", () => {
 
 		expect(code).toBe(1);
 		expect(lines).toEqual([`Telemetry stays off: ${label}.`]);
+		expect(lines).not.toContain(noticeText);
 	});
 });

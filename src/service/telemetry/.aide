@@ -6,25 +6,26 @@ description: "Anonymous usage telemetry: decides whether this machine may send, 
 intent: >
   Lets the AIDEMD maintainers learn how AIDE is used (how often, which
   phases and tools run, how QA goes) without ever learning who uses it or on
-  what. It decides whether this machine may send, adds a day's usage up into
+  what. It decides whether this machine may send, adds a day's usage into
   fixed coarse counts, and sends at most one ping a day in the background.
-  It owns the payload, the contract with the AIDEMD Cloud listener. Opt-out,
-  yet nothing is sent until a human has seen the notice, and every off
-  switch stops it. It counts only the records its callers hand it and never
-  reaches into the observer.
+  Each ping follows the published telemetry contract and passes its check
+  before posting. Opt-out, yet nothing is sent until a human has seen the
+  notice, and every off switch stops it. It counts only the records its
+  callers hand it and never reaches into the observer.
 outcomes:
   desired:
-    - "Nothing leaves the machine until a human has seen the telemetry notice, acknowledged with Got it on the observer page or printed in init output, and the process that recorded it sends nothing before that UTC day is over. After that, sending is on until a human turns it off."
-    - "Every off switch stops sending, in a fixed precedence: DO_NOT_TRACK=1 always wins, then AIDEMD_TELEMETRY_DISABLED=1, then CI or a non-interactive run, then the per-user setting. An env off switch seen by any AIDEMD process turns the per-user setting off, and only a human's explicit on, from the terminal or the observer page's toggle, turns it back on, never while that process still sees the switch."
-    - "Each ping carries only the agreed fields: schema version, random install id, AIDEMD version, OS, Node major version, sessions that day, pipeline phases run by name, QA passed and issues counts, call counts per AIDE tool, host agent kind, how AIDEMD was launched (global install, npx or other), session-length and phases-per-session histograms, and each phase's durations by phase name, all in fixed coarse buckets. That shape is defined once, here, as the contract with the AIDEMD Cloud listener."
+    - "Nothing leaves the machine until a human has seen the telemetry notice, acknowledged with Got it on the observer page or printed in init output, and nothing is sent before that UTC day is over or for that day or any earlier one. After that, sending is on until a human turns it off."
+    - "Every off switch stops sending, in a fixed precedence: DO_NOT_TRACK=1 always wins, then AIDEMD_TELEMETRY_DISABLED=1, then CI or a non-interactive run, then the per-user setting. An env off switch seen by any AIDEMD process turns the per-user setting off, and only a human's explicit on, from the terminal or the observer page's toggle, turns it back on, never while that process still sees a switch or runs in CI or non-interactively."
+    - "Each ping's fields, counting rules, buckets, schema version, listener address and answers come from the published telemetry contract package, the single source of truth that wins wherever these specs differ. Every ping passes the package's check before it is posted, and one the check refuses is never posted."
     - "At most one ping per machine per day is sent, only for a day that is over so its counts are complete and never for today, in the background, and a send that fails is retried once and then dropped. Days missed because no observer ran are sent late on the next observer start, one ping per day, for the last 7 days only."
     - "Telemetry counts only the session records and tool-call tallies its callers hand it, and never reads the observer's files or depends on the observer to do its job."
   undesired:
-    - "A ping sent before any human saw the notice, or by the process that recorded it before that UTC day is over, or a notice delivered only through MCP output or relayed by the agent, where no human is sure to read it."
+    - "A ping sent before any human saw the notice, before the UTC day it was seen is over or for that day, or a notice delivered only through MCP output or relayed by the agent, where no human is sure to read it."
     - "A ping sent while DO_NOT_TRACK or the AIDEMD switch is set or after any AIDEMD process saw one, such as from an observer spawned without it, or from CI or a non-interactive run whose notice was shown elsewhere. Equally wrong is a per-user 'on' that overrides an off switch."
-    - "A ping carrying any path, project or task name, prompt, code, tool argument or error text, or an install id derived from the machine, user or network, so a ping can be traced to a person or their work."
+    - "A ping carrying any path, project or task name, prompt, code, tool argument or error text, or anything else the contract says is never sent, or an install id derived from the machine, user or network, so a ping can be traced to a person or their work."
     - "Exact counts or raw durations sent where fixed coarse buckets were agreed, so one unusual session singles out its user."
     - "Telemetry that delays, blocks or fails a tool call, an observer start or a pipeline step, or that keeps unsent days beyond the last 7, sends more than one ping for a day or sends today's partial counts."
+    - "A ping posted unchecked or after the package's check refused it, one sending a schema version the release was not tested against, or a field shape or counting rule restated in AIDEMD that drifts from the contract."
 ---
 
 ## Context

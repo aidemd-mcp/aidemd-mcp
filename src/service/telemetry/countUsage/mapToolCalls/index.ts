@@ -1,20 +1,17 @@
-import toolNames from "@/util/toolNames/index.js";
+import { toolNames } from "@aidemd-mcp/telemetry-contract";
 
-import type { ToolCallKey } from "../../types/index.js";
+import type { UsageCounts } from "../../types/index.js";
 
 /**
- * Folds a raw tool tally into the payload's fixed keys: each registered tool
- * name keeps its count, and every other name (including a literal `unknown`)
- * is summed into `unknown`, so no unregistered name can become a key.
+ * Folds a raw tool tally into the contract's fixed keys: each tool name the
+ * contract lists keeps its count, and every other name (including a literal
+ * `unknown`) is summed into `unknown`, so no unlisted name can become a key.
  */
-export default function mapToolCalls(toolCalls: Record<string, number>): Record<ToolCallKey, number> {
-	const mapped = Object.fromEntries([...toolNames, "unknown"].map((key) => [key, 0])) as Record<
-		ToolCallKey,
-		number
-	>;
-	const registered = new Set<string>(toolNames);
+export default function mapToolCalls(toolCalls: Record<string, number>): UsageCounts["toolCalls"] {
+	const mapped = Object.fromEntries([...toolNames, "unknown"].map((key) => [key, 0])) as UsageCounts["toolCalls"];
+	const listed = new Set<string>(toolNames);
 	for (const [name, count] of Object.entries(toolCalls)) {
-		if (registered.has(name)) mapped[name as ToolCallKey] += count;
+		if (listed.has(name)) mapped[name as keyof UsageCounts["toolCalls"]] += count;
 		else mapped.unknown += count;
 	}
 	return mapped;

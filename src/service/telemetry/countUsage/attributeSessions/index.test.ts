@@ -18,15 +18,15 @@ function makeEvent(seq: number, ts: string, overrides: Record<string, unknown> =
 describe("attributeSessions", () => {
 	it("keeps a session that crosses midnight on its start day only", () => {
 		const sessions = [
-			{ sessionId: "s1", events: [makeEvent(1, "2026-12-01T23:40:00.000Z"), makeEvent(2, "2026-12-02T01:10:00.000Z")] },
+			{ sessionId: "s1", project: 0, events: [makeEvent(1, "2026-12-01T23:40:00.000Z"), makeEvent(2, "2026-12-02T01:10:00.000Z")] },
 		];
 		expect(attributeSessions({ day: "2026-12-01", sessions })).toHaveLength(1);
 		expect(attributeSessions({ day: "2026-12-02", sessions })).toHaveLength(0);
 	});
 
 	it("merges the same session handed twice with overlapping seqs into one", () => {
-		const live = { sessionId: "s1", events: [makeEvent(1, "2026-12-01T10:00:00.000Z"), makeEvent(2, "2026-12-01T10:05:00.000Z")] };
-		const archived = { sessionId: "s1", events: [makeEvent(2, "2026-12-01T10:05:00.000Z"), makeEvent(3, "2026-12-01T10:09:00.000Z")] };
+		const live = { sessionId: "s1", project: 0, events: [makeEvent(1, "2026-12-01T10:00:00.000Z"), makeEvent(2, "2026-12-01T10:05:00.000Z")] };
+		const archived = { sessionId: "s1", project: 0, events: [makeEvent(2, "2026-12-01T10:05:00.000Z"), makeEvent(3, "2026-12-01T10:09:00.000Z")] };
 		const result = attributeSessions({ day: "2026-12-01", sessions: [live, archived] });
 		expect(result).toHaveLength(1);
 		expect(result[0].events.map((event) => event.seq)).toEqual([1, 2, 3]);
@@ -35,17 +35,43 @@ describe("attributeSessions", () => {
 	it("orders events by seq", () => {
 		const result = attributeSessions({
 			day: "2026-12-01",
-			sessions: [{ sessionId: "s1", events: [makeEvent(2, "2026-12-01T10:05:00.000Z"), makeEvent(1, "2026-12-01T10:00:00.000Z")] }],
+			sessions: [{ sessionId: "s1", project: 0, events: [makeEvent(2, "2026-12-01T10:05:00.000Z"), makeEvent(1, "2026-12-01T10:00:00.000Z")] }],
 		});
 		expect(result[0].events.map((event) => event.seq)).toEqual([1, 2]);
 	});
 
 	it("excludes a session whose first event is the previous day", () => {
-		const sessions = [{ sessionId: "s1", events: [makeEvent(1, "2026-11-30T23:59:00.000Z"), makeEvent(2, "2026-12-01T00:30:00.000Z")] }];
+		const sessions = [{ sessionId: "s1", project: 0, events: [makeEvent(1, "2026-11-30T23:59:00.000Z"), makeEvent(2, "2026-12-01T00:30:00.000Z")] }];
 		expect(attributeSessions({ day: "2026-12-01", sessions })).toEqual([]);
 	});
 
 	it("drops sessions with no events", () => {
-		expect(attributeSessions({ day: "2026-12-01", sessions: [{ sessionId: "s1", events: [] }] })).toEqual([]);
+		expect(attributeSessions({ day: "2026-12-01", sessions: [{ sessionId: "s1", project: 0, events: [] }] })).toEqual([]);
+	});
+
+	it("gives a merged session the project of the entry that supplied its first event", () => {
+		const first = { sessionId: "s1", project: 7, events: [makeEvent(1, "2026-12-01T10:00:00.000Z"), makeEvent(2, "2026-12-01T10:05:00.000Z")] };
+		const later = { sessionId: "s1", project: 9, events: [makeEvent(3, "2026-12-01T10:09:00.000Z")] };
+		expect(attributeSessions({ day: "2026-12-01", sessions: [first, later] })[0].project).toBe(7);
+		expect(attributeSessions({ day: "2026-12-01", sessions: [later, first] })[0].project).toBe(7);
+	});
+
+	it("lets the first entry win when two entries hold the same first event", () => {
+		const a = { sessionId: "s1", project: 4, events: [makeEvent(1, "2026-12-01T10:00:00.000Z")] };
+		const b = { sessionId: "s1", project: 5, events: [makeEvent(1, "2026-12-01T10:00:00.000Z"), makeEvent(2, "2026-12-01T10:01:00.000Z")] };
+		const result = attributeSessions({ day: "2026-12-01", sessions: [a, b] });
+		expect(result).toHaveLength(1);
+		expect(result[0].project).toBe(4);
+	});
+
+	it("keeps each session with its own project", () => {
+		const result = attributeSessions({
+			day: "2026-12-01",
+			sessions: [
+				{ sessionId: "s1", project: 1, events: [makeEvent(1, "2026-12-01T10:00:00.000Z")] },
+				{ sessionId: "s2", project: 2, events: [makeEvent(1, "2026-12-01T11:00:00.000Z", { sessionId: "s2" })] },
+			],
+		});
+		expect(result.map((session) => [session.sessionId, session.project])).toEqual([["s1", 1], ["s2", 2]]);
 	});
 });

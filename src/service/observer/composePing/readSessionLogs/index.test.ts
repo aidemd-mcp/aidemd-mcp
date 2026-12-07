@@ -79,24 +79,42 @@ describe("readSessionLogs", () => {
 		await live(KEY_A, SESSION_1);
 		await archived(KEY_B, SESSION_2);
 
-		const logs = await readSessionLogs();
+		const projects = await readSessionLogs();
 
-		expect(logs.map((log) => log.sessionId).sort()).toEqual([SESSION_1, SESSION_2]);
+		expect(projects).toHaveLength(2);
+		expect(projects.flat().map((log) => log.sessionId).sort()).toEqual([SESSION_1, SESSION_2]);
 	});
 
-	it("returns a live session and an archived session of the same project", async () => {
+	it("returns a live session and an archived session of the same project in one array", async () => {
 		await live(KEY_A, SESSION_1);
 		await archived(KEY_A, SESSION_2);
 
-		const logs = await readSessionLogs();
+		const projects = await readSessionLogs();
 
-		expect(logs.map((log) => log.sessionId).sort()).toEqual([SESSION_1, SESSION_2]);
+		expect(projects).toHaveLength(1);
+		expect(projects[0].map((log) => log.sessionId).sort()).toEqual([SESSION_1, SESSION_2]);
+	});
+
+	it("returns one array per project and no project key anywhere in the logs", async () => {
+		await live(KEY_A, SESSION_1);
+		await archived(KEY_A, SESSION_2);
+		await live(KEY_B, SESSION_2);
+
+		const projects = await readSessionLogs();
+
+		expect(projects.map((logs) => logs.length).sort()).toEqual([1, 2]);
+		for (const log of projects.flat()) {
+			expect(log).not.toHaveProperty("projectKey");
+			expect(log).not.toHaveProperty("root");
+			expect(JSON.stringify(log)).not.toContain(KEY_A);
+			expect(JSON.stringify(log)).not.toContain(KEY_B);
+		}
 	});
 
 	it("answers [] and does not create the app-data root when there is none", async () => {
-		const logs = await readSessionLogs();
+		const projects = await readSessionLogs();
 
-		expect(logs).toEqual([]);
+		expect(projects).toEqual([]);
 		expect(existsSync(root)).toBe(false);
 	});
 

@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { examplePing, knownVersions } from "@aidemd-mcp/telemetry-contract";
+import check from "@aidemd-mcp/telemetry-contract/check";
 import type { RuntimeFacts, UsageCounts } from "@/service/telemetry/types/index.js";
 import buildPayload from "./index.js";
 
-const SCHEMA_2_KEYS = [
+const GUIDE_SECTION_5_KEYS = [
 	"schema",
 	"installId",
 	"day",
@@ -18,62 +20,66 @@ const SCHEMA_2_KEYS = [
 	"sessionLength",
 	"phasesPerSession",
 	"phaseDurations",
+	"projects",
+	"sessionsPerProject",
 ];
 
 function makeRuntime(overrides: Partial<RuntimeFacts> = {}): RuntimeFacts {
-	return { aidemdVersion: "0.26.0", launch: "global", os: "win32", node: 22, ...overrides };
+	const { aidemdVersion, launch, os, node } = examplePing;
+	return { aidemdVersion, launch, os, node, ...overrides };
 }
 
 function makeCounts(overrides: Partial<UsageCounts> = {}): UsageCounts {
-	return {
-		sessions: 3,
-		phases: { spec: 1, research: 0, synthesize: 1, structure: 0, plan: 2, build: 4, qa: 3, fix: 2, align: 0, refactor: 0, cleanup: 1 },
-		qa: { passed: 2, issues: 1 },
-		toolCalls: { aide_read: 40, aide_discover: 12, unknown: 0 } as UsageCounts["toolCalls"],
-		agents: { "claude-code": 2, cursor: 1, other: 0 },
-		sessionLength: { "<5m": 0, "5-15m": 1, "15-60m": 1, "1-3h": 1, "3h+": 0 },
-		phasesPerSession: { "0": 0, "1-2": 0, "3-5": 2, "6-10": 1, "11+": 0 },
-		phaseDurations: {} as UsageCounts["phaseDurations"],
-		...overrides,
-	};
+	const { sessions, phases, qa, toolCalls, agents, sessionLength, phasesPerSession, phaseDurations, projects, sessionsPerProject } = examplePing;
+	return { sessions, phases, qa, toolCalls, agents, sessionLength, phasesPerSession, phaseDurations, projects, sessionsPerProject, ...overrides };
+}
+
+function build(runtime: RuntimeFacts = makeRuntime(), counts: UsageCounts = makeCounts()) {
+	return buildPayload({ day: examplePing.day, installId: examplePing.installId, runtime, counts });
 }
 
 describe("buildPayload", () => {
-	it("lists keys in the schema-2 order", () => {
-		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime: makeRuntime(), counts: makeCounts() });
-		expect(Object.keys(payload)).toEqual(SCHEMA_2_KEYS);
+	it("rebuilds the contract's example ping from its parts", () => {
+		expect(build()).toEqual(examplePing);
 	});
 
-	it("carries the envelope, runtime facts and counts through", () => {
-		const counts = makeCounts();
-		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime: makeRuntime(), counts });
-		expect(payload).toMatchObject({ schema: 2, installId: "id-1", day: "2026-12-02", aidemdVersion: "0.26.0", launch: "global", os: "win32", node: 22, sessions: 3 });
-		expect(payload.qa).toEqual(counts.qa);
+	it("lists keys in the order of the contract guide's section 5", () => {
+		expect(Object.keys(build())).toEqual(GUIDE_SECTION_5_KEYS);
+	});
+
+	it("produces a ping the contract's check accepts", () => {
+		const result = check(build());
+		expect(result.error).toBeUndefined();
+		expect(result.data).toEqual(build());
+	});
+
+	it("sends a version the contract still knows", () => {
+		expect(knownVersions).toContain(build().schema);
+	});
+
+	it("carries projects and sessionsPerProject through", () => {
+		const counts = makeCounts({ projects: 3 });
+		const payload = build(makeRuntime(), counts);
+		expect(payload.projects).toBe(3);
+		expect(payload.sessionsPerProject).toEqual(counts.sessionsPerProject);
 	});
 
 	it("drops an extra property planted on counts", () => {
 		const counts = { ...makeCounts(), leaked: "secret" } as UsageCounts;
-		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime: makeRuntime(), counts });
+		const payload = build(makeRuntime(), counts);
 		expect(payload).not.toHaveProperty("leaked");
-		expect(Object.keys(payload)).toEqual(SCHEMA_2_KEYS);
+		expect(Object.keys(payload)).toEqual(GUIDE_SECTION_5_KEYS);
 	});
 
 	it("drops an extra property planted on runtime", () => {
 		const runtime = { ...makeRuntime(), hostname: "my-box" } as RuntimeFacts;
-		const payload = buildPayload({ day: "2026-12-02", installId: "id-1", runtime, counts: makeCounts() });
+		const payload = build(runtime);
 		expect(payload).not.toHaveProperty("hostname");
-		expect(Object.keys(payload)).toEqual(SCHEMA_2_KEYS);
+		expect(Object.keys(payload)).toEqual(GUIDE_SECTION_5_KEYS);
 	});
 
 	it("passes a null install id through for the status preview", () => {
-		const payload = buildPayload({ day: "2026-12-02", installId: null, runtime: makeRuntime(), counts: makeCounts() });
+		const payload = buildPayload({ day: examplePing.day, installId: null, runtime: makeRuntime(), counts: makeCounts() });
 		expect(payload.installId).toBeNull();
-	});
-
-	it("serializes with no key outside the schema-2 list", () => {
-		const counts = { ...makeCounts(), leaked: 1 } as UsageCounts;
-		const runtime = { ...makeRuntime(), execPath: "/usr/bin/node" } as RuntimeFacts;
-		const parsed = JSON.parse(JSON.stringify(buildPayload({ day: "2026-12-02", installId: "id-1", runtime, counts })));
-		expect(Object.keys(parsed)).toEqual(SCHEMA_2_KEYS);
 	});
 });

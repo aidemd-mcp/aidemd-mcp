@@ -15,7 +15,8 @@ export type HookInput = {
 	tool_name?: string;
 	tool_input?: unknown;
 	tool_response?: unknown;
-} & { [key: string]: unknown };
+	[key: string]: unknown;
+};
 
 /**
  * The conversation-log step one hook call asks for (plan: map every hook call to its status step):

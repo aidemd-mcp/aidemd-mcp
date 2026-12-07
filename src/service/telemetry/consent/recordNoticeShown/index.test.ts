@@ -62,6 +62,21 @@ describe("recordNoticeShown", () => {
 		expect(file.noticeShownAt).toBe(now.toISOString());
 	});
 
+	it("a file with a version-7 id gets a fresh version-4 id when the notice is recorded, and a persisted off stays off", async () => {
+		const oldId = "018f3f2a-7b6c-7d4e-8f00-1a2b3c4d5e6f";
+		await writeSetting({ version: 1, noticeShownAt: "2026-12-01T10:02:11.000Z", enabled: false, enabledSince: null, disabledBy: "user", installId: oldId, lastHandledDay: null });
+		const { recordNoticeShown } = await load();
+
+		expect(await recordNoticeShown({ interactive: true, now, env: {} })).toEqual({ outcome: "recorded" });
+
+		const file = await readFileJson();
+		expect(file.installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		expect(file.installId).not.toBe(oldId);
+		expect(file.noticeShownAt).toBe(now.toISOString());
+		expect(file.enabled).toBe(false);
+		expect(file.disabledBy).toBe("user");
+	});
+
 	it("a second notice is already-shown, leaves the file untouched and keeps the id", async () => {
 		const { recordNoticeShown } = await load();
 		await recordNoticeShown({ interactive: true, now, env: {} });

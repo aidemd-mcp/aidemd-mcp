@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { AgentKind, ToolCallKey } from "@/service/telemetry/types/index.js";
+import type { Agent } from "@aidemd-mcp/telemetry-contract";
+import type { ToolCallKey } from "@/service/telemetry/types/index.js";
 import resolveTelemetry from "@/util/runtimePaths/resolveTelemetry/index.js";
 import processToken from "../processToken/index.js";
 
 /** One line of a tally file: a counted tool call or the host agent kind, never anything else. */
-export type TallyLine = { tool: ToolCallKey } | { agent: AgentKind };
+export type TallyLine = { tool: ToolCallKey } | { agent: Agent };
 
 /**
  * Appends one JSON line to this process's own file for the day,

@@ -1,7 +1,7 @@
-import type { AgentKind } from "@/service/telemetry/types/index.js";
+import type { Agent } from "@aidemd-mcp/telemetry-contract";
 
 /** One accepted tally line: a counted tool name (as written) or a host agent kind. */
-export type ParsedLine = { tool: string } | { agent: AgentKind };
+export type ParsedLine = { tool: string } | { agent: Agent };
 
 const AGENT_KINDS: readonly string[] = ["claude-code", "cursor", "other"];
 
@@ -27,7 +27,7 @@ export default function parseLine(raw: string): ParsedLine | null {
 	const entry = value as Record<string, unknown>;
 	if (keys[0] === "tool" && typeof entry.tool === "string") return { tool: entry.tool };
 	if (keys[0] === "agent" && typeof entry.agent === "string" && AGENT_KINDS.includes(entry.agent)) {
-		return { agent: entry.agent as AgentKind };
+		return { agent: entry.agent as Agent };
 	}
 	return null;
 }

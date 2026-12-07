@@ -2,27 +2,31 @@
 scope: src/service/telemetry/countUsage
 alignment: unreviewed
 approval: approved
-description: Adds up one day's usage from recorded sessions and tool-call counts into fixed totals and coarse histogram buckets, carrying no path, name, prompt or text.
+description: "Adds up one day's usage from recorded sessions and tool-call counts into the telemetry contract's fixed totals and coarse buckets, carrying no path, name, prompt or text."
 intent: >
   Turns one finished day's recorded sessions and tool-call tallies, handed
-  to it by the observer, into the fixed counts a ping carries: sessions that day,
-  pipeline phases run by name, QA passed and issues counts, calls per AIDE
-  tool, host agent kinds, and session-length, phases-per-session and
-  per-phase duration histograms in fixed coarse buckets. It carries no text from the records
+  to it by the observer, into the fixed counts a ping carries, counted
+  exactly as the telemetry contract's field descriptions say: sessions that
+  day, pipeline phases run by name, QA passed and issues counts, calls per
+  AIDE tool, host agent kinds, the number of projects and sessions per
+  project, and session-length, phases-per-session and per-phase duration
+  histograms in fixed coarse buckets. It carries no text from the records
   into the counts, so nothing counted can name the user, a project or their
   work.
 outcomes:
   desired:
     - "The same records for the same day always give the same counts."
     - "It counts what the observer hands it: the day's session records together with the tool-call tally the observer read through tool-call counting, and only for a day that is over, never today."
-    - "Each session is counted once, for one day, however many events or logs it spans."
+    - "Each session is counted once, on the day and for the project the contract assigns it, however many events or logs it spans."
     - "Session length, phases per session and each phase's duration, by phase name from its start and finish, fall into fixed coarse buckets that never change with the data, so no exact duration or count leaves the module."
     - "Phases are counted by pipeline phase name and QA results as passed or issues counts, never by module, task or file."
+    - "Every field and key the contract lists is present and zero-filled, and the histograms add up to sessions and to projects as the contract states."
   undesired:
     - "Any path, project or task name, prompt, code, argument or error text from a record carried into the counts, even as a label or bucket key."
     - "Buckets sized from the day's own data, or exact values in place of buckets, so an unusual session stands out."
     - "A session counted twice, or on two days, because its events were read from more than one place."
     - "Counting that reads the observer's files itself instead of using the records it is handed."
+    - "Counting that departs from the contract's field descriptions, such as a conversation without its /aide start counted as a session, anything about a project beyond its count carried into the counts, or a key left out instead of zero."
 ---
 
 ## Context

@@ -220,7 +220,9 @@ export const beginInputSchema = z
  * optional in the object so a v1 line still parses, and the refinement on
  * `schema` requires it from v2 on.
  */
-function stored<T extends { pipeline: typeof label }>(shape: T) {
+function stored<T extends { pipeline: typeof label }>(
+	shape: T,
+): Omit<T, "pipeline"> & { pipeline: z.ZodOptional<typeof label> } {
 	return { ...shape, pipeline: label.optional() };
 }
 
@@ -253,7 +255,8 @@ const V2_ONLY_KINDS: ReadonlySet<string> = new Set([
 /** Server-stamped fields the agent never supplies (brief commitment #15). */
 const envelope = {
 	v: z.union([z.literal(1), z.literal(2)]),
-	ts: z.string().datetime(),
+	// zod 3's default date-time, seconds optional, which zod 4's default no longer accepts; the hook's `isIsoDateTime` checks the same rule.
+	ts: z.union([z.iso.datetime(), z.iso.datetime({ precision: -1 })], { error: "Invalid ISO datetime" }),
 	sessionId: z.string().regex(SESSION_ID_PATTERN),
 	seq: z.number().int().min(1),
 	pid: z.number().int().min(1),

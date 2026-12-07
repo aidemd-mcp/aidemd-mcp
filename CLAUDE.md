@@ -35,6 +35,8 @@ wrong by definition.
 This package publishes to **npm** and the **MCP Registry** (registry.modelcontextprotocol.io).
 A GitHub Actions workflow (`.github/workflows/publish.yml`) handles both automatically on `v*` tags.
 
+Read `docs/contracts.md` before any publish: it lists the contract packages this repo pins and the checks they need.
+
 **To publish a new version:**
 
 ```bash

@@ -51,7 +51,7 @@ describe("turnOn", () => {
 	it("on a fresh file records the notice and enables", async () => {
 		const { turnOn, decide } = await load();
 
-		expect(await turnOn({ interactive: true, now, env: {} })).toEqual({ outcome: "turned-on" });
+		expect(await turnOn({ interactive: true, now, env: {} })).toEqual({ outcome: "turned-on", noticeRecorded: true });
 
 		const file = await readFileJson();
 		expect(file.noticeShownAt).toBe(now.toISOString());
@@ -65,7 +65,7 @@ describe("turnOn", () => {
 		await writeSetting({ ...shownOn, enabled: false, disabledBy: "do-not-track" });
 		const { turnOn } = await load();
 
-		expect(await turnOn({ interactive: true, now: later, env: {} })).toEqual({ outcome: "turned-on" });
+		expect(await turnOn({ interactive: true, now: later, env: {} })).toEqual({ outcome: "turned-on", noticeRecorded: false });
 
 		const file = await readFileJson();
 		expect(file.enabled).toBe(true);
@@ -89,7 +89,7 @@ describe("turnOn", () => {
 		const { turnOn, turnOff } = await load();
 		await turnOff();
 
-		expect(await turnOn({ interactive: true, now: later, env: {} })).toEqual({ outcome: "turned-on" });
+		expect(await turnOn({ interactive: true, now: later, env: {} })).toEqual({ outcome: "turned-on", noticeRecorded: false });
 
 		const file = await readFileJson();
 		expect(file.enabled).toBe(true);

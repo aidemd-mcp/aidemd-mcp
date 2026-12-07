@@ -1,29 +1,49 @@
 import { describe, it, expect } from "vitest";
-import toolNames from "@/util/toolNames/index.js";
-import type { PhaseName } from "../../types/index.js";
+import {
+	agents,
+	examplePing,
+	phaseDuration,
+	phases,
+	phasesPerSession,
+	qaVerdicts,
+	sessionLength,
+	sessionsPerProject,
+	toolNames,
+} from "@aidemd-mcp/telemetry-contract";
+import check from "@aidemd-mcp/telemetry-contract/check";
 import zeroCounts from "./index.js";
 
-const phases = ["spec", "plan", "build"] as PhaseName[];
+const { schema, installId, day, aidemdVersion, launch, os, node } = examplePing;
+const envelope = { schema, installId, day, aidemdVersion, launch, os, node };
 
 describe("zeroCounts", () => {
-	it("has every key present at zero", () => {
-		const counts = zeroCounts({ phases });
+	it("passes the contract's check once wrapped in the example's envelope", () => {
+		expect(check({ ...envelope, ...zeroCounts() })).toMatchObject({ data: expect.anything() });
+	});
+
+	it("has every key the contract lists at 0 and no other", () => {
+		const counts = zeroCounts();
+		const durations = Object.fromEntries(phaseDuration.map((edge) => [edge.key, 0]));
 		expect(counts.sessions).toBe(0);
-		expect(counts.phases).toEqual({ spec: 0, plan: 0, build: 0 });
-		expect(counts.qa).toEqual({ passed: 0, issues: 0 });
+		expect(counts.projects).toBe(0);
+		expect(Object.keys(counts.phases)).toEqual([...phases]);
+		expect(Object.values(counts.phases).every((n) => n === 0)).toBe(true);
+		expect(Object.keys(counts.qa).sort()).toEqual([...qaVerdicts].sort());
 		expect(Object.keys(counts.toolCalls).sort()).toEqual([...toolNames, "unknown"].sort());
 		expect(Object.values(counts.toolCalls).every((n) => n === 0)).toBe(true);
-		expect(counts.toolCalls).toMatchObject({ aide_orchestration_begin: 0, aide_session_event: 0, aide_session_end: 0 });
-		expect(counts.toolCalls).not.toHaveProperty("aide_observer_start");
-		expect(counts.agents).toEqual({ "claude-code": 0, cursor: 0, other: 0 });
-		expect(counts.sessionLength).toEqual({ "<5m": 0, "5-15m": 0, "15-60m": 0, "1-3h": 0, "3h+": 0 });
-		expect(counts.phasesPerSession).toEqual({ "0": 0, "1-2": 0, "3-5": 0, "6-10": 0, "11+": 0 });
-		const durations = { "<1m": 0, "1-5m": 0, "5-15m": 0, "15-60m": 0, "60m+": 0 };
-		expect(counts.phaseDurations).toEqual({ spec: durations, plan: durations, build: durations });
+		expect(Object.keys(counts.agents).sort()).toEqual([...agents].sort());
+		expect(Object.keys(counts.sessionLength).sort()).toEqual(sessionLength.map((edge) => edge.key).sort());
+		expect(Object.keys(counts.phasesPerSession).sort()).toEqual(phasesPerSession.map((edge) => edge.key).sort());
+		expect(Object.keys(counts.sessionsPerProject).sort()).toEqual(sessionsPerProject.map((edge) => edge.key).sort());
+		expect(Object.keys(counts.phaseDurations)).toEqual([...phases]);
+		for (const phase of phases) expect(counts.phaseDurations[phase]).toEqual(durations);
+		const leaves = (value: unknown): number[] =>
+			typeof value === "number" ? [value] : Object.values(value as object).flatMap(leaves);
+		expect(leaves(counts).every((n) => n === 0)).toBe(true);
 	});
 
 	it("does not share one duration object between phases", () => {
-		const counts = zeroCounts({ phases });
+		const counts = zeroCounts();
 		expect(counts.phaseDurations.spec).not.toBe(counts.phaseDurations.plan);
 	});
 });
