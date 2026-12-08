@@ -170,7 +170,7 @@ function useCleanTree(): Tree {
 	const tree: Tree = { root: "", clean: new Map(), code: "" };
 
 	beforeAll(async () => {
-		tree.root = sfs.realpathSync(sfs.mkdtempSync(join(tmpdir(), "aide-discard-blockers-")));
+		tree.root = sfs.realpathSync.native(sfs.mkdtempSync(join(tmpdir(), "aide-discard-blockers-")));
 		buildCleanTree(tree.root);
 		tree.clean = snapshot(tree.root);
 		const listed = await discard(tree.root, { path: MODULE });

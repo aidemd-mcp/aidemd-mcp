@@ -174,7 +174,7 @@ function useCleanTree(): Tree {
 	const tree: Tree = { root: "", clean: new Map(), code: "" };
 
 	beforeAll(async () => {
-		tree.root = sfs.realpathSync(sfs.mkdtempSync(join(tmpdir(), "aide-move-blockers-")));
+		tree.root = sfs.realpathSync.native(sfs.mkdtempSync(join(tmpdir(), "aide-move-blockers-")));
 		buildCleanTree(tree.root);
 		tree.clean = snapshot(tree.root);
 		const previewed = await move(tree.root, { from: MODULE, to: DESTINATION });
