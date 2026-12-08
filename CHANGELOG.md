@@ -6,6 +6,8 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-08
+
 Upgrading from 0.26.0 or older: after installing, run `aidemd-mcp observer stop`, then `aidemd-mcp observer start --detach` once, so the observer runs the new version. From 0.26.1 on, `aidemd-mcp upgrade --in-place` does both.
 
 ### Added
