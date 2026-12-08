@@ -64,6 +64,30 @@ describe("detectStaleHooks", () => {
 		expect(await detectStaleHooks(root)).toBe(true);
 	});
 
+	it("returns false when the only result is an unchecked global-install check", async () => {
+		mockCheckHooksConfig.mockResolvedValue([
+			{
+				...makeResult("unchecked"),
+				globalPackage: { state: "unchecked", reason: "npm could not be run" },
+				instructions: "Whether the aide server is installed globally could not be checked.",
+			},
+		]);
+
+		expect(await detectStaleHooks(root)).toBe(false);
+	});
+
+	it("returns false for an unchecked result beside a matching one, so hooks is never added", async () => {
+		mockCheckHooksConfig.mockResolvedValue([makeResult("matches"), makeResult("unchecked")]);
+
+		expect(await detectStaleHooks(root)).toBe(false);
+	});
+
+	it("returns true when real drift sits beside an unchecked result", async () => {
+		mockCheckHooksConfig.mockResolvedValue([makeResult("unchecked"), makeResult("differs")]);
+
+		expect(await detectStaleHooks(root)).toBe(true);
+	});
+
 	it("returns false when the local file matches and carries a tracked-file tip", async () => {
 		mockCheckHooksConfig.mockResolvedValue([{ ...makeResult("matches"), tip: "settings.local.json is tracked by git" }]);
 
@@ -88,7 +112,11 @@ describe("detectStaleHooks", () => {
 		await detectStaleHooks(root);
 
 		expect(mockDetectFramework).toHaveBeenCalledWith(root);
-		expect(mockCheckHooksConfig).toHaveBeenCalledWith({ projectRoot: root, framework: "windsurf" });
+		expect(mockCheckHooksConfig).toHaveBeenCalledWith({
+			projectRoot: root,
+			framework: "windsurf",
+			readGlobalInstall: expect.any(Function),
+		});
 	});
 
 	it("returns false when framework detection rejects", async () => {

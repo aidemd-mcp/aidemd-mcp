@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import type { FrameworkType, HooksCategoryPlan } from "@/types/index.js";
+import type { FrameworkType, GlobalInstall, HooksCategoryPlan, ReadGlobalInstall } from "@/types/index.js";
 
 vi.mock("@/service/install/shared/planHooks/index.js", () => ({ default: vi.fn() }));
 
@@ -25,30 +25,35 @@ function plan(value: HooksCategoryPlan): void {
 	mockPlanHooks.mockResolvedValue(value);
 }
 
-const check = () => checkHooksConfig({ projectRoot: ROOT, framework: "claude" });
+const INSTALLED: GlobalInstall = { state: "installed", entry: "/global/aidemd-mcp/dist/index.js" };
+const readGlobalInstall = vi.fn<ReadGlobalInstall>();
+
+const check = () => checkHooksConfig({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	readGlobalInstall.mockResolvedValue(INSTALLED);
 });
 
 describe("checkHooksConfig: framework gate", () => {
-	it.each<FrameworkType>(["cursor", "windsurf", "copilot"])("returns [] for %s without calling planHooks", async (framework) => {
-		expect(await checkHooksConfig({ projectRoot: ROOT, framework })).toEqual([]);
+	it.each<FrameworkType>(["cursor", "windsurf", "copilot"])("returns [] for %s without calling planHooks or reading the install answer", async (framework) => {
+		expect(await checkHooksConfig({ projectRoot: ROOT, framework, readGlobalInstall })).toEqual([]);
 		expect(mockPlanHooks).not.toHaveBeenCalled();
+		expect(readGlobalInstall).not.toHaveBeenCalled();
 	});
 
-	it("passes the project root to planHooks", async () => {
+	it("passes the project root and the call's global-install answer to planHooks", async () => {
 		plan({ state: "planned", files: [{ file: "local", filePath: LOCAL_PATH, change: "none", tracked: false }] });
 
 		await check();
 
-		expect(mockPlanHooks).toHaveBeenCalledWith({ projectRoot: ROOT });
+		expect(mockPlanHooks).toHaveBeenCalledWith({ projectRoot: ROOT, globalInstall: INSTALLED });
 	});
 });
 
 describe("checkHooksConfig: stop states", () => {
 	it("no global install: one missing local result with globalPackage, instructions and no content", async () => {
-		const globalPackage = { name: aidePackage.name, installed: false as const, installCommand: aidePackage.installCommand };
+		const globalPackage = { name: aidePackage.name, state: "missing" as const, installCommand: aidePackage.installCommand };
 		plan({ state: "no-global-install", filePath: LOCAL_PATH, globalPackage });
 
 		expect(await check()).toEqual([
@@ -65,15 +70,36 @@ describe("checkHooksConfig: stop states", () => {
 	});
 
 	it("a former package installed: the missing local result hands out the --force install, in globalPackage and in instructions", async () => {
-		const globalPackage = { name: aidePackage.name, installed: false as const, installCommand: aidePackage.forceInstallCommand };
+		const globalPackage = { name: aidePackage.name, state: "missing" as const, installCommand: aidePackage.forceInstallCommand };
 		plan({ state: "no-global-install", filePath: LOCAL_PATH, globalPackage });
 
 		const [result] = await check();
 
 		expect(result.status).toBe("missing");
-		expect(result.globalPackage?.installCommand).toBe(aidePackage.forceInstallCommand);
+		expect(result.globalPackage).toMatchObject({ installCommand: aidePackage.forceInstallCommand });
 		expect(result.instructions).toContain(`Run \`${aidePackage.forceInstallCommand}\` via Bash`);
 		expect(aidePackage.forceInstallCommand).toBe("npm i -g --force @aidemd-mcp/aidemd-mcp");
+	});
+
+	it("check could not run: one unchecked local result with the reason, no content and no install command", async () => {
+		const globalPackage = { name: aidePackage.name, state: "unchecked" as const, reason: "npm could not be run" };
+		plan({ state: "unchecked", filePath: LOCAL_PATH, globalPackage });
+
+		const results = await check();
+
+		expect(results).toEqual([
+			{
+				name: LOCAL_NAME,
+				filePath: LOCAL_PATH,
+				status: "unchecked",
+				category: "hooks",
+				globalPackage,
+				instructions:
+					"Whether the aide server is installed globally could not be checked (npm could not be run), so AIDE's hooks were not judged and nothing in this category can be applied now. Tell the user; a later aide_upgrade checks again.",
+			},
+		]);
+		expect(results[0]!.canonicalContent).toBeUndefined();
+		expect(results[0]!.instructions).not.toContain("npm i");
 	});
 
 	it("both files malformed: two malformed results, local first, with instructions and no content", async () => {

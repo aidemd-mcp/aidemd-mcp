@@ -22,6 +22,7 @@ import detectFramework from "@/service/install/detectFramework/index.js";
 import readVersionsManifest from "@/tools/upgrade/buildVersionsMeta/index.js";
 import compareBytes from "@/service/install/shared/compareBytes/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
+import shareGlobalInstall from "@/service/install/shared/shareGlobalInstall/index.js";
 import persistOffSwitch from "@/service/telemetry/consent/persistOffSwitch/index.js";
 import showTelemetryNotice from "./showTelemetryNotice/index.js";
 import type { InitStep, FrameworkConfig, HooksFollowUp } from "@/types/index.js";
@@ -59,6 +60,8 @@ function describeHooksFollowUp(followUp: HooksFollowUp): string {
 			return `Claude Code hooks — ${followUp.files.join(" and ")} is not valid JSON, so no hooks were written. Fix it, then open Claude Code, run /aide, ask it to upgrade AIDE and confirm the hooks category.`;
 		case "global-install":
 			return `Claude Code hooks — the aide server is not installed globally, so no hooks were written. Run ${followUp.installCommand}, then open Claude Code, run /aide, ask it to upgrade AIDE and confirm the hooks category.`;
+		case "unchecked":
+			return `Claude Code hooks — whether the aide server is installed globally could not be checked (${followUp.reason}), so no hooks were written. Once \`npm root -g\` works, open Claude Code, run /aide, ask it to upgrade AIDE and confirm the hooks category.`;
 	}
 }
 
@@ -91,6 +94,8 @@ function describeHooksFollowUp(followUp: HooksFollowUp): string {
  * `malformed`: a settings file cannot be parsed, so the user fixes it first.
  * `global-install`: the aide server is not installed globally, so the hooks have
  * nothing to run.
+ * `unchecked`: the global-install check could not run, so no hooks were written
+ * and no install command is named.
  *
  * @param followUp - What `reportHooks` says the hooks category still owes, or `null`.
  */
@@ -170,9 +175,11 @@ function deferredCategories(followUp: HooksFollowUp | null): readonly string[] {
  *
  * **Global install first:** before anything is planned or written,
  * `ensureGlobalAide` installs the aide server globally when the `aide` entry is
- * about to be created and the package is missing. A failed install throws, which
- * propagates to `runInitCli`'s catch (stderr `Error: …`, exit 1) with nothing
- * written.
+ * about to be created and the package is missing. A failed install, or a check
+ * that could not run, throws, which propagates to `runInitCli`'s catch (stderr
+ * `Error: …`, exit 1) with nothing written. The run settles the global install
+ * once: one shared reader serves `ensureGlobalAide` and the hooks category, and the
+ * hooks are planned against the install init itself just made.
  *
  * @param cwd - Project root to install artifacts into.
  * @param write - Line-writer injected for testability; defaults to stdout.
@@ -194,8 +201,9 @@ export async function runInit(
 	// Step 0a — persist a seen telemetry off switch (brief commitment 24: awaited here).
 	await persistOffSwitch();
 
-	// Step 0 — global install: a failure throws before anything is written.
-	await ensureGlobalAide(cwd, write);
+	// Step 0 — global install: a failure throws before anything is written. One shared reader keeps the run to one npm question.
+	const readGlobalInstall = shareGlobalInstall();
+	const installed = await ensureGlobalAide({ cwd, write, readGlobalInstall });
 
 	// Step 1 — Brain.aide scaffold: delegate to the install service. Obtain both
 	// steps provisionBrain returns, apply only the brain.aide-scaffold step (first
@@ -242,7 +250,11 @@ export async function runInit(
 	const agentSteps = await installAgents(join(cwd, config.agentDir));
 	const skillSteps = await installSkills(join(cwd, config.skillDir));
 	const aideTreeSteps = await installAideTree(cwd);
-	const hooksSteps = await installHooks({ projectRoot: cwd, framework: config.framework });
+	const hooksSteps = await installHooks({
+		projectRoot: cwd,
+		framework: config.framework,
+		readGlobalInstall: installed ? async () => installed : readGlobalInstall,
+	});
 	const readmeStep = await scaffoldReadme(cwd);
 	const sessionStep = await planSessionRecord(cwd);
 

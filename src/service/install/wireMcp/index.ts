@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
-import type { InitStep, McpPrescription } from "@/types/index.js";
+import type { InitStep, McpPrescription, ReadGlobalInstall } from "@/types/index.js";
 import aidePackage from "../shared/aidePackage/index.js";
-import checkGlobalPackage from "../shared/checkGlobalPackage/index.js";
-import chooseInstallCommand from "../shared/chooseInstallCommand/index.js";
+import describeGlobalPackage from "../shared/describeGlobalPackage/index.js";
 import planInstallInstruction from "../shared/planInstallInstruction/index.js";
 
 /** Read a file, returning empty string if it doesn't exist. */
@@ -12,20 +11,6 @@ async function safeReadFile(path: string): Promise<string> {
 	} catch {
 		return "";
 	}
-}
-
-/**
- * Report whether the aide package is installed globally, with the command that installs it:
- * the force form when a former package owns the bin, the plain form otherwise. An installed
- * package needs no install, so the former-package check is skipped and the plain command stands.
- */
-async function planGlobalPackage() {
-	const installed = await checkGlobalPackage(aidePackage.name);
-	return {
-		name: aidePackage.name,
-		installed,
-		installCommand: installed ? aidePackage.installCommand : await chooseInstallCommand(),
-	};
 }
 
 /**
@@ -47,17 +32,25 @@ export function mcpEntry(): McpPrescription["entry"] {
  * `would-create` with `configMalformed: true` so the agent can surface
  * the issue to the user.
  *
- * Every `would-create` result also carries `globalPackage` (whether the
- * package is installed globally, and the command that installs it): the global
+ * Every `would-create` result also carries `globalPackage` (the call's one
+ * global-install answer, read through `readGlobalInstall`, shown as `installed`,
+ * `missing` with the install command, or `unchecked` with the reason): the global
  * install is a setup step the consumer runs before writing the entry. The
- * `exists` result never does, and never runs the npm check. An absent-entry
- * `would-create` whose package is not installed also carries `instructions`
- * telling the agent to run the install before merging, and not to merge if it
- * fails; a malformed config never does.
+ * `exists` result never does, and never reads the answer. An absent-entry
+ * `would-create` whose package is `missing` also carries `instructions` telling the
+ * agent to run the install before merging, and not to merge if it fails; when the
+ * check was `unchecked` the instructions say not to merge yet and name no install
+ * command. A malformed config never carries `instructions`.
  *
  * This helper never writes to disk — it is a planner only.
  */
-export default async function wireMcp(mcpConfigPath: string): Promise<InitStep> {
+export default async function wireMcp({
+	mcpConfigPath,
+	readGlobalInstall,
+}: {
+	mcpConfigPath: string;
+	readGlobalInstall: ReadGlobalInstall;
+}): Promise<InitStep> {
 	const prescription: McpPrescription = { key: "aide", entry: mcpEntry() };
 	const existing = await safeReadFile(mcpConfigPath);
 
@@ -81,12 +74,12 @@ export default async function wireMcp(mcpConfigPath: string): Promise<InitStep> 
 				filePath: mcpConfigPath,
 				prescription,
 				configMalformed: true,
-				globalPackage: await planGlobalPackage(),
+				globalPackage: describeGlobalPackage(await readGlobalInstall()),
 			};
 		}
 	}
 
-	const globalPackage = await planGlobalPackage();
+	const globalPackage = describeGlobalPackage(await readGlobalInstall());
 	const instructions = planInstallInstruction(globalPackage);
 	return {
 		name: "MCP config (aide)",

@@ -4,7 +4,8 @@ import detectStaleHooks from "./detectStaleHooks/index.js";
 /**
  * Compute the `outdated` list aide_info reports: the stale artifact keys from
  * `.aide/versions.json` (manifest order), followed by the literal `"hooks"`
- * when the project's Claude Code hooks are missing or drifted.
+ * when the project's Claude Code hooks are missing or drifted. A hooks check that
+ * could not run (the global-install check was unchecked) adds nothing.
  *
  * `hooks` is an upgrade category key, not a versions.json key — the hooks live
  * in `.claude/settings.local.json`, which the manifest does not track, and AIDE

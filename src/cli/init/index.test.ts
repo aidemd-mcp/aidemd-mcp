@@ -221,7 +221,7 @@ beforeEach(() => {
 	]);
 	mockPlanSessionRecord.mockResolvedValue(makeSessionStep("exists"));
 	mockScaffold.mockResolvedValue({ text: "Created .aide/session.aide", isError: false });
-	mockEnsureGlobalAide.mockResolvedValue(undefined);
+	mockEnsureGlobalAide.mockResolvedValue(null);
 	mockWriteMcpEntry.mockResolvedValue({ status: "created", message: "aide MCP server entry" });
 	mockDetectFramework.mockResolvedValue(CLAUDE_CONFIG);
 	mockWriteMethodology.mockResolvedValue(
@@ -1234,13 +1234,14 @@ describe("global install — ensureGlobalAide runs first", () => {
 		await runInit(CWD, write);
 
 		expect(mockEnsureGlobalAide).toHaveBeenCalledTimes(1);
-		expect(mockEnsureGlobalAide).toHaveBeenCalledWith(CWD, write);
+		expect(mockEnsureGlobalAide).toHaveBeenCalledWith({ cwd: CWD, write, readGlobalInstall: expect.any(Function) });
 	});
 
 	it("runs before planBrainCategory, applySteps and writeMcpEntry", async () => {
 		const order: string[] = [];
 		mockEnsureGlobalAide.mockImplementation(async () => {
 			order.push("ensureGlobalAide");
+			return null;
 		});
 		mockPlanBrainCategory.mockImplementation(async () => {
 			order.push("planBrainCategory");
@@ -1403,6 +1404,8 @@ describe("hooks step", () => {
 		"Claude Code hooks — open Claude Code, run /aide and ask it to upgrade AIDE, then confirm the hooks category: it installs AIDE's hooks for this machine in .claude/settings.local.json, removes AIDE's old entries from .claude/settings.json and adds .claude/settings.local.json to .gitignore where needed.";
 	const HOOKS_MALFORMED_LINE =
 		"Claude Code hooks — .claude/settings.local.json is not valid JSON, so no hooks were written. Fix it, then open Claude Code, run /aide, ask it to upgrade AIDE and confirm the hooks category.";
+	const HOOKS_UNCHECKED_LINE =
+		"Claude Code hooks — whether the aide server is installed globally could not be checked (npm could not be run), so no hooks were written. Once `npm root -g` works, open Claude Code, run /aide, ask it to upgrade AIDE and confirm the hooks category.";
 	const HOOKS_GLOBAL_LINE =
 		"Claude Code hooks — the aide server is not installed globally, so no hooks were written. Run npm i -g @aidemd-mcp/aidemd-mcp, then open Claude Code, run /aide, ask it to upgrade AIDE and confirm the hooks category.";
 
@@ -1436,10 +1439,45 @@ describe("hooks step", () => {
 		return mockApplySteps.mock.calls.flatMap(([steps]) => steps).map((s) => s.filePath);
 	}
 
-	it("plans the hooks with the project root and the detected framework", async () => {
+	it("plans the hooks with the project root, the detected framework and the run's reader", async () => {
 		await runInit(CWD, () => {});
 
-		expect(mockInstallHooks).toHaveBeenCalledWith({ projectRoot: CWD, framework: "claude" });
+		expect(mockInstallHooks).toHaveBeenCalledWith({ projectRoot: CWD, framework: "claude", readGlobalInstall: expect.any(Function) });
+	});
+
+	it("hands installHooks the run's own reader when init installed nothing, the same one ensureGlobalAide used", async () => {
+		await runInit(CWD, () => {});
+
+		const ensured = mockEnsureGlobalAide.mock.calls[0]![0].readGlobalInstall;
+		expect(mockInstallHooks.mock.calls[0]![0].readGlobalInstall).toBe(ensured);
+	});
+
+	it("hands installHooks the answer that holds after init's own install, without asking npm again", async () => {
+		const afterInstall = { state: "installed" as const, entry: "/global/@aidemd-mcp/aidemd-mcp/dist/index.js" };
+		mockEnsureGlobalAide.mockResolvedValue(afterInstall);
+
+		await runInit(CWD, () => {});
+
+		const reader = mockInstallHooks.mock.calls[0]![0].readGlobalInstall;
+		expect(reader).not.toBe(mockEnsureGlobalAide.mock.calls[0]![0].readGlobalInstall);
+		await expect(reader()).resolves.toBe(afterInstall);
+	});
+
+	it("the global-install check could not run: nothing applied, logged [deferred], the unchecked line names no install command", async () => {
+		mockInstallHooks.mockResolvedValue([
+			makeHooksStep("would-skip", {
+				globalPackage: { name: "@aidemd-mcp/aidemd-mcp", state: "unchecked", reason: "npm could not be run" },
+			}),
+		]);
+		const lines: string[] = [];
+
+		await runInit(CWD, (l) => lines.push(l));
+
+		expect(appliedPaths()).not.toContain(LOCAL_PATH);
+		expect(lines).toContain("[deferred] .claude/settings.local.json — global install could not be checked — not written");
+		const call = mockRenderWarning.mock.calls[0][0];
+		expect(call.deferredCategories).toEqual([...DEFERRED_CATEGORIES, HOOKS_UNCHECKED_LINE]);
+		expect(call.deferredCategories.join(" ")).not.toContain("npm i -g");
 	});
 
 	it("would-create local: the step reaches applySteps and logs [created]; no deferred hooks line", async () => {
@@ -1540,7 +1578,7 @@ describe("hooks step", () => {
 	it("no global install: nothing applied, logged [deferred], the install line is printed", async () => {
 		mockInstallHooks.mockResolvedValue([
 			makeHooksStep("would-skip", {
-				globalPackage: { name: "@aidemd-mcp/aidemd-mcp", installed: false, installCommand: "npm i -g @aidemd-mcp/aidemd-mcp" },
+				globalPackage: { name: "@aidemd-mcp/aidemd-mcp", state: "missing", installCommand: "npm i -g @aidemd-mcp/aidemd-mcp" },
 			}),
 		]);
 		const lines: string[] = [];
@@ -1560,7 +1598,7 @@ describe("hooks step", () => {
 
 		await runInit(CWD, (l) => lines.push(l));
 
-		expect(mockInstallHooks).toHaveBeenCalledWith({ projectRoot: CWD, framework: "cursor" });
+		expect(mockInstallHooks).toHaveBeenCalledWith({ projectRoot: CWD, framework: "cursor", readGlobalInstall: expect.any(Function) });
 		expect(lines.some((l) => l.includes(".claude/settings"))).toBe(false);
 		expect(mockRenderWarning).toHaveBeenCalledWith({ skipped: [], failed: [], deferredCategories: DEFERRED_CATEGORIES });
 	});
@@ -1578,6 +1616,7 @@ describe("telemetry", () => {
 		});
 		mockEnsureGlobalAide.mockImplementation(async () => {
 			order.push("ensureGlobalAide");
+			return null;
 		});
 
 		await runInit(CWD, () => {});

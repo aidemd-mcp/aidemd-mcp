@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import type { FrameworkType, HooksCategoryPlan } from "@/types/index.js";
+import type { FrameworkType, GlobalInstall, HooksCategoryPlan, ReadGlobalInstall } from "@/types/index.js";
 
 vi.mock("../shared/planHooks/index.js", () => ({ default: vi.fn() }));
-vi.mock("../shared/checkGlobalPackage/index.js", () => ({ default: vi.fn(async () => false) }));
+vi.mock("../shared/resolveGlobalInstall/index.js", () => ({ default: vi.fn(async () => ({ state: "installed", entry: "/global/index.js" })) }));
 
 import installHooks from "./index.js";
 import planHooks from "../shared/planHooks/index.js";
@@ -15,6 +15,8 @@ const PROJECT_NAME = "AIDE hooks removed from shared settings (.claude/settings.
 const GITIGNORE_NAME = ".gitignore entry for .claude/settings.local.json";
 
 const ROOT = "/proj";
+const INSTALLED: GlobalInstall = { state: "installed", entry: "/global/@aidemd-mcp/aidemd-mcp/dist/index.js" };
+const readGlobalInstall: ReadGlobalInstall = async () => INSTALLED;
 const LOCAL_PATH = "/proj/.claude/settings.local.json";
 const PROJECT_PATH = "/proj/.claude/settings.json";
 const GITIGNORE_PATH = "/proj/.gitignore";
@@ -28,24 +30,27 @@ beforeEach(() => {
 });
 
 describe("installHooks", () => {
-	it.each<FrameworkType>(["cursor", "windsurf", "copilot"])("returns no step for %s and never calls planHooks", async (framework) => {
-		expect(await installHooks({ projectRoot: ROOT, framework })).toEqual([]);
+	it.each<FrameworkType>(["cursor", "windsurf", "copilot"])("returns no step for %s and never calls planHooks or reads the install answer", async (framework) => {
+		const reader = vi.fn<ReadGlobalInstall>();
+
+		expect(await installHooks({ projectRoot: ROOT, framework, readGlobalInstall: reader })).toEqual([]);
 		expect(mockPlanHooks).not.toHaveBeenCalled();
+		expect(reader).not.toHaveBeenCalled();
 	});
 
-	it("passes the project root to planHooks", async () => {
+	it("passes the project root and the call's global-install answer to planHooks", async () => {
 		plan({ state: "planned", files: [{ file: "local", filePath: LOCAL_PATH, change: "none", tracked: false }] });
 
-		await installHooks({ projectRoot: ROOT, framework: "claude" });
+		await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
-		expect(mockPlanHooks).toHaveBeenCalledWith({ projectRoot: ROOT });
+		expect(mockPlanHooks).toHaveBeenCalledWith({ projectRoot: ROOT, globalInstall: INSTALLED });
 	});
 
 	it("maps no-global-install with a former package installed to one would-skip step quoting the force install", async () => {
-		const globalPackage = { name: "@aidemd-mcp/aidemd-mcp", installed: false as const, installCommand: "npm i -g --force @aidemd-mcp/aidemd-mcp" };
+		const globalPackage = { name: "@aidemd-mcp/aidemd-mcp", state: "missing" as const, installCommand: "npm i -g --force @aidemd-mcp/aidemd-mcp" };
 		plan({ state: "no-global-install", filePath: LOCAL_PATH, globalPackage });
 
-		const steps = await installHooks({ projectRoot: ROOT, framework: "claude" });
+		const steps = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 		expect(steps).toEqual([
 			{
@@ -60,10 +65,30 @@ describe("installHooks", () => {
 		]);
 	});
 
+	it("maps unchecked to one would-skip step that names no install command", async () => {
+		const globalPackage = { name: "@aidemd-mcp/aidemd-mcp", state: "unchecked" as const, reason: "npm could not be run" };
+		plan({ state: "unchecked", filePath: LOCAL_PATH, globalPackage });
+
+		const steps = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
+
+		expect(steps).toEqual([
+			{
+				name: LOCAL_NAME,
+				status: "would-skip",
+				category: "hooks",
+				filePath: LOCAL_PATH,
+				globalPackage,
+				instructions:
+					"Whether the aide server is installed globally could not be checked (npm could not be run), so AIDE's hooks were not planned and nothing in this category is written. Tell the user; a later call checks again.",
+			},
+		]);
+		expect(steps[0]!.instructions).not.toContain("npm i");
+	});
+
 	it("maps a malformed file to one would-skip step under that file's name", async () => {
 		plan({ state: "malformed", files: [{ file: "project", filePath: PROJECT_PATH, reason: "ValueExpected at offset 3" }] });
 
-		const steps = await installHooks({ projectRoot: ROOT, framework: "claude" });
+		const steps = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 		expect(steps).toEqual([
 			{
@@ -87,7 +112,7 @@ describe("installHooks", () => {
 			],
 		});
 
-		const steps = await installHooks({ projectRoot: ROOT, framework: "claude" });
+		const steps = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 		expect(steps.map((s) => [s.name, s.status, s.configMalformed])).toEqual([
 			[LOCAL_NAME, "would-skip", true],
@@ -101,7 +126,7 @@ describe("installHooks", () => {
 	it("maps a local create to would-create with content", async () => {
 		plan({ state: "planned", files: [{ file: "local", filePath: LOCAL_PATH, change: "create", content: "{}\n", tracked: false }] });
 
-		expect(await installHooks({ projectRoot: ROOT, framework: "claude" })).toEqual([
+		expect(await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall })).toEqual([
 			{ name: LOCAL_NAME, status: "would-create", category: "hooks", filePath: LOCAL_PATH, content: "{}\n" },
 		]);
 	});
@@ -109,7 +134,7 @@ describe("installHooks", () => {
 	it("maps a local update to would-overwrite with content", async () => {
 		plan({ state: "planned", files: [{ file: "local", filePath: LOCAL_PATH, change: "update", content: "{\n}\n", tracked: true }] });
 
-		expect(await installHooks({ projectRoot: ROOT, framework: "claude" })).toEqual([
+		expect(await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall })).toEqual([
 			{ name: LOCAL_NAME, status: "would-overwrite", category: "hooks", filePath: LOCAL_PATH, content: "{\n}\n" },
 		]);
 	});
@@ -117,7 +142,7 @@ describe("installHooks", () => {
 	it("maps a local none to exists with no content", async () => {
 		plan({ state: "planned", files: [{ file: "local", filePath: LOCAL_PATH, change: "none", tracked: false }] });
 
-		const [step] = await installHooks({ projectRoot: ROOT, framework: "claude" });
+		const [step] = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 		expect(step).toEqual({ name: LOCAL_NAME, status: "exists", category: "hooks", filePath: LOCAL_PATH });
 	});
@@ -132,7 +157,7 @@ describe("installHooks", () => {
 			],
 		});
 
-		const steps = await installHooks({ projectRoot: ROOT, framework: "claude" });
+		const steps = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 		expect(steps.map((s) => [s.name, s.status, s.filePath, s.content, s.category])).toEqual([
 			[LOCAL_NAME, "would-create", LOCAL_PATH, "L", "hooks"],
@@ -150,7 +175,7 @@ describe("installHooks", () => {
 			],
 		});
 
-		const [, gitignore] = await installHooks({ projectRoot: ROOT, framework: "claude" });
+		const [, gitignore] = await installHooks({ projectRoot: ROOT, framework: "claude", readGlobalInstall });
 
 		expect(gitignore).toMatchObject({ name: GITIGNORE_NAME, status: "would-overwrite", filePath: GITIGNORE_PATH });
 	});

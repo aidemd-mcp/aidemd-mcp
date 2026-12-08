@@ -1,4 +1,4 @@
-import type { FrameworkType, HooksFilePlan, HooksSettingsFile, UpgradeFileResult } from "@/types/index.js";
+import type { FrameworkType, HooksFilePlan, HooksSettingsFile, ReadGlobalInstall, UpgradeFileResult } from "@/types/index.js";
 import planHooks from "@/service/install/shared/planHooks/index.js";
 
 const RESULT_NAMES: Record<HooksSettingsFile, string> = {
@@ -40,24 +40,31 @@ function toResult(plan: HooksFilePlan): UpgradeFileResult {
  *   root .gitignore does not already cover the local file.
  * Every writable result carries `canonicalContent`.
  *
- * Two stop states return results that carry no content, so no apply writes anything:
- * without a global install, one `"missing"` local result with `globalPackage` and
- * install-first `instructions`; a settings file that cannot be parsed, one
- * `"malformed"` result per such file with `instructions` naming it and the reason.
+ * Three stop states return results that carry no content, so no apply writes anything:
+ * with the package `missing` globally, one `"missing"` local result with
+ * `globalPackage` and install-first `instructions`; when the global-install check
+ * could not run, one `"unchecked"` local result with `globalPackage` and a
+ * could-not-check note that names no install command (never drift: the summary
+ * counts it as neither `differs` nor `missing`); a settings file that cannot be
+ * parsed, one `"malformed"` result per such file with `instructions` naming it and
+ * the reason.
  *
- * Detection reads both settings files, git and the global npm root. A category
- * apply re-plans from the files' current bytes.
+ * Detection reads both settings files and git, and the global-install answer
+ * through `readGlobalInstall`, the call's shared reader (read for claude only). A
+ * category apply re-plans from the files' current bytes.
  */
 export default async function checkHooksConfig({
 	projectRoot,
 	framework,
+	readGlobalInstall,
 }: {
 	projectRoot: string;
 	framework: FrameworkType;
+	readGlobalInstall: ReadGlobalInstall;
 }): Promise<UpgradeFileResult[]> {
 	if (framework !== "claude") return [];
 
-	const plan = await planHooks({ projectRoot });
+	const plan = await planHooks({ projectRoot, globalInstall: await readGlobalInstall() });
 
 	switch (plan.state) {
 		case "no-global-install":
@@ -69,6 +76,17 @@ export default async function checkHooksConfig({
 					category: "hooks",
 					globalPackage: plan.globalPackage,
 					instructions: `The aide server is not installed globally, so AIDE's hooks have nothing to run and none were planned. Run \`${plan.globalPackage.installCommand}\` via Bash, then apply the hooks category again. If the install fails, tell the user and write no hooks.`,
+				},
+			];
+		case "unchecked":
+			return [
+				{
+					name: RESULT_NAMES.local,
+					filePath: plan.filePath,
+					status: "unchecked",
+					category: "hooks",
+					globalPackage: plan.globalPackage,
+					instructions: `Whether the aide server is installed globally could not be checked (${plan.globalPackage.reason}), so AIDE's hooks were not judged and nothing in this category can be applied now. Tell the user; a later aide_upgrade checks again.`,
 				},
 			];
 		case "malformed":

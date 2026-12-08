@@ -7,7 +7,7 @@
  * plain install with EEXIST, and `--force` installs anyway and leaves the former
  * package in place. `formerNames` are read to recognize hooks earlier releases
  * wrote, so install and upgrade replace them instead of duplicating them. They
- * are also read by `findFormerPackage`, which init, the hooks category and
+ * are also read by `inspectGlobalRoot`, which init, the hooks category and
  * upgrade use to choose the force install. Upgrade reads them as well to move a
  * host's pinned launcher from any former name straight to the current name. They
  * are never installed or fetched. The version is deliberately not here: it is

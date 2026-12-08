@@ -1,7 +1,8 @@
 import { join } from "node:path";
+import type { GlobalInstall, ReadGlobalInstall } from "@/types/index.js";
 import wireMcp from "@/service/install/wireMcp/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
-import findFormerPackage from "@/service/install/shared/findFormerPackage/index.js";
+import inspectGlobalRoot from "@/service/install/shared/inspectGlobalRoot/index.js";
 import installGlobalPackage from "./installGlobalPackage/index.js";
 
 /**
@@ -15,33 +16,56 @@ import installGlobalPackage from "./installGlobalPackage/index.js";
  * (`writeMcpEntry` aborts on it later, so installing first would be wasted), or
  * when the package is already installed.
  *
- * Running the installer is the consent to the global install: no prompt, no
- * flag, no terminal check. When a former package is installed and the current
- * one is not, it throws the refusal before announcing or running any install.
+ * The run asks npm at most once: the answer comes from `readGlobalInstall`, the
+ * run's shared reader, which `wireMcp` has already resolved by the time this reads
+ * it. When that answer is `unchecked` (npm missing, timed out, or no folder) it
+ * throws before announcing or running any install, since writing the entry could
+ * name a package that is not installed and a blind install could fail on a former
+ * package's bin. Running the installer is the consent to the global install: no
+ * prompt, no flag, no terminal check. When a former package is installed and the
+ * current one is not, it throws the refusal before announcing or running any
+ * install. After its own successful install it re-reads the global folder the
+ * answer carried (no second npm call).
  *
  * @param cwd - Project root holding `.mcp.json`.
  * @param write - Line-writer for the "Installing …" notice.
- * @throws Error when the install command fails.
+ * @param readGlobalInstall - The run's shared global-install reader.
+ * @returns The global-install answer that holds after the install this ran, or
+ *   `null` when it ran none (nothing was read or the package was already installed).
+ * @throws Error when the check could not run, a former package is in the way, or
+ *   the install command fails.
  */
-export default async function ensureGlobalAide(
-	cwd: string,
-	write: (line: string) => void,
-): Promise<void> {
-	const step = await wireMcp(join(cwd, ".mcp.json"));
-	if (step.status === "exists") return;
-	if (step.configMalformed) return;
-	if (step.globalPackage?.installed) return;
+export default async function ensureGlobalAide({
+	cwd,
+	write,
+	readGlobalInstall,
+}: {
+	cwd: string;
+	write: (line: string) => void;
+	readGlobalInstall: ReadGlobalInstall;
+}): Promise<GlobalInstall | null> {
+	const step = await wireMcp({ mcpConfigPath: join(cwd, ".mcp.json"), readGlobalInstall });
+	if (step.status === "exists") return null;
+	if (step.configMalformed) return null;
+
+	const globalInstall = await readGlobalInstall();
+	if (globalInstall.state === "installed") return null;
 
 	const { name, command, installCommand, forceInstallCommand } = aidePackage;
-	const former = await findFormerPackage();
-	if (former) {
+	if (globalInstall.state === "unchecked") {
 		throw new Error(
-			`You still have ${former} installed globally. It owns the ${command} command, so npm would refuse to install ${name}. Nothing was written. Run \`${forceInstallCommand}\` (this keeps ${former} installed, so other projects keep working), then run init again.`,
+			`Whether ${name} is installed globally could not be checked (${globalInstall.reason}). Nothing was written. Make sure \`npm root -g\` works in this terminal, then run init again.`,
+		);
+	}
+
+	if (globalInstall.formerName !== undefined) {
+		throw new Error(
+			`You still have ${globalInstall.formerName} installed globally. It owns the ${command} command, so npm would refuse to install ${name}. Nothing was written. Run \`${forceInstallCommand}\` (this keeps ${globalInstall.formerName} installed, so other projects keep working), then run init again.`,
 		);
 	}
 
 	write(`Installing ${name} globally: ${installCommand}`);
-	if (await installGlobalPackage(installCommand)) return;
+	if (await installGlobalPackage(installCommand)) return inspectGlobalRoot({ root: globalInstall.root });
 
 	throw new Error(
 		`${installCommand} failed, so ${name} is not installed globally. Nothing was written. Fix the install (for example, npm permissions or network) and run init again.`,

@@ -1,4 +1,4 @@
-import type { FrameworkType, HooksFilePlan, HooksSettingsFile, InitStep } from "@/types/index.js";
+import type { FrameworkType, HooksFilePlan, HooksSettingsFile, InitStep, ReadGlobalInstall } from "@/types/index.js";
 import planHooks from "@/service/install/shared/planHooks/index.js";
 
 const STEP_NAMES: Record<HooksSettingsFile, string> = {
@@ -34,22 +34,28 @@ function toStep(plan: HooksFilePlan): InitStep {
  * - `.gitignore` — `would-create` or `would-overwrite`, only when the project's root
  *   .gitignore does not already cover the local file.
  *
- * Two stop states plan nothing else: without a global install, one `would-skip` step
- * carries `globalPackage` and install-first `instructions`; a settings file that cannot
- * be parsed yields one `would-skip` step per such file with `configMalformed`.
+ * Three stop states plan nothing else: with the package `missing` globally, one
+ * `would-skip` step carries `globalPackage` and install-first `instructions`; when the
+ * global-install check could not run (`unchecked`), one `would-skip` step carries
+ * `globalPackage` and could-not-check `instructions` with no install command; a settings
+ * file that cannot be parsed yields one `would-skip` step per such file with
+ * `configMalformed`. The global-install answer is the call's shared one, read through
+ * `readGlobalInstall` and only for Claude.
  *
  * This function never writes to disk — `applySteps` writes on the consumer's call.
  */
 export default async function installHooks({
 	projectRoot,
 	framework,
+	readGlobalInstall,
 }: {
 	projectRoot: string;
 	framework: FrameworkType;
+	readGlobalInstall: ReadGlobalInstall;
 }): Promise<InitStep[]> {
 	if (framework !== "claude") return [];
 
-	const plan = await planHooks({ projectRoot });
+	const plan = await planHooks({ projectRoot, globalInstall: await readGlobalInstall() });
 
 	switch (plan.state) {
 		case "no-global-install":
@@ -61,6 +67,17 @@ export default async function installHooks({
 					filePath: plan.filePath,
 					globalPackage: plan.globalPackage,
 					instructions: `The aide server is not installed globally, so AIDE's hooks have nothing to run and none were planned. Run \`${plan.globalPackage.installCommand}\` via Bash, then apply the hooks category again. If the install fails, tell the user and write no hooks.`,
+				},
+			];
+		case "unchecked":
+			return [
+				{
+					name: STEP_NAMES.local,
+					status: "would-skip",
+					category: "hooks",
+					filePath: plan.filePath,
+					globalPackage: plan.globalPackage,
+					instructions: `Whether the aide server is installed globally could not be checked (${plan.globalPackage.reason}), so AIDE's hooks were not planned and nothing in this category is written. Tell the user; a later call checks again.`,
 				},
 			];
 		case "malformed":

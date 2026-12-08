@@ -19,13 +19,13 @@ outcomes:
     - Each call reaches the tool it names with the agent's arguments unchanged, and that tool's answer, refusals included, comes back as the reply.
     - The server identifies itself to the connecting agent with the package's own name and version.
     - The package's terminal commands run without loading the server or any tool.
-    - At startup, when the project's installed aide-observer skill still calls the removed observer tool names, the server's instructions tell the agent to run aide_upgrade for skills, agents, methodology-docs and version-metadata before running /aide, then start a new session. Otherwise the server sends no note.
+    - At startup, when the project's installed aide-observer skill still calls the removed observer tool names, the server's instructions tell the agent, before running /aide, to run the aide-upgrade skill to its end, since it owns the categories, the per-category consent and the upgrader step, then ask the user to start a new session. That note names no tool or category list and says the old skill's stop for missing observer tools does not apply while upgrading; otherwise the server sends no note.
     - Each aide tool call the server answers, refusals included, is counted for usage telemetry by tool name, with the connecting agent's kind counted once per server start, and its reply goes out exactly as it would without counting. When the server sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, it turns the per-user telemetry setting off.
   undesired:
     - A tool or choice the package accepts missing from the advertisement, or one advertised that the tool refuses or the package no longer offers, such as a removed observer tool name.
     - A call is routed to the wrong tool, or its arguments are dropped, renamed or altered on the way.
     - A tool's refusal reaches the agent looking like a success, so the agent carries on as if the work was done.
     - A terminal command is slowed because it pulls in the server and every tool it advertises.
-    - An upgrade note sent to a project whose installed skill is current, or missed for one whose skill still calls the removed names, because it was judged from recorded upgrade history instead of that skill.
+    - An upgrade note sent to a project whose installed skill is current, or missed for one whose skill still calls the removed names, because it was judged from recorded upgrade history instead of that skill. A note that sends the agent to call aide_upgrade directly, lists categories itself, or takes one yes for several categories.
     - A reply delayed, changed or failed because counting was slow or broke, or anything telemetry-related, notice included, written to the server's output stream the agent reads.
 ---

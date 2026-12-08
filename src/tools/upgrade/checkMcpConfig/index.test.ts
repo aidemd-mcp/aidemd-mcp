@@ -1,28 +1,36 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Mock } from "vitest";
+import type { GlobalInstall, ReadGlobalInstall } from "@/types/index.js";
 
 vi.mock("node:fs/promises", () => ({
 	readFile: vi.fn(),
 }));
 
-vi.mock("@/service/install/shared/checkGlobalPackage/index.js", () => ({
-	default: vi.fn(),
-}));
-
-vi.mock("@/service/install/shared/findFormerPackage/index.js", () => ({
-	default: vi.fn(),
-}));
-
 import { readFile } from "node:fs/promises";
-import checkGlobalPackage from "@/service/install/shared/checkGlobalPackage/index.js";
-import findFormerPackage from "@/service/install/shared/findFormerPackage/index.js";
 import checkMcpConfig from "./index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import { mcpEntry } from "@/service/install/wireMcp/index.js";
 
 const mockReadFile = readFile as Mock;
-const mockCheckGlobalPackage = checkGlobalPackage as Mock;
-const mockFindFormerPackage = findFormerPackage as Mock;
+const readGlobalInstall = vi.fn<ReadGlobalInstall>();
+
+const INSTALLED: GlobalInstall = { state: "installed", entry: "/global/aidemd-mcp/dist/index.js" };
+const MISSING: GlobalInstall = { state: "missing", root: "/global", installCommand: aidePackage.installCommand };
+const UNCHECKED: GlobalInstall = { state: "unchecked", reason: "npm could not be run" };
+
+/** The missing answer with a former AIDE package in the way: the force install command. */
+function missingWithFormer(formerName: string): GlobalInstall {
+	return { state: "missing", root: "/global", installCommand: aidePackage.forceInstallCommand, formerName };
+}
+
+/** Sets the one global-install answer the shared reader gives this call. */
+function answer(globalInstall: GlobalInstall): void {
+	readGlobalInstall.mockResolvedValue(globalInstall);
+}
+
+function run(targetVersion?: string): ReturnType<typeof checkMcpConfig> {
+	return checkMcpConfig({ mcpConfigPath: MCP_PATH, targetVersion, readGlobalInstall });
+}
 
 const MCP_PATH = "/project/.mcp.json";
 const GLOBAL_ENTRY = mcpEntry();
@@ -33,7 +41,9 @@ const LEGACY_KEY_PIN =
 const PKG = aidePackage.name;
 
 function globalPackage(installed: boolean) {
-	return { name: PKG, installed, installCommand: aidePackage.installCommand };
+	return installed
+		? { name: PKG, state: "installed" as const }
+		: { name: PKG, state: "missing" as const, installCommand: aidePackage.installCommand };
 }
 
 function configWith(entry: { command: unknown; args: unknown }, key = "aide"): string {
@@ -48,8 +58,7 @@ function enoent(): NodeJS.ErrnoException {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	mockCheckGlobalPackage.mockResolvedValue(false);
-	mockFindFormerPackage.mockResolvedValue(undefined);
+	answer(MISSING);
 });
 
 describe("checkMcpConfig", () => {
@@ -59,22 +68,21 @@ describe("checkMcpConfig", () => {
 		});
 
 		it("returns status 'missing' with category 'mcp' and the filePath", async () => {
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("missing");
 			expect(result.category).toBe("mcp");
 			expect(result.filePath).toBe(MCP_PATH);
 		});
 
 		it("prescribes the global entry under the 'aide' key", async () => {
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.globalSwitch).toBeUndefined();
 		});
 
-		it.each([true, false])("reports globalPackage with installed %s", async (installed) => {
-			mockCheckGlobalPackage.mockResolvedValue(installed);
-			const result = await checkMcpConfig(MCP_PATH);
-			expect(mockCheckGlobalPackage).toHaveBeenCalledWith(PKG);
+		it.each([true, false])("reports globalPackage for installed %s", async (installed) => {
+			answer(installed ? INSTALLED : MISSING);
+			const result = await run();
 			expect(result.globalPackage).toEqual(globalPackage(installed));
 		});
 	});
@@ -84,12 +92,12 @@ describe("checkMcpConfig", () => {
 			mockReadFile.mockResolvedValue("{ this is not json }");
 		});
 
-		it("returns status 'malformed' with no prescription, canonicalContent or npm check", async () => {
-			const result = await checkMcpConfig(MCP_PATH);
+		it("returns status 'malformed' with no prescription, canonicalContent or global-install read", async () => {
+			const result = await run();
 			expect(result.status).toBe("malformed");
 			expect(result.prescription).toBeUndefined();
 			expect(result.canonicalContent).toBeUndefined();
-			expect(mockCheckGlobalPackage).not.toHaveBeenCalled();
+			expect(readGlobalInstall).not.toHaveBeenCalled();
 		});
 	});
 
@@ -100,9 +108,9 @@ describe("checkMcpConfig", () => {
 			["no mcpServers", JSON.stringify({})],
 			["non-object aide entry", JSON.stringify({ mcpServers: { aide: "nope" } })],
 		])("%s differs with a global prescription and globalPackage", async (_label, content) => {
-			mockCheckGlobalPackage.mockResolvedValue(true);
+			answer(INSTALLED);
 			mockReadFile.mockResolvedValue(content);
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("differs");
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.globalPackage).toEqual(globalPackage(true));
@@ -124,34 +132,34 @@ describe("checkMcpConfig", () => {
 		}
 
 		it.each(prescribed)("%s tells the agent to install first when the package is missing", async (label, status) => {
-			mockCheckGlobalPackage.mockResolvedValue(false);
+			answer(MISSING);
 			stage(label);
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe(status);
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.instructions).toBe(INSTALL_FIRST);
 		});
 
 		it.each(prescribed)("%s carries no instructions when the package is installed", async (label, status) => {
-			mockCheckGlobalPackage.mockResolvedValue(true);
+			answer(INSTALLED);
 			stage(label);
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe(status);
 			expect(result).not.toHaveProperty("instructions");
 		});
 
 		it("gives a non-canonical aidemd-mcp prescription no install instruction", async () => {
-			mockCheckGlobalPackage.mockResolvedValue(false);
+			answer(MISSING);
 			mockReadFile.mockResolvedValue(configWith({ command: "aidemd-mcp", args: ["--root", "x"] }));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result).not.toHaveProperty("instructions");
 		});
 
 		it("gives an npx globalSwitch no install instruction", async () => {
-			mockCheckGlobalPackage.mockResolvedValue(false);
+			answer(MISSING);
 			mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", PKG] }));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.globalSwitch).toBeDefined();
 			expect(result).not.toHaveProperty("instructions");
 		});
@@ -161,50 +169,45 @@ describe("checkMcpConfig", () => {
 		const FORCE = "npm i -g --force @aidemd-mcp/aidemd-mcp";
 		const FORCE_FIRST = `The aide server is not installed globally. Run \`${FORCE}\` via Bash before merging this prescription. If the install fails, tell the user and do not merge the entry.`;
 
-		beforeEach(() => {
-			mockCheckGlobalPackage.mockResolvedValue(false);
-		});
-
 		it.each(["@aidemd-mcp/aidemd", "@aidemd-mcp/server"])(
 			"missing file hands out the force command when %s is installed",
 			async (former) => {
-				mockFindFormerPackage.mockResolvedValue(former);
+				answer(missingWithFormer(former));
 				mockReadFile.mockRejectedValue(enoent());
-				const result = await checkMcpConfig(MCP_PATH);
-				expect(result.globalPackage?.installCommand).toBe(FORCE);
-				expect(result.globalPackage?.installCommand).toBe(aidePackage.forceInstallCommand);
+				const result = await run();
+				expect(result.globalPackage).toMatchObject({ installCommand: FORCE });
+				expect(aidePackage.forceInstallCommand).toBe(FORCE);
 				expect(result.instructions).toBe(FORCE_FIRST);
 			},
 		);
 
 		it("absent entry hands out the force command and quotes it in the instructions", async () => {
-			mockFindFormerPackage.mockResolvedValue("@aidemd-mcp/aidemd");
+			answer(missingWithFormer("@aidemd-mcp/aidemd"));
 			mockReadFile.mockResolvedValue(JSON.stringify({ mcpServers: {} }));
-			const result = await checkMcpConfig(MCP_PATH);
-			expect(result.globalPackage?.installCommand).toBe(FORCE);
+			const result = await run();
+			expect(result.globalPackage).toMatchObject({ installCommand: FORCE });
 			expect(result.instructions).toBe(FORCE_FIRST);
 		});
 
 		it.each(["@aidemd-mcp/aidemd", "@aidemd-mcp/server"])(
 			"npx entry without a target hands out the force command when %s is installed",
 			async (former) => {
-				mockFindFormerPackage.mockResolvedValue(former);
+				answer(missingWithFormer(former));
 				mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", former] }));
-				const result = await checkMcpConfig(MCP_PATH);
+				const result = await run();
 				expect(result.globalSwitch).toEqual({
 					key: "aide",
 					name: aidePackage.name,
-					installed: false,
+					state: "missing",
 					installCommand: FORCE,
 				});
 			},
 		);
 
-		it("keeps the plain command when the current package is installed", async () => {
-			mockCheckGlobalPackage.mockResolvedValue(true);
-			mockFindFormerPackage.mockResolvedValue("@aidemd-mcp/aidemd");
+		it("shows no install command when the current package is installed", async () => {
+			answer(INSTALLED);
 			mockReadFile.mockRejectedValue(enoent());
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.globalPackage).toEqual(globalPackage(true));
 		});
 	});
@@ -223,9 +226,9 @@ describe("checkMcpConfig", () => {
 		]);
 
 		it.each(entries)("%s under 'aide' reports a globalSwitch and no prescription", async (_label, entry) => {
-			mockCheckGlobalPackage.mockResolvedValue(true);
+			answer(INSTALLED);
 			mockReadFile.mockResolvedValue(configWith(entry));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("differs");
 			expect(result.globalSwitch).toEqual({ key: "aide", ...globalPackage(true) });
 			expect(result.prescription).toBeUndefined();
@@ -234,7 +237,7 @@ describe("checkMcpConfig", () => {
 
 		it.each(entries)("%s under 'aidemd-mcp' reports globalSwitch.key 'aidemd-mcp'", async (_label, entry) => {
 			mockReadFile.mockResolvedValue(configWith(entry, "aidemd-mcp"));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("differs");
 			expect(result.globalSwitch?.key).toBe("aidemd-mcp");
 			expect(result.prescription).toBeUndefined();
@@ -242,21 +245,21 @@ describe("checkMcpConfig", () => {
 
 		it("reports a globalSwitch for a former-name npx entry and no pinMove", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", "@aidemd-mcp/server@0.20.6"] }));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("differs");
 			expect(result.globalSwitch).toEqual({
 				key: "aide",
 				name: aidePackage.name,
-				installed: false,
+				state: "missing",
 				installCommand: aidePackage.installCommand,
 			});
 			expect(result.pinMove).toBeUndefined();
 		});
 
-		it.each([true, false])("globalSwitch.installed mirrors the npm check (%s)", async (installed) => {
-			mockCheckGlobalPackage.mockResolvedValue(installed);
+		it.each([true, false])("globalSwitch.state mirrors the global-install answer (installed %s)", async (installed) => {
+			answer(installed ? INSTALLED : MISSING);
 			mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", spec] }));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.globalSwitch).toEqual({ key: "aide", ...globalPackage(installed) });
 		});
 
@@ -269,20 +272,20 @@ describe("checkMcpConfig", () => {
 					},
 				}),
 			);
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.globalSwitch?.key).toBe("aide");
 		});
 	});
 
 	describe("global aidemd-mcp entries", () => {
-		it.each(["aide", "aidemd-mcp"])("a canonical entry under '%s' matches without the npm check", async (key) => {
+		it.each(["aide", "aidemd-mcp"])("a canonical entry under '%s' matches without reading the global install", async (key) => {
 			mockReadFile.mockResolvedValue(configWith(GLOBAL_ENTRY, key));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("matches");
 			expect(result.prescription).toBeUndefined();
 			expect(result.globalSwitch).toBeUndefined();
 			expect(result.tip).toBeUndefined();
-			expect(mockCheckGlobalPackage).not.toHaveBeenCalled();
+			expect(readGlobalInstall).not.toHaveBeenCalled();
 		});
 
 		it("matches an absolute-path cmd shim and carries the tip", async () => {
@@ -292,7 +295,7 @@ describe("checkMcpConfig", () => {
 					args: ["/c", "C:\\Users\\x\\AppData\\Roaming\\npm\\aidemd-mcp.cmd"],
 				}),
 			);
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("matches");
 			expect(result.prescription).toBeUndefined();
 			expect(result.tip).toBe(PATH_TIP);
@@ -300,14 +303,14 @@ describe("checkMcpConfig", () => {
 
 		it("matches a POSIX absolute path and carries the tip", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "/usr/local/bin/aidemd-mcp", args: [] }));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("matches");
 			expect(result.tip).toBe(PATH_TIP);
 		});
 
 		it("differs with extra args, prescribing global", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "aidemd-mcp", args: ["--root", "x"] }));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("differs");
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.globalSwitch).toBeUndefined();
@@ -322,12 +325,12 @@ describe("checkMcpConfig", () => {
 			["malformed command", { command: 42, args: [] }],
 		])("%s matches with no prescription and no tip", async (_label, entry) => {
 			mockReadFile.mockResolvedValue(configWith(entry));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("matches");
 			expect(result.prescription).toBeUndefined();
 			expect(result.globalSwitch).toBeUndefined();
 			expect(result.tip).toBeUndefined();
-			expect(mockCheckGlobalPackage).not.toHaveBeenCalled();
+			expect(readGlobalInstall).not.toHaveBeenCalled();
 		});
 	});
 
@@ -344,14 +347,14 @@ describe("checkMcpConfig", () => {
 
 		it("matches with no prescription when a legacy brain launcher sits next to the global aide entry", async () => {
 			mockReadFile.mockResolvedValue(configWithBrain(GLOBAL_ENTRY, LEGACY_BRAIN));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("matches");
 			expect(result.prescription).toBeUndefined();
 		});
 
 		it("switches the aide key, never brain, when the aide entry is npx", async () => {
 			mockReadFile.mockResolvedValue(configWithBrain({ command: "npx", args: ["-y", PKG] }, LEGACY_BRAIN));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("differs");
 			expect(result.globalSwitch?.key).toBe("aide");
 			expect(result.prescription).toBeUndefined();
@@ -359,7 +362,7 @@ describe("checkMcpConfig", () => {
 
 		it("matches with no prescription for a global mcpvault brain entry next to a global aide entry", async () => {
 			mockReadFile.mockResolvedValue(configWithBrain(GLOBAL_ENTRY, GLOBAL_BRAIN));
-			const result = await checkMcpConfig(MCP_PATH);
+			const result = await run();
 			expect(result.status).toBe("matches");
 			expect(result.prescription).toBeUndefined();
 		});
@@ -385,7 +388,7 @@ describe("checkMcpConfig", () => {
 			])("%s reports a pinMove and no prescription or globalSwitch", async (_label, args, from) => {
 				for (const [, entry] of forms(args)) {
 					mockReadFile.mockResolvedValue(configWith(entry));
-					const result = await checkMcpConfig(MCP_PATH, TARGET);
+					const result = await run(TARGET);
 					expect(result.status).toBe("differs");
 					expect(result.pinMove).toEqual({ from, to: TARGET });
 					expect(result.prescription).toBeUndefined();
@@ -401,7 +404,7 @@ describe("checkMcpConfig", () => {
 			])("%s matches with no pinMove", async (_label, args) => {
 				for (const [, entry] of forms(args)) {
 					mockReadFile.mockResolvedValue(configWith(entry));
-					const result = await checkMcpConfig(MCP_PATH, TARGET);
+					const result = await run(TARGET);
 					expect(result.status).toBe("matches");
 					expect(result.pinMove).toBeUndefined();
 					expect(result.prescription).toBeUndefined();
@@ -427,7 +430,7 @@ describe("checkMcpConfig", () => {
 				async (former, _label, spec, from) => {
 					for (const [, entry] of forms(["-y", spec])) {
 						mockReadFile.mockResolvedValue(configWith(entry));
-						const result = await checkMcpConfig(MCP_PATH, TARGET);
+						const result = await run(TARGET);
 						expect(result.status).toBe("differs");
 						expect(result.pinMove).toEqual({ from, to: TARGET });
 						expect(result.tip).toBe(
@@ -442,7 +445,7 @@ describe("checkMcpConfig", () => {
 
 			it.each(FORMER_NAMES)("%s without -y also moves to the current name", async (former) => {
 				mockReadFile.mockResolvedValue(configWith({ command: "npx", args: [`${former}@0.0.1`] }));
-				const result = await checkMcpConfig(MCP_PATH, TARGET);
+				const result = await run(TARGET);
 				expect(result.status).toBe("differs");
 				expect(result.pinMove).toEqual({ from: "0.0.1", to: TARGET });
 			});
@@ -450,7 +453,7 @@ describe("checkMcpConfig", () => {
 			it.each(FORMER_NAMES)("%s without a targetVersion reports a globalSwitch for the current name", async (former) => {
 				for (const args of [["-y", former], ["-y", `${former}@0.20.6`]]) {
 					mockReadFile.mockResolvedValue(configWith({ command: "npx", args }));
-					const result = await checkMcpConfig(MCP_PATH);
+					const result = await run();
 					expect(result.status).toBe("differs");
 					expect(result.globalSwitch?.name).toBe(PKG);
 					expect(result.pinMove).toBeUndefined();
@@ -460,7 +463,7 @@ describe("checkMcpConfig", () => {
 			it("no result string spells the pin of the old package", async () => {
 				for (const former of FORMER_NAMES) {
 					mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", `${former}@0.0.1`] }));
-					const result = await checkMcpConfig(MCP_PATH, TARGET);
+					const result = await run(TARGET);
 					// "@aidemd-mcp/aidemd" is a string prefix of the current name, so the boundary is the "@" of a version pin.
 					expect(JSON.stringify(result)).not.toContain("@aidemd-mcp/aidemd@");
 				}
@@ -469,7 +472,7 @@ describe("checkMcpConfig", () => {
 
 		it("matches a pin ahead of the target and does not move it", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", `${PKG}@99.0.0`] }));
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("matches");
 			expect(result.pinMove).toBeUndefined();
 		});
@@ -479,7 +482,7 @@ describe("checkMcpConfig", () => {
 			["a -p flag", ["-p", `${PKG}@0.0.1`, "aidemd-mcp"]],
 		])("reports instructions for an unlocatable pin (%s)", async (_label, args) => {
 			mockReadFile.mockResolvedValue(configWith({ command: "npx", args }));
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("differs");
 			expect(result.instructions).toBe(UNLOCATABLE);
 			expect(result.prescription).toBeUndefined();
@@ -488,7 +491,7 @@ describe("checkMcpConfig", () => {
 
 		it("matches a bare global entry with no pinMove", async () => {
 			mockReadFile.mockResolvedValue(configWith(GLOBAL_ENTRY));
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("matches");
 			expect(result.pinMove).toBeUndefined();
 			expect(result.tip).toBeUndefined();
@@ -498,7 +501,7 @@ describe("checkMcpConfig", () => {
 			mockReadFile.mockResolvedValue(
 				configWith({ command: "cmd", args: ["/c", "C:\\Users\\x\\AppData\\Roaming\\npm\\aidemd-mcp.cmd"] }),
 			);
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("matches");
 			expect(result.tip).toBe(PATH_TIP);
 			expect(result.pinMove).toBeUndefined();
@@ -506,7 +509,7 @@ describe("checkMcpConfig", () => {
 
 		it("differs prescribing global for aidemd-mcp with extra args", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "aidemd-mcp", args: ["--root", "x"] }));
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("differs");
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.pinMove).toBeUndefined();
@@ -514,14 +517,14 @@ describe("checkMcpConfig", () => {
 
 		it("matches a custom entry with no pinMove", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "node", args: ["dist/index.js"] }));
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("matches");
 			expect(result.pinMove).toBeUndefined();
 		});
 
 		it("keeps the global prescription when the file is missing", async () => {
 			mockReadFile.mockRejectedValue(enoent());
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("missing");
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.globalPackage).toEqual(globalPackage(false));
@@ -530,7 +533,7 @@ describe("checkMcpConfig", () => {
 
 		it("keeps the global prescription when the aide entry is missing", async () => {
 			mockReadFile.mockResolvedValue(JSON.stringify({ mcpServers: {} }));
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("differs");
 			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
 			expect(result.pinMove).toBeUndefined();
@@ -540,7 +543,7 @@ describe("checkMcpConfig", () => {
 			mockReadFile.mockResolvedValue(
 				configWith({ command: "npx", args: ["-y", `${PKG}@0.0.1`] }, "aidemd-mcp"),
 			);
-			const result = await checkMcpConfig(MCP_PATH, TARGET);
+			const result = await run(TARGET);
 			expect(result.status).toBe("differs");
 			expect(result.instructions).toBe(LEGACY_KEY_PIN);
 			expect(result.pinMove).toBeUndefined();
@@ -548,15 +551,15 @@ describe("checkMcpConfig", () => {
 			expect(result.globalSwitch).toBeUndefined();
 		});
 
-		it("does not run the npm check for an npx entry with a target", async () => {
+		it("does not read the global install for an npx entry with a target", async () => {
 			mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", `${PKG}@0.0.1`] }));
-			await checkMcpConfig(MCP_PATH, TARGET);
-			expect(mockCheckGlobalPackage).not.toHaveBeenCalled();
+			await run(TARGET);
+			expect(readGlobalInstall).not.toHaveBeenCalled();
 		});
 
 		it("never writes to disk", async () => {
 			mockReadFile.mockResolvedValue(configWith(GLOBAL_ENTRY));
-			await checkMcpConfig(MCP_PATH, TARGET);
+			await run(TARGET);
 			expect(mockReadFile).toHaveBeenCalledOnce();
 		});
 	});
@@ -564,9 +567,51 @@ describe("checkMcpConfig", () => {
 	describe("no filesystem writes occur", () => {
 		it("never writes to disk", async () => {
 			mockReadFile.mockResolvedValue(configWith(GLOBAL_ENTRY));
-			await checkMcpConfig(MCP_PATH);
+			await run();
 			// readFile was called once; module does not import writeFile
 			expect(mockReadFile).toHaveBeenCalledOnce();
+		});
+	});
+
+	describe("the global-install check could not run (unchecked)", () => {
+		const UNCHECKED_PACKAGE = { name: PKG, state: "unchecked", reason: "npm could not be run" };
+		const DO_NOT_MERGE =
+			"Whether the aide server is installed globally could not be checked (npm could not be run), so this entry may name a command this machine lacks. Do not merge it now: tell the user, and merge it only after a later call reports the package installed.";
+		const NOT_OFFERED =
+			"Whether the aide server is installed globally could not be checked (npm could not be run), so the switch to the global command is not offered now. Leave the entry as it is and tell the user; a later aide_upgrade checks again.";
+
+		beforeEach(() => {
+			answer(UNCHECKED);
+		});
+
+		it.each([
+			["missing file", "missing"],
+			["config with no aide key", "differs"],
+		] as const)("%s keeps its drift status and prescription but holds the merge back with no install command", async (label, status) => {
+			if (label === "missing file") mockReadFile.mockRejectedValue(enoent());
+			else mockReadFile.mockResolvedValue(JSON.stringify({ mcpServers: {} }));
+			const result = await run();
+			expect(result.status).toBe(status);
+			expect(result.prescription).toEqual({ key: "aide", entry: GLOBAL_ENTRY });
+			expect(result.globalPackage).toEqual(UNCHECKED_PACKAGE);
+			expect(result.instructions).toBe(DO_NOT_MERGE);
+			expect(result.instructions).not.toContain("npm i");
+		});
+
+		it("an npx entry reports globalSwitch.state unchecked with the not-offered instructions", async () => {
+			mockReadFile.mockResolvedValue(configWith({ command: "npx", args: ["-y", PKG] }));
+			const result = await run();
+			expect(result.status).toBe("differs");
+			expect(result.globalSwitch).toEqual({ key: "aide", ...UNCHECKED_PACKAGE });
+			expect(result.instructions).toBe(NOT_OFFERED);
+			expect(result.instructions).not.toContain("npm i");
+		});
+
+		it("a canonical global entry matches and never reads the answer", async () => {
+			mockReadFile.mockResolvedValue(configWith(GLOBAL_ENTRY));
+			const result = await run();
+			expect(result.status).toBe("matches");
+			expect(readGlobalInstall).not.toHaveBeenCalled();
 		});
 	});
 });

@@ -17,6 +17,7 @@ import scaffoldReadme from "./scaffoldReadme/index.js";
 import planSessionRecord from "./planSessionRecord/index.js";
 import installReference from "./reference/index.js";
 import compareBytes from "./shared/compareBytes/index.js";
+import shareGlobalInstall from "./shared/shareGlobalInstall/index.js";
 
 /**
  * Plan the brain-layer scaffolding for the given integration and return the two
@@ -73,7 +74,9 @@ export const InitInput = z.object({
  * path, and conventional path — returned as interview material for the agent;
  * they never influence the brain plan. The aide MCP step prescribes the global
  * entry (bare `aidemd-mcp`, no args) and carries `globalPackage` so the agent
- * installs the package globally before writing the entry.
+ * installs the package globally before writing the entry. The global-install
+ * check runs at most once per call: `init` creates one shared reader and the mcp
+ * and hooks categories both read their answer from it, so they never disagree.
  *
  * @param root - Server working directory (from --root CLI arg or cwd).
  * @param framework - Optional framework override.
@@ -88,6 +91,9 @@ export default async function init(
 	const config = await detectFramework(projectRoot, framework);
 	const brainHints = await resolveBrainHints(projectRoot);
 
+	// One reader for the whole call: the mcp and hooks categories share one global-install answer, and a call that needs none never asks npm.
+	const readGlobalInstall = shareGlobalInstall();
+
 	// Collect planning steps from each helper. Order follows the spec's category
 	// list: methodology (pointer, docs, versions.json, session record), reference (the tool and hook pages, a category of its own),
 	// agents, skills, mcp, brain, ide, hooks (Claude Code only), then the readme. The session record step is content-free: it
@@ -97,7 +103,7 @@ export default async function init(
 	const agentSteps = await installAgents(join(projectRoot, config.agentDir));
 	const skillSteps = await installSkills(join(projectRoot, config.skillDir));
 	const aideTreeSteps = await installAideTree(projectRoot);
-	const mcpStep = await wireMcp(join(projectRoot, config.mcpConfigPath));
+	const mcpStep = await wireMcp({ mcpConfigPath: join(projectRoot, config.mcpConfigPath), readGlobalInstall });
 
 	// The brain category is always planned. The brain config step is presence-only
 	// (an existing .aide/config/brain.aide is never overwritten) and carries only the
@@ -126,7 +132,7 @@ export default async function init(
 	const referenceSteps = await installReference({ projectRoot, docHubDir: config.docHubDir });
 
 	const zedStep = await configureZed(projectRoot);
-	const hookSteps = await installHooks({ projectRoot, framework: config.framework });
+	const hookSteps = await installHooks({ projectRoot, framework: config.framework, readGlobalInstall });
 	const readmeStep = await scaffoldReadme(projectRoot);
 
 	const steps = [

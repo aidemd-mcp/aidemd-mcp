@@ -12,6 +12,7 @@ import type {
 import detectFramework from "@/service/install/detectFramework/index.js";
 import { readCanonicalDoc, listMethodologyDocs, listAgents, listSkills } from "@/service/install/initContent/index.js";
 import scaffoldReadme from "@/service/install/scaffoldReadme/index.js";
+import shareGlobalInstall from "@/service/install/shared/shareGlobalInstall/index.js";
 import resolveProjectRoot from "./resolveProjectRoot/index.js";
 import compareFile from "./compareFile/index.js";
 import spliceStub from "./spliceStub/index.js";
@@ -131,7 +132,8 @@ function buildCategoryResult(
  *
  * `targetVersion`, when given, is the version a local aide entry's pin is
  * judged against (normally `aide_info`'s `behind.latest`); detection stays
- * read-only.
+ * read-only. Every category of one summary or apply shares one answer on the
+ * global install, so the mcp and hooks categories never disagree.
  */
 export default async function upgrade(
 	root: string,
@@ -141,6 +143,9 @@ export default async function upgrade(
 ): Promise<UpgradeResult> {
 	const projectRoot = resolveProjectRoot(root, path);
 	const config = await detectFramework(projectRoot, framework);
+
+	// One reader for the whole call: the mcp and hooks categories share one global-install answer, and a call that needs none never asks npm.
+	const readGlobalInstall = shareGlobalInstall();
 
 	const docHubAbsolute = join(projectRoot, config.docHubDir);
 	const agentDirAbsolute = join(projectRoot, config.agentDir);
@@ -221,7 +226,7 @@ export default async function upgrade(
 	const retiredResults = await checkRetiredFiles({ projectRoot, config });
 
 	// ── g. MCP config ────────────────────────────────────────────────────────
-	const mcpResult = await checkMcpConfig(join(projectRoot, config.mcpConfigPath), targetVersion);
+	const mcpResult = await checkMcpConfig({ mcpConfigPath: join(projectRoot, config.mcpConfigPath), targetVersion, readGlobalInstall });
 
 	// ── h. IDE config ────────────────────────────────────────────────────────
 	const zedResult = await checkZedConfig(projectRoot);
@@ -249,7 +254,7 @@ export default async function upgrade(
 	const brainResult = await checkBrainConfig(projectRoot);
 
 	// ── k. Claude Code hooks ────────────────────────────────────────────────
-	const hooksResults = await checkHooksConfig({ projectRoot, framework: config.framework });
+	const hooksResults = await checkHooksConfig({ projectRoot, framework: config.framework, readGlobalInstall });
 
 	// ── Assemble categories ──────────────────────────────────────────────────
 	const categories: UpgradeCategoryResult[] = [

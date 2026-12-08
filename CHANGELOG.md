@@ -6,6 +6,15 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Fixed
+
+- The note the server sends when a project's skills still call the old observer tools now tells the agent only to run the `aide-upgrade` skill to its end, then start a new session. It no longer sends the agent to call `aide_upgrade` directly for a partial list of categories with one yes, which skipped the per-category questions, the `reference` and `retired` categories and the `aide-upgrader` step.
+- When npm is missing, slow or gives no answer, `aide_upgrade`, `aide_init`, `aidemd-mcp init` and `aide_info` no longer call the aide server "not installed globally" or tell you to reinstall it. The check is reported as unchecked, with no drift and no install command. A server running from the global install no longer asks npm at all, and each call asks npm at most once, so the MCP and hooks categories can no longer disagree.
+
+### Changed
+
+- `globalPackage` and `globalSwitch` in `aide_init` and `aide_upgrade` results carry `state` (`installed`, `missing` or `unchecked`) instead of `installed`.
+
 ## [0.26.0] - 2026-12-07
 
 ### Added

@@ -28,7 +28,8 @@ The agent walks the categories one at a time, in this order: methodology, refere
 
 ## Exceptions
 
-- **MCP:** the tool returns the entry to add; the agent merges it into the existing config. When the aide package is not installed globally, the step says to install it first, and nothing is merged if the install fails.
+- **MCP:** the tool returns the entry to add; the agent merges it into the existing config. When the aide package is missing from the global install (`globalPackage.state` is `missing`), the step says to install it first, and nothing is merged if the install fails. When the check could not run (`unchecked`), the step says not to merge yet and names no install command.
+- **Hooks:** when the global-install check could not run, nothing is written and the step says so, with no install command.
 - **Brain:** the tool creates `.aide/config/brain.aide` only when it is absent, never over an existing one. Sections are added and migrated through `aide-brain config`.
 - **Session record:** the tool never writes it; its step tells the agent to call `aide_scaffold` with type `session`.
 - **VS Code:** returns a command for the agent to run.

@@ -831,7 +831,11 @@ describe("upgrade — targetVersion forwarding", () => {
 
 		await upgrade(tempDir, undefined, undefined, "0.13.1");
 
-		expect(vi.mocked(checkMcpConfig)).toHaveBeenCalledWith(join(tempDir, ".mcp.json"), "0.13.1");
+		expect(vi.mocked(checkMcpConfig)).toHaveBeenCalledWith({
+			mcpConfigPath: join(tempDir, ".mcp.json"),
+			targetVersion: "0.13.1",
+			readGlobalInstall: expect.any(Function),
+		});
 	});
 
 	it("passes undefined to checkMcpConfig when no target is named", async () => {
@@ -839,7 +843,33 @@ describe("upgrade — targetVersion forwarding", () => {
 
 		await upgrade(tempDir);
 
-		expect(vi.mocked(checkMcpConfig)).toHaveBeenCalledWith(join(tempDir, ".mcp.json"), undefined);
+		expect(vi.mocked(checkMcpConfig)).toHaveBeenCalledWith({
+			mcpConfigPath: join(tempDir, ".mcp.json"),
+			targetVersion: undefined,
+			readGlobalInstall: expect.any(Function),
+		});
+	});
+});
+
+describe("upgrade — one global-install reader per call", () => {
+	it("hands checkMcpConfig and checkHooksConfig the identical reader", async () => {
+		wireDefaultMocks();
+
+		await upgrade(tempDir);
+
+		const { readGlobalInstall: mcpReader } = vi.mocked(checkMcpConfig).mock.calls[0]![0];
+		const { readGlobalInstall: hooksReader } = vi.mocked(checkHooksConfig).mock.calls[0]![0];
+		expect(mcpReader).toBe(hooksReader);
+	});
+
+	it("creates a new reader for each upgrade call", async () => {
+		wireDefaultMocks();
+
+		await upgrade(tempDir);
+		await upgrade(tempDir);
+
+		const readers = vi.mocked(checkMcpConfig).mock.calls.map(([input]) => input.readGlobalInstall);
+		expect(readers[0]).not.toBe(readers[1]);
 	});
 });
 
@@ -1001,7 +1031,11 @@ describe("upgrade — hooks category", () => {
 
 		expect(result.categories.map((c) => c.category).slice(-2)).toEqual(["brain", "hooks"]);
 		expect(findCategory(result, "hooks")!.summary.differs).toBe(1);
-		expect(vi.mocked(checkHooksConfig)).toHaveBeenCalledWith({ projectRoot: tempDir, framework: "claude" });
+		expect(vi.mocked(checkHooksConfig)).toHaveBeenCalledWith({
+			projectRoot: tempDir,
+			framework: "claude",
+			readGlobalInstall: expect.any(Function),
+		});
 	});
 
 	it("reports an empty hooks category for a framework without hooks", async () => {
@@ -1011,7 +1045,11 @@ describe("upgrade — hooks category", () => {
 		const result = await upgrade(tempDir);
 
 		expect(findCategory(result, "hooks")!.summary.total).toBe(0);
-		expect(vi.mocked(checkHooksConfig)).toHaveBeenCalledWith({ projectRoot: tempDir, framework: "cursor" });
+		expect(vi.mocked(checkHooksConfig)).toHaveBeenCalledWith({
+			projectRoot: tempDir,
+			framework: "cursor",
+			readGlobalInstall: expect.any(Function),
+		});
 	});
 
 	it("accepts hooks as an input category", () => {

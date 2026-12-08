@@ -1,9 +1,7 @@
 import { join } from "node:path";
-import type { HooksCategoryPlan, HooksFilePlan } from "@/types/index.js";
-import aidePackage from "../aidePackage/index.js";
-import chooseInstallCommand from "../chooseInstallCommand/index.js";
+import type { GlobalInstall, HooksCategoryPlan, HooksFilePlan } from "@/types/index.js";
+import describeGlobalPackage from "../describeGlobalPackage/index.js";
 import ignoreLocal from "./ignoreLocal/index.js";
-import locateEntry from "./locateEntry/index.js";
 import mergeLocal from "./mergeLocal/index.js";
 import readOptional from "./shared/readOptional/index.js";
 import stripProject from "./stripProject/index.js";
@@ -18,27 +16,34 @@ import stripProject from "./stripProject/index.js";
  * of git when the project's root `.gitignore` does not already cover it. Reads only; never writes. Consumers map the result: `installHooks` to
  * init steps, upgrade's `checkHooksConfig` to upgrade results.
  *
- * Without a global install nothing is planned and nothing is read. The install offered
- * is the plain one, or the force form when a former AIDE package is installed globally:
- * the former package owns the `aidemd-mcp` bin, so npm refuses the plain install with
- * EEXIST. A settings file
+ * The planner never asks npm: it is handed the call's one global-install answer
+ * (`globalInstall`, from `resolveGlobalInstall` through the call's shared reader).
+ * When the package is `missing` nothing is planned and nothing is read, and the install
+ * offered is the answer's own (the force form when a former AIDE package owns the
+ * `aidemd-mcp` bin). When the check could not run (`unchecked`) nothing is planned or
+ * read either, and no install is offered. A settings file
  * that cannot be parsed stops the whole category, since any write could leave AIDE
  * registered in both files. Planning the result of an applied plan yields only the
  * local file as `none`.
  */
-export default async function planHooks({ projectRoot }: { projectRoot: string }): Promise<HooksCategoryPlan> {
+export default async function planHooks({
+	projectRoot,
+	globalInstall,
+}: {
+	projectRoot: string;
+	globalInstall: GlobalInstall;
+}): Promise<HooksCategoryPlan> {
 	const localPath = join(projectRoot, ".claude", "settings.local.json");
 	const projectPath = join(projectRoot, ".claude", "settings.json");
 
-	// 1. Without this machine's installed entry point there is nothing for a hook to run.
-	const entry = await locateEntry();
-	if (entry === null) {
-		return {
-			state: "no-global-install",
-			filePath: localPath,
-			globalPackage: { name: aidePackage.name, installed: false, installCommand: await chooseInstallCommand() },
-		};
+	// 1. Without this machine's installed entry point there is nothing for a hook to run; a check that could not run plans nothing either.
+	if (globalInstall.state === "unchecked") {
+		return { state: "unchecked", filePath: localPath, globalPackage: describeGlobalPackage(globalInstall) };
 	}
+	if (globalInstall.state === "missing") {
+		return { state: "no-global-install", filePath: localPath, globalPackage: describeGlobalPackage(globalInstall) };
+	}
+	const { entry } = globalInstall;
 
 	// 2. Both settings files as they are on disk (null when absent).
 	const [localText, projectText] = await Promise.all([readOptional(localPath), readOptional(projectPath)]);

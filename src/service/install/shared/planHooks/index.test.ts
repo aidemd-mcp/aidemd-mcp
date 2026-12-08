@@ -1,24 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("./locateEntry/index.js", () => ({ default: vi.fn() }));
 vi.mock("./ignoreLocal/index.js", () => ({ default: vi.fn() }));
-vi.mock("../findFormerPackage/index.js", () => ({ default: vi.fn() }));
 
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HooksCategoryPlan, HooksFilePlan } from "@/types/index.js";
+import type { GlobalInstall, HooksCategoryPlan, HooksFilePlan } from "@/types/index.js";
 import aidePackage from "../aidePackage/index.js";
-import findFormerPackage from "../findFormerPackage/index.js";
-import locateEntry from "./locateEntry/index.js";
 import ignoreLocal from "./ignoreLocal/index.js";
 import planHooks from "./index.js";
 
-const mockLocateEntry = locateEntry as ReturnType<typeof vi.fn>;
 const mockIgnoreLocal = ignoreLocal as ReturnType<typeof vi.fn>;
-const mockFindFormerPackage = findFormerPackage as ReturnType<typeof vi.fn>;
 
 const ENTRY = "C:/npm/node_modules/@aidemd-mcp/aidemd-mcp/dist/index.js";
+const INSTALLED: GlobalInstall = { state: "installed", entry: ENTRY };
 const OLD_ENTRIES = {
 	SessionStart: "aidemd-mcp hook",
 	UserPromptSubmit: "aidemd-mcp hook",
@@ -58,9 +53,7 @@ function plannedFiles(plan: HooksCategoryPlan): HooksFilePlan[] {
 
 beforeEach(async () => {
 	vi.clearAllMocks();
-	mockLocateEntry.mockResolvedValue(ENTRY);
 	mockIgnoreLocal.mockResolvedValue(null);
-	mockFindFormerPackage.mockResolvedValue(undefined);
 	projectRoot = await mkdtemp(join(tmpdir(), "aide-plan-hooks-"));
 });
 
@@ -69,41 +62,49 @@ afterEach(async () => {
 });
 
 describe("planHooks", () => {
-	it("plans nothing and reads nothing without a global install", async () => {
-		mockLocateEntry.mockResolvedValue(null);
-
-		const plan = await planHooks({ projectRoot });
+	it("plans nothing and reads nothing when the package is missing", async () => {
+		const plan = await planHooks({
+			projectRoot,
+			globalInstall: { state: "missing", root: "/g", installCommand: aidePackage.installCommand },
+		});
 
 		expect(plan).toEqual({
 			state: "no-global-install",
 			filePath: localPath(),
-			globalPackage: { name: aidePackage.name, installed: false, installCommand: aidePackage.installCommand },
+			globalPackage: { name: aidePackage.name, state: "missing", installCommand: aidePackage.installCommand },
 		});
 		expect(mockIgnoreLocal).not.toHaveBeenCalled();
 	});
 
-	it.each([...aidePackage.formerNames])("offers the force install without a global install when %s is installed", async (former) => {
-		mockLocateEntry.mockResolvedValue(null);
-		mockFindFormerPackage.mockResolvedValue(former);
-
-		const plan = await planHooks({ projectRoot });
+	it.each([...aidePackage.formerNames])("carries the force install when %s is the former package", async (formerName) => {
+		const plan = await planHooks({
+			projectRoot,
+			globalInstall: { state: "missing", root: "/g", installCommand: aidePackage.forceInstallCommand, formerName },
+		});
 
 		expect(plan).toEqual({
 			state: "no-global-install",
 			filePath: localPath(),
-			globalPackage: { name: aidePackage.name, installed: false, installCommand: "npm i -g --force @aidemd-mcp/aidemd-mcp" },
+			globalPackage: { name: aidePackage.name, state: "missing", installCommand: "npm i -g --force @aidemd-mcp/aidemd-mcp" },
 		});
 		expect(mockIgnoreLocal).not.toHaveBeenCalled();
 	});
 
-	it("does not look for a former package when this machine's entry point is found", async () => {
-		await planHooks({ projectRoot });
+	it("plans nothing, reads nothing and names no install when the check could not run", async () => {
+		await writeSettings({ path: localPath(), text: "{ not json" });
 
-		expect(mockFindFormerPackage).not.toHaveBeenCalled();
+		const plan = await planHooks({ projectRoot, globalInstall: { state: "unchecked", reason: "npm could not be run" } });
+
+		expect(plan).toEqual({
+			state: "unchecked",
+			filePath: localPath(),
+			globalPackage: { name: aidePackage.name, state: "unchecked", reason: "npm could not be run" },
+		});
+		expect(mockIgnoreLocal).not.toHaveBeenCalled();
 	});
 
 	it("creates the local file in a fresh project and plans no project entry", async () => {
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		expect(files).toHaveLength(1);
 		expect(files[0]).toMatchObject({ file: "local", filePath: localPath(), change: "create", tracked: false });
@@ -114,7 +115,7 @@ describe("planHooks", () => {
 	it("creates the local file and strips the shared one in a project wired by an earlier release", async () => {
 		await writeSettings({ path: projectPath(), text: makeSharedSettings() });
 
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		expect(files.map(({ file, change }) => [file, change])).toEqual([
 			["local", "create"],
@@ -133,7 +134,7 @@ describe("planHooks", () => {
 		(hooks as Record<string, unknown[]>).PreToolUse = [{ matcher: "Write", hooks: [{ type: "command", command: "prettier --write" }] }];
 		await writeSettings({ path: localPath(), text: `${JSON.stringify({ hooks }, null, 2)}\n` });
 
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		const local = files.find((file) => file.file === "local")!;
 		expect(local.change).toBe("update");
@@ -147,11 +148,11 @@ describe("planHooks", () => {
 	});
 
 	it("plans only the local file as none when it is current and the shared file is clean", async () => {
-		const [created] = plannedFiles(await planHooks({ projectRoot }));
+		const [created] = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 		await writeSettings({ path: localPath(), text: created!.content! });
 		await writeSettings({ path: projectPath(), text: '{ "permissions": {} }\n' });
 
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		expect(files).toEqual([{ file: "local", filePath: localPath(), change: "none", tracked: false }]);
 	});
@@ -162,7 +163,7 @@ describe("planHooks", () => {
 			text: `${JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "aidemd-mcp hook" }] }] } }, null, 2)}\n`,
 		});
 
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		expect(files).toHaveLength(1);
 		expect(files[0]).toMatchObject({ file: "local", change: "update" });
@@ -172,7 +173,7 @@ describe("planHooks", () => {
 	it("stops on a malformed shared file and does not plan the fine local file", async () => {
 		await writeSettings({ path: projectPath(), text: "{ not json" });
 
-		const plan = await planHooks({ projectRoot });
+		const plan = await planHooks({ projectRoot, globalInstall: INSTALLED });
 
 		expect(plan.state).toBe("malformed");
 		if (plan.state !== "malformed") return;
@@ -186,7 +187,7 @@ describe("planHooks", () => {
 		await writeSettings({ path: localPath(), text: "[]" });
 		await writeSettings({ path: projectPath(), text: '{ "hooks": 3 }' });
 
-		const plan = await planHooks({ projectRoot });
+		const plan = await planHooks({ projectRoot, globalInstall: INSTALLED });
 
 		expect(plan).toEqual({
 			state: "malformed",
@@ -200,7 +201,7 @@ describe("planHooks", () => {
 	it("includes the gitignore edit and the tracked flag when the project .gitignore does not cover the local file", async () => {
 		mockIgnoreLocal.mockResolvedValue({ tracked: true, edit: { change: "update", content: "dist\n.claude/settings.local.json\n" } });
 
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		expect(files.map(({ file, change }) => [file, change])).toEqual([
 			["local", "create"],
@@ -218,10 +219,10 @@ describe("planHooks", () => {
 	it("plans only the local file as none after every planned content is applied", async () => {
 		await writeSettings({ path: projectPath(), text: makeSharedSettings() });
 
-		for (const { filePath, content } of plannedFiles(await planHooks({ projectRoot }))) {
+		for (const { filePath, content } of plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }))) {
 			await writeSettings({ path: filePath, text: content! });
 		}
-		const files = plannedFiles(await planHooks({ projectRoot }));
+		const files = plannedFiles(await planHooks({ projectRoot, globalInstall: INSTALLED }));
 
 		expect(files).toEqual([{ file: "local", filePath: localPath(), change: "none", tracked: false }]);
 		expect(JSON.parse(await readFile(projectPath(), "utf-8"))).toEqual({

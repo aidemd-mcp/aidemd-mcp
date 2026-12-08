@@ -6,7 +6,7 @@ const OLD_TOOL_NAME = "aide_observer_start";
 
 /** What the server tells the agent when the project's skills still call the old tools. */
 const UPGRADE_NOTE =
-	"This project's AIDE skills still call aide_observer_start, which this server no longer has. Before running /aide, call aide_upgrade for the skills, agents, methodology-docs and version-metadata categories, apply them with the user's yes, then ask the user to start a new session.";
+	"This project's AIDE skills are older than this server: they still call aide_observer_start, which it no longer has. Before running /aide, run the aide-upgrade skill and follow it to the end, then ask the user to start a new session. The old aide-observer skill's stop for missing observer tools does not apply while upgrading.";
 
 /**
  * Builds the startup note for a project whose installed aide-observer skill still

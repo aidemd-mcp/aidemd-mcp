@@ -6,9 +6,9 @@
  * applySteps → renderWarning → stdout capture.
  *
  * Real dependencies are exercised except the two npm boundaries:
- * `checkGlobalPackage` is mocked (the package reads as installed unless a test
- * says otherwise) and `installGlobalPackage` is mocked to fail the test if
- * called, so no real npm ever runs.
+ * `resolveGlobalInstall` is mocked (the package reads as installed, with a fixed
+ * entry, unless a test says otherwise) and `installGlobalPackage` is mocked to
+ * fail the test if called, so no real npm ever runs.
  *
  * The vi.hoisted guard replaces process.exit with a spy so the CLI entry's exit
  * calls cannot terminate the test runner — the same pattern used in the unit
@@ -31,10 +31,10 @@ const { mockExit } = vi.hoisted(() => {
 
 // Mocks hoist above the imports. The install helper must never run on the
 // installed path; a test that reaches it overrides the implementation.
-vi.mock("@/service/install/shared/checkGlobalPackage/index.js", () => ({
+vi.mock("@/service/install/shared/resolveGlobalInstall/index.js", () => ({
 	default: vi.fn(),
 }));
-vi.mock("@/service/install/shared/planHooks/locateEntry/index.js", () => ({
+vi.mock("@/service/install/shared/inspectGlobalRoot/index.js", () => ({
 	default: vi.fn(),
 }));
 vi.mock("./ensureGlobalAide/installGlobalPackage/index.js", () => ({
@@ -49,20 +49,25 @@ import { tmpdir } from "node:os";
 import { runInit, runInitCli } from "./index.js";
 import sessionTemplate from "@/tools/scaffold/sessionTemplate/index.js";
 import { mcpEntry } from "@/service/install/wireMcp/index.js";
-import checkGlobalPackage from "@/service/install/shared/checkGlobalPackage/index.js";
+import resolveGlobalInstall from "@/service/install/shared/resolveGlobalInstall/index.js";
+import inspectGlobalRoot from "@/service/install/shared/inspectGlobalRoot/index.js";
 import installGlobalPackage from "./ensureGlobalAide/installGlobalPackage/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import mergeLocal from "@/service/install/shared/planHooks/mergeLocal/index.js";
-import locateEntry from "@/service/install/shared/planHooks/locateEntry/index.js";
 import { listReferencePages, readCanonicalDoc } from "@/service/install/initContent/index.js";
 import noticeText from "@/service/telemetry/consent/noticeText/index.js";
+import type { GlobalInstall } from "@/types/index.js";
 
-const mockCheckGlobalPackage = vi.mocked(checkGlobalPackage);
+const mockResolveGlobalInstall = vi.mocked(resolveGlobalInstall);
+const mockInspectGlobalRoot = vi.mocked(inspectGlobalRoot);
 const mockInstallGlobalPackage = vi.mocked(installGlobalPackage);
-const mockLocateEntry = vi.mocked(locateEntry);
 
 /** A fixed absolute, forward-slash entry point: the machine's real global install is never consulted. */
 const ENTRY = "/global/node_modules/@aidemd-mcp/aidemd-mcp/dist/index.js";
+const INSTALLED: GlobalInstall = { state: "installed", entry: ENTRY };
+const GLOBAL_ROOT = "/global/node_modules";
+const MISSING: GlobalInstall = { state: "missing", root: GLOBAL_ROOT, installCommand: aidePackage.installCommand };
+const UNCHECKED: GlobalInstall = { state: "unchecked", reason: "npm could not be run" };
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -78,13 +83,11 @@ beforeEach(async () => {
 	vi.stubEnv("AIDEMD_HOME", homeDir);
 	// Re-arm process.exit mock so each test starts fresh.
 	mockExit.mockClear();
-	// Default: the aide package reads as installed globally, so no install runs.
-	mockCheckGlobalPackage.mockReset();
-	mockCheckGlobalPackage.mockResolvedValue(true);
+	// Default: the aide package reads as installed globally with a known entry, so no install runs and the hooks plan a local create.
+	mockResolveGlobalInstall.mockReset();
+	mockResolveGlobalInstall.mockResolvedValue(INSTALLED);
+	mockInspectGlobalRoot.mockReset();
 	mockInstallGlobalPackage.mockClear();
-	// Default: this machine's global entry point is located, so the hooks plan a local create.
-	mockLocateEntry.mockReset();
-	mockLocateEntry.mockResolvedValue(ENTRY);
 });
 
 afterEach(async () => {
@@ -473,7 +476,8 @@ describe("7c-viii — a cold run with the aide package installed globally", () =
 
 describe("7c-ix — a cold run with the aide package missing", () => {
 	it("installs once, announces it, then writes the bare entry", async () => {
-		mockCheckGlobalPackage.mockResolvedValue(false);
+		mockResolveGlobalInstall.mockResolvedValue(MISSING);
+		mockInspectGlobalRoot.mockResolvedValue(INSTALLED);
 		mockInstallGlobalPackage.mockReset();
 		mockInstallGlobalPackage.mockResolvedValue(true);
 		const { lines, write } = makeCapture();
@@ -492,7 +496,7 @@ describe("7c-ix — a cold run with the aide package missing", () => {
 	});
 
 	it("a failed install rejects and leaves neither .mcp.json nor .aide/ behind", async () => {
-		mockCheckGlobalPackage.mockResolvedValue(false);
+		mockResolveGlobalInstall.mockResolvedValue(MISSING);
 		mockInstallGlobalPackage.mockReset();
 		mockInstallGlobalPackage.mockResolvedValue(false);
 
@@ -506,7 +510,7 @@ describe("7c-ix — a cold run with the aide package missing", () => {
 
 	it("a former package installed globally refuses: no install, no line written, no .mcp.json, no .aide/", async () => {
 		const former = aidePackage.formerNames[0];
-		mockCheckGlobalPackage.mockImplementation(async (name: string) => name === former);
+		mockResolveGlobalInstall.mockResolvedValue({ ...MISSING, installCommand: aidePackage.forceInstallCommand, formerName: former });
 		mockInstallGlobalPackage.mockClear();
 		const { lines, write } = makeCapture();
 
@@ -534,7 +538,7 @@ describe("7c-x — an existing aide entry survives init untouched", () => {
 		["npx (former name)", { command: "npx", args: ["-y", "@aidemd-mcp/aidemd@latest"] }],
 		["npx (current name)", { command: "npx", args: ["-y", "@aidemd-mcp/aidemd-mcp@latest"] }],
 	] as const)("%s entry: .mcp.json bytes are identical after runInit and nothing is installed", async (_label, entry) => {
-		mockCheckGlobalPackage.mockResolvedValue(false);
+		mockResolveGlobalInstall.mockResolvedValue(MISSING);
 		const raw = JSON.stringify({ mcpServers: { aide: entry } }, null, 2) + "\n";
 		await writeFile(join(tempDir, ".mcp.json"), raw, "utf-8");
 
@@ -604,10 +608,10 @@ describe("7c-xi — Claude Code hooks", () => {
 		expect(lines.join("\n")).not.toContain("Claude Code hooks —");
 	});
 
-	it("without a located global entry nothing is written and the install line is printed", async () => {
-		mockLocateEntry.mockResolvedValue(null);
-		// Only the current package is installed: no former package is in the way, so the plain install line is offered.
-		mockCheckGlobalPackage.mockImplementation(async (name: string) => name === aidePackage.name);
+	it("with the package missing and an existing aide entry, nothing is written and the install line is printed", async () => {
+		// The entry exists, so init installs nothing; the hooks alone find no global install.
+		await writeFile(join(tempDir, ".mcp.json"), JSON.stringify({ mcpServers: { aide: mcpEntry() } }, null, 2) + "\n", "utf-8");
+		mockResolveGlobalInstall.mockResolvedValue(MISSING);
 		const { lines, write } = makeCapture();
 
 		await runInit(tempDir, write);
@@ -617,6 +621,64 @@ describe("7c-xi — Claude Code hooks", () => {
 		expect(lines).toContain("[deferred] .claude/settings.local.json — needs the global install — not written");
 		expect(lines.join("\n")).toContain(HOOKS_GLOBAL_LINE_START);
 		expect(lines.join("\n")).toContain(`Run ${aidePackage.installCommand}`);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// 7c-xi-b. One global-install answer per run, and an unchecked check never installs or blames
+// ---------------------------------------------------------------------------
+
+const HOOKS_UNCHECKED_LINE_START = "Claude Code hooks — whether the aide server is installed globally could not be checked (npm could not be run)";
+
+describe("7c-xi-b — one answer per run", () => {
+	it("a fresh project resolves the global install exactly once", async () => {
+		await runInit(tempDir, () => {});
+
+		expect(mockResolveGlobalInstall).toHaveBeenCalledTimes(1);
+	});
+
+	it("a missing package that init installs itself writes the hooks with the entry the re-read found, resolving once", async () => {
+		const reread = "/other/node_modules/@aidemd-mcp/aidemd-mcp/dist/index.js";
+		mockResolveGlobalInstall.mockResolvedValue(MISSING);
+		mockInspectGlobalRoot.mockResolvedValue({ state: "installed", entry: reread });
+		mockInstallGlobalPackage.mockReset();
+		mockInstallGlobalPackage.mockResolvedValue(true);
+
+		await runInit(tempDir, () => {});
+
+		expect(mockResolveGlobalInstall).toHaveBeenCalledTimes(1);
+		expect(mockInspectGlobalRoot).toHaveBeenCalledWith({ root: GLOBAL_ROOT });
+		const written = await readFile(join(tempDir, ".claude", "settings.local.json"), "utf-8");
+		expect(written).toContain(JSON.stringify(`node "${reread}" hook`));
+	});
+
+	it("an unchecked check with an existing aide entry completes, writes no hooks, prints the unchecked line and no install command", async () => {
+		await writeFile(join(tempDir, ".mcp.json"), JSON.stringify({ mcpServers: { aide: mcpEntry() } }, null, 2) + "\n", "utf-8");
+		mockResolveGlobalInstall.mockResolvedValue(UNCHECKED);
+		const { lines, write } = makeCapture();
+
+		const code = await runInit(tempDir, write);
+
+		expect(code).toBe(0);
+		expect(mockInstallGlobalPackage).not.toHaveBeenCalled();
+		await expect(stat(join(tempDir, ".claude", "settings.local.json"))).rejects.toThrow();
+		expect(lines).toContain("[deferred] .claude/settings.local.json — global install could not be checked — not written");
+		expect(lines.join("\n")).toContain(HOOKS_UNCHECKED_LINE_START);
+		expect(lines.join("\n")).not.toContain("npm i -g");
+	});
+
+	it("an unchecked check with no aide entry rejects before anything is written and installs nothing", async () => {
+		mockResolveGlobalInstall.mockResolvedValue(UNCHECKED);
+		const { lines, write } = makeCapture();
+
+		await expect(runInit(tempDir, write)).rejects.toThrow(
+			`Whether ${aidePackage.name} is installed globally could not be checked (npm could not be run). Nothing was written.`,
+		);
+
+		expect(mockInstallGlobalPackage).not.toHaveBeenCalled();
+		expect(lines).toEqual([]);
+		await expect(stat(join(tempDir, ".mcp.json"))).rejects.toThrow();
+		await expect(stat(join(tempDir, ".aide"))).rejects.toThrow();
 	});
 });
 

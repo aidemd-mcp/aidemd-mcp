@@ -4,23 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpGlobalSwitch, UpgradeFileResult } from "@/types/index.js";
 
-vi.mock("@/service/install/shared/checkGlobalPackage/index.js", () => ({
-	default: vi.fn(),
-}));
-vi.mock("@/service/install/shared/findFormerPackage/index.js", () => ({
-	default: vi.fn(),
-}));
-
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
-import checkGlobalPackage from "@/service/install/shared/checkGlobalPackage/index.js";
-import findFormerPackage from "@/service/install/shared/findFormerPackage/index.js";
 import switchToGlobal from "./index.js";
-
-const mockCheck = checkGlobalPackage as ReturnType<typeof vi.fn>;
-const mockFindFormer = findFormerPackage as ReturnType<typeof vi.fn>;
 
 const NOT_INSTALLED = (command: string): string =>
 	`${aidePackage.name} is not installed globally, so the aide entry was not switched and nothing was written. Run \`${command}\`, confirm it succeeded, then call aide_upgrade with category "mcp" again.`;
+const NOT_CHECKED = (reason: string): string =>
+	`Whether ${aidePackage.name} is installed globally could not be checked (${reason}), so the aide entry was not switched and nothing was written. Call aide_upgrade with category "mcp" again once npm answers.`;
 const NOT_BYTE_SAFE =
 	"The MCP config could not be edited byte-safely, so the aide entry was not switched and nothing was written. Tell the user the entry is unchanged.";
 const CHANGED_SINCE_CHECK =
@@ -33,8 +23,6 @@ let filePath: string;
 
 beforeEach(async () => {
 	vi.clearAllMocks();
-	mockCheck.mockResolvedValue(true);
-	mockFindFormer.mockResolvedValue(undefined);
 	dir = await mkdtemp(join(tmpdir(), "switchtoglobal-"));
 	filePath = join(dir, ".mcp.json");
 });
@@ -43,7 +31,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-function makeFile(key: "aide" | "aidemd-mcp" = "aide", installed = false): UpgradeFileResult & {
+function makeFile(
+	key: "aide" | "aidemd-mcp" = "aide",
+	status: McpGlobalSwitch = { key, name: aidePackage.name, state: "installed" },
+): UpgradeFileResult & {
 	globalSwitch: McpGlobalSwitch;
 } {
 	return {
@@ -51,12 +42,7 @@ function makeFile(key: "aide" | "aidemd-mcp" = "aide", installed = false): Upgra
 		filePath,
 		status: "differs",
 		category: "mcp",
-		globalSwitch: {
-			key,
-			name: aidePackage.name,
-			installed,
-			installCommand: aidePackage.installCommand,
-		},
+		globalSwitch: status,
 	};
 }
 
@@ -125,7 +111,7 @@ describe("switchToGlobal — replaces only the launch tokens", () => {
 			const expected = expectedSwitch(original, commandLine, argsLine);
 			expect(await readFile(filePath, "utf-8")).toBe(expected);
 			expect(result.status).toBe("updated");
-			expect(result.globalSwitch).toMatchObject({ key: "aide", installed: true });
+			expect(result.globalSwitch).toMatchObject({ key: "aide", state: "installed" });
 			expect(result.instructions).toBeUndefined();
 			expect(result.prescription).toBeUndefined();
 		}
@@ -194,39 +180,49 @@ describe("switchToGlobal — entries that launch a former package name", () => {
 });
 
 describe("switchToGlobal — refusals write nothing", () => {
-	it("refuses when the package is not installed globally", async () => {
-		mockCheck.mockResolvedValue(false);
+	it("refuses when the package is missing globally", async () => {
 		const original = configWith({ commandLine: '"npx"', argsLine: `["-y", "${SPEC}"]` });
 		await writeFile(filePath, original, "utf-8");
+		const file = makeFile("aide", { key: "aide", name: aidePackage.name, state: "missing", installCommand: aidePackage.installCommand });
 
-		const result = await switchToGlobal(makeFile("aide", true));
+		const result = await switchToGlobal(file);
 
 		expect(await readFile(filePath, "utf-8")).toBe(original);
 		expect(result.status).toBe("differs");
-		expect(result.globalSwitch?.installed).toBe(false);
-		expect(result.globalSwitch?.installCommand).toBe(aidePackage.installCommand);
+		expect(result.globalSwitch).toEqual(file.globalSwitch);
 		expect(result.instructions).toBe(NOT_INSTALLED(aidePackage.installCommand));
-		expect(mockFindFormer).toHaveBeenCalledTimes(1);
 	});
 
 	it.each(["@aidemd-mcp/aidemd", "@aidemd-mcp/server"])(
 		"refuses with the force install when only the former package %s is installed",
-		async (former) => {
-			mockCheck.mockResolvedValue(false);
-			mockFindFormer.mockResolvedValue(former);
+		async () => {
+			const force = "npm i -g --force @aidemd-mcp/aidemd-mcp";
 			const original = configWith({ commandLine: '"npx"', argsLine: `["-y", "${SPEC}"]` });
 			await writeFile(filePath, original, "utf-8");
+			const file = makeFile("aide", { key: "aide", name: aidePackage.name, state: "missing", installCommand: force });
 
-			const result = await switchToGlobal(makeFile());
+			const result = await switchToGlobal(file);
 
-			const force = "npm i -g --force @aidemd-mcp/aidemd-mcp";
 			expect(await readFile(filePath, "utf-8")).toBe(original);
 			expect(result.status).toBe("differs");
-			expect(result.globalSwitch?.installed).toBe(false);
-			expect(result.globalSwitch?.installCommand).toBe(force);
+			expect(result.globalSwitch).toMatchObject({ state: "missing", installCommand: force });
 			expect(result.instructions).toBe(NOT_INSTALLED(force));
 		},
 	);
+
+	it("refuses when the check could not run, naming no install command and writing nothing", async () => {
+		const original = configWith({ commandLine: '"npx"', argsLine: `["-y", "${SPEC}"]` });
+		await writeFile(filePath, original, "utf-8");
+		const file = makeFile("aide", { key: "aide", name: aidePackage.name, state: "unchecked", reason: "npm could not be run" });
+
+		const result = await switchToGlobal(file);
+
+		expect(await readFile(filePath, "utf-8")).toBe(original);
+		expect(result.status).toBe("differs");
+		expect(result.globalSwitch).toEqual(file.globalSwitch);
+		expect(result.instructions).toBe(NOT_CHECKED("npm could not be run"));
+		expect(result.instructions).not.toContain("npm i");
+	});
 
 	it("refuses when the entry is already global", async () => {
 		const original = configWith({ commandLine: '"aidemd-mcp"', argsLine: "[]" });

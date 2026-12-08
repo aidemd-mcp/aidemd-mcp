@@ -139,19 +139,52 @@ export type FrameworkType = "claude" | "cursor" | "windsurf" | "copilot";
 /** How an MCP server entry launches. Global runs the installed command; local runs it through npx. */
 export type LaunchMode = "global" | "local";
 
-/** Whether a package is installed globally, and the command that would install it. */
-export type GlobalPackageStatus = {
-	name: string;
-	installed: boolean;
-	installCommand: string;
-};
+/**
+ * The internal answer to "is the aide package installed globally on this
+ * machine", discriminated on `state`. `installed`: `entry` is the absolute path
+ * of the package's bin entry point, forward slashes only, never containing `"`
+ * (ready for `node "<entry>" hook`). `missing`: npm answered and the package is
+ * not there (or its install is broken); `root` is the global folder npm named,
+ * kept so a caller that installs the package can re-read it without asking npm
+ * again, and `installCommand` is the force form when `formerName` (a former AIDE
+ * package found in that folder) is set, the plain form otherwise. `unchecked`:
+ * the check could not run (npm missing, timed out, printed no folder, or an
+ * install path that cannot be quoted); `reason` is one plain sentence fragment
+ * for the user. Produced only by install's `shared/resolveGlobalInstall`,
+ * shared within one tool or command call, never cached beyond it.
+ */
+export type GlobalInstall =
+	| { state: "installed"; entry: string }
+	| { state: "missing"; root: string; installCommand: string; formerName?: string }
+	| { state: "unchecked"; reason: string };
+
+/**
+ * The per-call reader every category of one call shares, so the call asks npm
+ * at most once.
+ */
+export type ReadGlobalInstall = () => Promise<GlobalInstall>;
+
+/**
+ * The wire form of `GlobalInstall` that a tool result shows the agent: the
+ * package `name` plus the `state` and only what that state shows. `missing` is
+ * the only state that names an install; `unchecked` names none and is never
+ * drift. `entry`, `root` and `formerName` never reach a tool result. There is
+ * deliberately no `installed` boolean: every reader of the old boolean must fail
+ * to compile, so none keeps treating `unchecked` as "not installed".
+ */
+export type GlobalPackageStatus = { name: string } & (
+	| Pick<Extract<GlobalInstall, { state: "installed" }>, "state">
+	| Pick<Extract<GlobalInstall, { state: "missing" }>, "state" | "installCommand">
+	| Pick<Extract<GlobalInstall, { state: "unchecked" }>, "state" | "reason">
+);
 
 /**
  * An npx-launched aide entry's switch to the global `aidemd-mcp` command, reported
  * by aide_upgrade's mcp step. `key` is the MCP key that holds the entry (never
- * renamed), `installed` whether `@aidemd-mcp/aidemd-mcp` is installed globally, and
- * `installCommand` what installs it. The tool writes the switch only once the
- * package is installed.
+ * renamed); the `GlobalPackageStatus` part reports the global install of
+ * `@aidemd-mcp/aidemd-mcp`. The tool writes the switch only when `state` is
+ * `installed`; `missing` carries the install command; `unchecked` carries the
+ * reason and the switch is not offered.
  */
 export type McpGlobalSwitch = GlobalPackageStatus & { key: "aide" | "aidemd-mcp" };
 
@@ -276,15 +309,18 @@ export type HooksFilePlan = {
 
 /**
  * The hooks category's plan, discriminated on `state`. `no-global-install`:
- * the package is not installed globally, `filePath` is the local settings file
- * and nothing was read. `malformed`: every malformed settings file, local first,
- * and nothing is planned. `planned`: the local file always, then the project
- * file, then `.gitignore`, the last two only when they change. Produced by
- * install's `shared/planHooks`, the one planner for install (`installHooks`),
+ * npm answered and the package is not installed globally, `filePath` is the
+ * local settings file and nothing was read. `unchecked`: the global-install
+ * check could not run, `filePath` is the local settings file, nothing was read
+ * and nothing is planned. `malformed`: every malformed settings file, local
+ * first, and nothing is planned. `planned`: the local file always, then the
+ * project file, then `.gitignore`, the last two only when they change. Produced
+ * by install's `shared/planHooks`, the one planner for install (`installHooks`),
  * upgrade (`checkHooksConfig`) and, through upgrade, `aide_info`.
  */
 export type HooksCategoryPlan =
-	| { state: "no-global-install"; filePath: string; globalPackage: GlobalPackageStatus }
+	| { state: "no-global-install"; filePath: string; globalPackage: Extract<GlobalPackageStatus, { state: "missing" }> }
+	| { state: "unchecked"; filePath: string; globalPackage: Extract<GlobalPackageStatus, { state: "unchecked" }> }
 	| { state: "malformed"; files: { file: Exclude<HooksSettingsFile, "gitignore">; filePath: string; reason: string }[] }
 	| { state: "planned"; files: HooksFilePlan[] };
 
@@ -339,13 +375,16 @@ export type ParsedHooksSettings =
 
 /**
  * What `aide init` still owes the user for the hooks category. `files` are the
- * malformed files' paths as `src/cli/init` prints them. Produced by `src/cli/init`
- * from the hooks init steps; consumed by its deferred-categories message.
+ * malformed files' paths as `src/cli/init` prints them. `unchecked` means the
+ * hooks were not written because the global-install check could not run;
+ * `reason` is why. Produced by `src/cli/init` from the hooks init steps;
+ * consumed by its deferred-categories message.
  */
 export type HooksFollowUp =
 	| { kind: "merge" }
 	| { kind: "malformed"; files: string[] }
-	| { kind: "global-install"; installCommand: GlobalPackageStatus["installCommand"] };
+	| { kind: "global-install"; installCommand: Extract<GlobalPackageStatus, { state: "missing" }>["installCommand"] }
+	| { kind: "unchecked"; reason: string };
 
 /**
  * The category of a single init step. The calling agent uses this
@@ -422,7 +461,8 @@ export interface InitStep {
 	/**
 	 * Present on every would-create aide MCP step (the entry is always the
 	 * global command); never on `exists`. Also present on the hooks `would-skip`
-	 * step when the package is not installed globally (`installed` false).
+	 * step when the package is not installed globally (`state` `missing`) or
+	 * the check could not run (`state` `unchecked`).
 	 */
 	globalPackage?: GlobalPackageStatus;
 	/**
@@ -434,13 +474,16 @@ export interface InitStep {
 	 * session record step) that pass through applySteps without being written
 	 * to disk.
 	 * Also present on the would-create aide MCP step when `@aidemd-mcp/aidemd-mcp`
-	 * is not installed globally: it tells the agent to run the install via Bash
-	 * before merging the prescription, and not to merge if the install fails.
-	 * Absent on that step when the package is installed.
+	 * is not installed globally (`globalPackage.state` `missing`): it tells the
+	 * agent to run the install via Bash before merging the prescription, and not
+	 * to merge if the install fails. When `state` is `unchecked` it instead
+	 * carries the do-not-merge-yet note, never an install command. Absent on that
+	 * step when the package is installed.
 	 * Also present on the hooks `would-skip` step when the package is not
-	 * installed globally (install first, then apply the hooks category again),
-	 * and on each hooks `would-skip` step for a malformed settings file (the stop
-	 * naming the file and reason).
+	 * installed globally (`missing`: install first, then apply the hooks category
+	 * again) or the check could not run (`unchecked`: a could-not-check note,
+	 * never an install command), and on each hooks `would-skip` step for a
+	 * malformed settings file (the stop naming the file and reason).
 	 */
 	instructions?: string;
 	/**
@@ -705,6 +748,9 @@ export type UpgradeCategory =
  * (removable); `"edited"` is a retired file on disk that matches no released
  * version (kept and named, never removed), returned by both detection and
  * apply; `"removed"` is an apply outcome, the tool deleted the file.
+ * `"unchecked"` is a result that could not be judged because the global-install
+ * check could not run; never drift, never written, never counted as differs or
+ * missing.
  */
 export type UpgradeFileStatus =
 	| "matches"
@@ -716,7 +762,8 @@ export type UpgradeFileStatus =
 	| "unchanged"
 	| "retired"
 	| "edited"
-	| "removed";
+	| "removed"
+	| "unchecked";
 
 /** One file AIDE once installed and has retired, identified by the path it had in the releases that shipped it and the framework folder it was installed under. */
 export interface RetiredFileEntry {
@@ -780,10 +827,13 @@ export interface UpgradeFileResult {
 	/**
 	 * Present only on the `mcp` result beside a `prescription` for a missing
 	 * config or absent aide entry, so the agent installs the package before
-	 * merging the entry. When `installed` is false the same result carries the
-	 * install-first `instructions`. Also present on the `hooks` local result when
-	 * the package is not installed globally (`installed` false, status `missing`,
-	 * no `canonicalContent`), with the install-first `instructions`.
+	 * merging the entry. When `state` is `missing` the same result carries the
+	 * install-first `instructions`; when `unchecked` it carries do-not-merge-yet
+	 * `instructions` and no install command. Also present on the `hooks` local
+	 * result when the package is not installed globally (`state` `missing`,
+	 * status `missing`, no `canonicalContent`, with the install-first
+	 * `instructions`) or when the check could not run (`state` `unchecked`,
+	 * status `unchecked`, no `canonicalContent`).
 	 */
 	globalPackage?: GlobalPackageStatus;
 	/**
@@ -801,10 +851,12 @@ export interface UpgradeFileResult {
 	 *   under the `aidemd-mcp` key with a target version);
 	 * - the reason a switch to the global command was refused;
 	 * - on the mcp `missing` result, or the absent-entry `differs` result, the
-	 *   instruction to install the package first when it is not installed
-	 *   globally;
+	 *   instruction to install the package first when its global-install
+	 *   `state` is `missing` (when `unchecked`, the do-not-merge-yet note
+	 *   instead, never an install command);
 	 * - on the hooks local result, the instruction to install the package
-	 *   globally first, when it is not installed;
+	 *   globally first, when `state` is `missing` (when `unchecked`, the note
+	 *   that the check could not run, never an install command);
 	 * - on each `malformed` hooks result, the stop naming the file and the parse
 	 *   reason.
 	 */

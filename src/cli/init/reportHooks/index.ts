@@ -18,8 +18,10 @@ function toDisplayPath({ step, cwd }: { step: InitStep; cwd: string }): string {
  * what the user runs next. First match wins:
  *
  * 1. No steps: nothing to report.
- * 2. A `would-skip` step carrying `globalPackage` (no global install): that step is
- *    `deferred`; follow-up `global-install`.
+ * 2. A `would-skip` step carrying `globalPackage` (no global install, or a check that
+ *    could not run): every step is `deferred`; follow-up `global-install` with the
+ *    install command when the package is `missing`, `unchecked` with the reason when
+ *    the check could not run (no install command is named).
  * 3. A `would-skip` step with `configMalformed`: each such step is `skipped-malformed`;
  *    follow-up `malformed` naming their files.
  * 4. Any `would-overwrite` step that is not the `.gitignore` append: every create,
@@ -42,11 +44,19 @@ export default function reportHooks({ steps, cwd }: { steps: InitStep[]; cwd: st
 	if (steps.length === 0) return { toApply: [], results: [], followUp: null };
 
 	const withoutGlobal = steps.find((s) => s.status === "would-skip" && s.globalPackage !== undefined);
-	if (withoutGlobal?.globalPackage) {
+	const globalPackage = withoutGlobal?.globalPackage;
+	if (globalPackage?.state === "unchecked") {
+		return {
+			toApply: [],
+			results: describe("deferred", () => "global install could not be checked — not written"),
+			followUp: { kind: "unchecked", reason: globalPackage.reason },
+		};
+	}
+	if (globalPackage?.state === "missing") {
 		return {
 			toApply: [],
 			results: describe("deferred", () => "needs the global install — not written"),
-			followUp: { kind: "global-install", installCommand: withoutGlobal.globalPackage.installCommand },
+			followUp: { kind: "global-install", installCommand: globalPackage.installCommand },
 		};
 	}
 

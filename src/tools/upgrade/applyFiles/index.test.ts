@@ -185,8 +185,7 @@ describe("applyFiles", () => {
 		const globalSwitch = {
 			key: "aide" as const,
 			name: aidePackage.name,
-			installed: true,
-			installCommand: aidePackage.installCommand,
+			state: "installed" as const,
 		};
 		const file = makeFile({
 			status: "differs",
@@ -213,8 +212,7 @@ describe("applyFiles", () => {
 			globalSwitch: {
 				key: "aide",
 				name: aidePackage.name,
-				installed: true,
-				installCommand: aidePackage.installCommand,
+				state: "installed",
 			},
 			canonicalContent: undefined,
 		});
@@ -376,7 +374,7 @@ describe("applyFiles", () => {
 
 	// ── Hooks category: stop states pass through, writable results are written ──
 	it("passes a hooks missing result without content through unwritten, keeping instructions and globalPackage", async () => {
-		const globalPackage = { name: aidePackage.name, installed: false as const, installCommand: aidePackage.installCommand };
+		const globalPackage = { name: aidePackage.name, state: "missing" as const, installCommand: aidePackage.installCommand };
 		const file = makeFile({
 			name: "Claude Code hooks (.claude/settings.local.json)",
 			filePath: "/project/.claude/settings.local.json",

@@ -2,12 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { McpGlobalSwitch, UpgradeFileResult } from "@/types/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import normalizeLaunchedCommand from "@/service/install/shared/normalizeLaunchedCommand/index.js";
-import readGlobalPackage from "../../shared/readGlobalPackage/index.js";
 import locateLaunchTokens from "./locateLaunchTokens/index.js";
 import changesOnlyTheLaunch from "./changesOnlyTheLaunch/index.js";
 
 const NOT_INSTALLED = (installCommand: string): string =>
 	`${aidePackage.name} is not installed globally, so the aide entry was not switched and nothing was written. Run \`${installCommand}\`, confirm it succeeded, then call aide_upgrade with category "mcp" again.`;
+
+const NOT_CHECKED = (reason: string): string =>
+	`Whether ${aidePackage.name} is installed globally could not be checked (${reason}), so the aide entry was not switched and nothing was written. Call aide_upgrade with category "mcp" again once npm answers.`;
 
 const NOT_BYTE_SAFE =
 	"The MCP config could not be edited byte-safely, so the aide entry was not switched and nothing was written. Tell the user the entry is unchanged.";
@@ -20,12 +22,14 @@ const CHANGED_SINCE_CHECK =
  * the mcp category call. The tool, not the agent, writes the switch: only the
  * bytes of the entry's `command` token and `args` array change, so indentation,
  * key order, line endings, the entry's other fields and every other server stay
- * as they were, and the entry's key is never renamed. The install is re-checked
- * at write time (the detection-time `installed` flag is a hint, never the gate),
- * and the entry is re-derived from the file as it is now and refused if it is no
- * longer an npx launch. A refusal returns the file with `instructions` and status
- * left `"differs"`, and writes nothing. The switch takes effect only in a new
- * session.
+ * as they were, and the entry's key is never renamed. The switch is gated on
+ * `globalSwitch.state` from this call's detection: the apply call re-runs detection
+ * and so its answer on the global install is fresh at write time (the summary
+ * call's answer is never reused), and asking npm again here could only contradict
+ * it. Only `installed` goes on; `missing` and `unchecked` are refused. The entry
+ * is re-derived from the file as it is now and refused if it is no longer an npx
+ * launch. A refusal returns the file with `instructions` and status left
+ * `"differs"`, and writes nothing. The switch takes effect only in a new session.
  */
 export default async function switchToGlobal(
 	file: UpgradeFileResult & { globalSwitch: McpGlobalSwitch },
@@ -33,15 +37,10 @@ export default async function switchToGlobal(
 	const { key } = file.globalSwitch;
 	const notByteSafe = { ...file, instructions: NOT_BYTE_SAFE };
 
-	// 1. The package must be installed globally now, not just when detection ran
-	const { installed, installCommand } = await readGlobalPackage();
-	if (!installed) {
-		return {
-			...file,
-			globalSwitch: { ...file.globalSwitch, installed: false, installCommand },
-			instructions: NOT_INSTALLED(installCommand),
-		};
-	}
+	// 1. The package must be installed globally, as this call's detection just found it
+	const { globalSwitch } = file;
+	if (globalSwitch.state === "missing") return { ...file, instructions: NOT_INSTALLED(globalSwitch.installCommand) };
+	if (globalSwitch.state === "unchecked") return { ...file, instructions: NOT_CHECKED(globalSwitch.reason) };
 
 	// 2. Read the config as it is now, not as detection saw it
 	let raw: string;
@@ -91,5 +90,5 @@ export default async function switchToGlobal(
 
 	// 7. Write
 	await writeFile(file.filePath, text, "utf-8");
-	return { ...file, status: "updated", globalSwitch: { ...file.globalSwitch, installed: true } };
+	return { ...file, status: "updated", globalSwitch };
 }

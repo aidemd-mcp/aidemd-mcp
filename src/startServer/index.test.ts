@@ -42,15 +42,11 @@ const { mockBindConversation, mockFindAncestorPids, ancestorPromise } = vi.hoist
 vi.mock("@/service/session/records/record/session/bindConversation/index.js", () => ({ default: mockBindConversation }));
 vi.mock("./findAncestorPids/index.js", () => ({ default: mockFindAncestorPids }));
 
-// aide_init plans the global entry; keep it from running a real `npm root -g`.
-vi.mock("@/service/install/shared/checkGlobalPackage/index.js", () => ({
-	default: vi.fn(async () => true),
+// aide_init and aide_upgrade settle the global install once per call; keep them from running a real `npm root -g`.
+vi.mock("@/service/install/shared/resolveGlobalInstall/index.js", () => ({
+	default: vi.fn(async () => ({ state: "installed", entry: "/global/@aidemd-mcp/aidemd-mcp/dist/index.js" })),
 }));
-
-// aide_init's summary runs the hooks planner; keep it from spawning npm or git.
-vi.mock("@/service/install/shared/planHooks/locateEntry/index.js", () => ({
-	default: vi.fn(async () => "/global/@aidemd-mcp/aidemd-mcp/dist/index.js"),
-}));
+// The hooks planner asks git whether the local settings file is tracked; keep it from spawning git.
 vi.mock("@/service/install/shared/planHooks/ignoreLocal/index.js", () => ({
 	default: vi.fn(async () => null),
 }));

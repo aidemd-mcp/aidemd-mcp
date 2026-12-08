@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
-import type { UpgradeFileResult } from "@/types/index.js";
+import type { McpGlobalSwitch, ReadGlobalInstall, UpgradeFileResult } from "@/types/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
+import describeGlobalPackage from "@/service/install/shared/describeGlobalPackage/index.js";
 import normalizeLaunchedCommand from "@/service/install/shared/normalizeLaunchedCommand/index.js";
 import planInstallInstruction from "@/service/install/shared/planInstallInstruction/index.js";
 import { mcpEntry } from "@/service/install/wireMcp/index.js";
 import readAidePin from "../shared/readAidePin/index.js";
-import readGlobalPackage from "../shared/readGlobalPackage/index.js";
 import isCanonicalGlobalAideEntry from "./isCanonicalGlobalAideEntry/index.js";
 import isPinBehind from "./isPinBehind/index.js";
 
@@ -16,6 +16,10 @@ const UNLOCATABLE_PIN = (target: string): string =>
 /** Instructions for an npx aide entry under the `aidemd-mcp` key when a version pin move is requested: the pin move only addresses the `aide` key. */
 const LEGACY_KEY_PIN =
 	"The aide entry is under the `aidemd-mcp` key, whose version pin this tool does not move. Call aide_upgrade without targetVersion to switch it to the global `aidemd-mcp` command instead.";
+
+/** Instructions for an npx aide entry when the global-install check could not run: the switch is not offered now. */
+const SWITCH_NOT_OFFERED = (reason: string): string =>
+	`Whether the aide server is installed globally could not be checked (${reason}), so the switch to the global command is not offered now. Leave the entry as it is and tell the user; a later aide_upgrade checks again.`;
 
 /** Informational note for a global aide entry launched by absolute path. Neither drift nor a prescription. */
 const ABSOLUTE_PATH_TIP =
@@ -40,8 +44,9 @@ async function safeReadFile(path: string): Promise<string | undefined> {
  * The global form is canonical: an entry launching the `aidemd-mcp` bin matches
  * under either key, so the key alone is never drift. An npx entry is drift
  * toward the global form, reported as a `globalSwitch` (which key holds it,
- * whether the package is installed globally, and the install command) for the
- * tool to write once the package is installed; it is never returned as a
+ * the global-install `state`, and the install command when `missing`) for the
+ * tool to write once the package is installed (`installed`); when the check could
+ * not run (`unchecked`) the switch is not offered and `instructions` say so; it is never returned as a
  * prescription for the agent to merge. A custom entry (any other launched
  * program) is the user's and is left alone, reported as `"matches"`. An
  * `aidemd-mcp` entry matches as the bare name or an absolute-path shim (the
@@ -57,31 +62,38 @@ async function safeReadFile(path: string): Promise<string | undefined> {
  * under the `aidemd-mcp` key gets `instructions` pointing at the switch, since
  * the pin move does not address that key.
  *
- * The npm global check (`npm root -g`) runs only for a missing file, an absent
- * entry or an npx entry without a `targetVersion`.
+ * The global install is read, through the call's shared `readGlobalInstall` (so at
+ * most once per call), only for a missing file, an absent entry or an npx entry
+ * without a `targetVersion`.
  *
  * Returns an `UpgradeFileResult` with category `"mcp"`:
  * - `"malformed"` when the file exists but is not valid JSON.
  * - `"missing"` when the file does not exist. `prescription` carries the global
  *   server entry for the agent to merge, with `globalPackage` beside it. When the
- *   package is not installed, `instructions` also tells the agent to run the
- *   install before merging, and not to merge if it fails.
+ *   package is `missing` globally, `instructions` also tells the agent to run the
+ *   install before merging, and not to merge if it fails; when the check was
+ *   `unchecked`, `instructions` say not to merge yet and name no install command.
  * - `"matches"` when the aide entry is canonical, or custom.
  * - `"differs"` when the aide entry is absent (global `prescription` plus
  *   `globalPackage`, and the same install-first `instructions` when the package
  *   is not installed), an npx entry (`globalSwitch`), or a non-canonical
  *   `aidemd-mcp` entry (global `prescription`).
  */
-export default async function checkMcpConfig(
-	mcpConfigPath: string,
-	targetVersion?: string,
-): Promise<UpgradeFileResult> {
+export default async function checkMcpConfig({
+	mcpConfigPath,
+	targetVersion,
+	readGlobalInstall,
+}: {
+	mcpConfigPath: string;
+	targetVersion?: string;
+	readGlobalInstall: ReadGlobalInstall;
+}): Promise<UpgradeFileResult> {
 	const name = "MCP config";
 
 	const existing = await safeReadFile(mcpConfigPath);
 
 	if (existing === undefined) {
-		const globalPackage = await readGlobalPackage();
+		const globalPackage = describeGlobalPackage(await readGlobalInstall());
 		const instructions = planInstallInstruction(globalPackage);
 		return {
 			name,
@@ -113,7 +125,7 @@ export default async function checkMcpConfig(
 	const aideEntry = servers[key] as { command?: unknown; args?: unknown } | undefined;
 
 	if (aideEntry === undefined || aideEntry === null || typeof aideEntry !== "object") {
-		const globalPackage = await readGlobalPackage();
+		const globalPackage = describeGlobalPackage(await readGlobalInstall());
 		const instructions = planInstallInstruction(globalPackage);
 		return {
 			name,
@@ -136,12 +148,14 @@ export default async function checkMcpConfig(
 
 	if (launched?.token === "npx") {
 		if (targetVersion === undefined) {
+			const globalSwitch: McpGlobalSwitch = { key, ...describeGlobalPackage(await readGlobalInstall()) };
 			return {
 				name,
 				filePath: mcpConfigPath,
 				status: "differs",
 				category: "mcp",
-				globalSwitch: { key, ...(await readGlobalPackage()) },
+				globalSwitch,
+				...(globalSwitch.state === "unchecked" && { instructions: SWITCH_NOT_OFFERED(globalSwitch.reason) }),
 			};
 		}
 

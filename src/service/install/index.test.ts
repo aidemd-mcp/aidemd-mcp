@@ -12,16 +12,16 @@ import obsidianBrainAideTemplate from "./provisionBrain/obsidianBrainAideTemplat
 import scaffold from "@/tools/scaffold/index.js";
 import brainContract from "@/service/brainContract/index.js";
 import toMarkerPair from "@/service/brainContract/toMarkerPair/index.js";
-import type { InitResult, InitStep } from "@/types/index.js";
+import type { GlobalInstall, InitResult, InitStep } from "@/types/index.js";
 
-vi.mock("./shared/checkGlobalPackage/index.js", () => ({ default: vi.fn(async () => false) }));
-import checkGlobalPackage from "./shared/checkGlobalPackage/index.js";
-
-// installHooks runs for real here; keep its planner from spawning npm or git.
-vi.mock("./shared/planHooks/locateEntry/index.js", () => ({ default: vi.fn(async () => "/global/@aidemd-mcp/aidemd-mcp/dist/index.js") }));
+// The mcp and hooks categories run for real here; keep them from spawning npm or git.
+vi.mock("./shared/resolveGlobalInstall/index.js", () => ({ default: vi.fn() }));
 vi.mock("./shared/planHooks/ignoreLocal/index.js", () => ({ default: vi.fn(async () => null) }));
+import resolveGlobalInstall from "./shared/resolveGlobalInstall/index.js";
 
-const mockCheckGlobalPackage = checkGlobalPackage as ReturnType<typeof vi.fn>;
+const mockResolveGlobalInstall = resolveGlobalInstall as ReturnType<typeof vi.fn>;
+const INSTALLED: GlobalInstall = { state: "installed", entry: "/global/@aidemd-mcp/aidemd-mcp/dist/index.js" };
+const UNCHECKED: GlobalInstall = { state: "unchecked", reason: "npm could not be run" };
 const INSTALL_INSTRUCTION =
 	"The aide server is not installed globally. Run `npm i -g @aidemd-mcp/aidemd-mcp` via Bash before merging this prescription. If the install fails, tell the user and do not merge the entry.";
 
@@ -43,7 +43,8 @@ const expectedAideMcpEntry = mcpEntry();
 let tempDir: string;
 
 beforeEach(async () => {
-	mockCheckGlobalPackage.mockResolvedValue(false);
+	vi.clearAllMocks();
+	mockResolveGlobalInstall.mockResolvedValue(INSTALLED);
 	tempDir = await mkdtemp(join(tmpdir(), "aide-init-"));
 });
 
@@ -417,19 +418,21 @@ describe("init — structured JSON result", () => {
 
 describe("init — global aide entry", () => {
 	it("cold init: aide step prescribes the bare global entry and carries globalPackage", async () => {
+		mockResolveGlobalInstall.mockResolvedValue({ state: "missing", root: "/g", installCommand: aidePackage.installCommand });
+
 		const result = await init(tempDir);
 
 		const mcpStep = findStep(result, "MCP config (aide)");
 		expect(mcpStep?.prescription).toEqual({ key: "aide", entry: { command: "aidemd-mcp", args: [] } });
 		expect(mcpStep?.globalPackage).toEqual({
 			name: aidePackage.name,
-			installed: false,
+			state: "missing",
 			installCommand: aidePackage.installCommand,
 		});
 	});
 
-	it("cold init with the package not installed: the aide step carries the install instruction", async () => {
-		mockCheckGlobalPackage.mockResolvedValue(false);
+	it("cold init with the package missing: the aide step carries the install instruction", async () => {
+		mockResolveGlobalInstall.mockResolvedValue({ state: "missing", root: "/g", installCommand: aidePackage.installCommand });
 
 		const mcpStep = findStep(await init(tempDir), "MCP config (aide)");
 
@@ -439,19 +442,17 @@ describe("init — global aide entry", () => {
 
 	it.each(aidePackage.formerNames)(
 		"cold init with %s installed and the package not: the aide step and its instruction hand out the force install",
-		async (former) => {
-			mockCheckGlobalPackage.mockImplementation(async (name: string) => name === former);
+		async (formerName) => {
+			mockResolveGlobalInstall.mockResolvedValue({ state: "missing", root: "/g", installCommand: aidePackage.forceInstallCommand, formerName });
 
 			const mcpStep = findStep(await init(tempDir), "MCP config (aide)");
 
-			expect(mcpStep?.globalPackage?.installCommand).toBe(aidePackage.forceInstallCommand);
+			expect(mcpStep?.globalPackage).toMatchObject({ state: "missing", installCommand: aidePackage.forceInstallCommand });
 			expect(mcpStep?.instructions).toBe(INSTALL_INSTRUCTION.replace(aidePackage.installCommand, aidePackage.forceInstallCommand));
 		},
 	);
 
 	it("cold init with the package installed: the aide step has no instructions property", async () => {
-		mockCheckGlobalPackage.mockResolvedValue(true);
-
 		const mcpStep = findStep(await init(tempDir), "MCP config (aide)");
 
 		expect(mcpStep?.prescription?.key).toBe("aide");
@@ -828,6 +829,48 @@ describe("init — brain plan ignores brain-root lookalikes (issue 8, re-pointed
 		expect(brainAideStep?.filePath).toBe(join(isolated, ".aide", "config", "brain.aide"));
 		for (const step of stepsForCategory(result, "brain")) {
 			expect(step.filePath).not.toContain("my-brain");
+		}
+	});
+});
+
+describe("init — one global-install answer per call", () => {
+	const HOOKS_STEP_NAME = "Claude Code hooks (.claude/settings.local.json)";
+
+	it("resolves the install exactly once for a Claude project with an absent aide entry", async () => {
+		await init(tempDir, "claude");
+
+		expect(mockResolveGlobalInstall).toHaveBeenCalledTimes(1);
+	});
+
+	it("resolves the install zero times with an existing aide entry and a non-Claude framework", async () => {
+		await mkdir(join(tempDir, ".cursor"), { recursive: true });
+		await writeFile(join(tempDir, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { aide: { command: "aidemd-mcp", args: [] } } }), "utf-8");
+
+		await init(tempDir, "cursor");
+
+		expect(mockResolveGlobalInstall).not.toHaveBeenCalled();
+	});
+
+	it("with the install installed: the mcp step says installed and the hooks are planned", async () => {
+		const result = await init(tempDir, "claude");
+
+		expect(findStep(result, "MCP config (aide)")?.globalPackage?.state).toBe("installed");
+		expect(findStep(result, HOOKS_STEP_NAME)?.status).toBe("would-create");
+	});
+
+	it("with the check unchecked: the mcp step and the hooks step both say unchecked and no instruction names an install command", async () => {
+		mockResolveGlobalInstall.mockResolvedValue(UNCHECKED);
+
+		const result = await init(tempDir, "claude");
+
+		const mcpStep = findStep(result, "MCP config (aide)");
+		const hooksStep = findStep(result, HOOKS_STEP_NAME);
+		expect(mcpStep?.globalPackage).toEqual({ name: aidePackage.name, state: "unchecked", reason: "npm could not be run" });
+		expect(hooksStep?.globalPackage).toEqual({ name: aidePackage.name, state: "unchecked", reason: "npm could not be run" });
+		expect(hooksStep?.status).toBe("would-skip");
+		for (const step of [mcpStep, hooksStep]) {
+			expect(step?.instructions).toBeDefined();
+			expect(step?.instructions).not.toMatch(/npm i /);
 		}
 	});
 });
