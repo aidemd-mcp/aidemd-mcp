@@ -74,12 +74,12 @@ Write the entry so it is safe to apply twice: a file already on the new form mus
 
 **After every publish, keep the aidemd.dev site in sync — the agent does this every time, unprompted.** The publish always comes first and must succeed. Then:
 
-1. Update the globally installed server: `npm i -g @aidemd-mcp/aidemd-mcp@<version>` (the site runs `aide` from the global install).
-2. **First check that no session is open in the site's checkout.** List the user's sessions and look for any one whose folder is the site's checkout and that is not archived. An open session counts even when it is idle between turns (`isRunning: false`): the user may be about to continue it, and a headless commit underneath it changes its branch without its knowledge. If one is open, start nothing there: tell the user which session it is and ask whether to sync now, wait, or have that session run the sync itself. Only then run a headless Claude session from inside the site's checkout (`claude -p`) that calls `aide_info` (expecting the new version), applies every drifted package-owned category with `aide_upgrade` — never `mcp` or `brain` — then commits `chore(aide): sync methodology to <version>` and pushes to `main`. Limit its `--allowedTools` to `aide_info`, `aide_upgrade`, read tools and `git status/add/commit/push/diff/log`.
-3. The push deploys the site (GitHub Pages workflow). Confirm the deploy run succeeds.
-4. If the headless run reports `brainMigration`, tell the user — the brain config update (ask `/aide` there) needs their consent and is not run headless.
+1. Update the globally installed server: `npm i -g @aidemd-mcp/aidemd-mcp@<version>`.
+2. Start the site's **Sync AIDE** workflow: `gh workflow run sync-aide.yml -R aidemd-mcp/aidemd.dev -f version=<version>`, and follow it with `gh run watch`. It installs the published package on a GitHub runner and runs the site's `scripts/syncAide/run.mjs`, which calls the package's own `aide_upgrade` over MCP (no agent, no Claude sign-in): every drifted package-owned category is applied, `mcp`, `brain` and `ide` are only reported. It commits `chore(aide): sync methodology to <version>`, pushes and starts the site's deploy. It also runs daily, so a missed step catches up within a day.
+3. Confirm the sync run and the deploy run it started both succeed.
+4. If the sync run's summary reports `brainMigration` or a category that needs a person, tell the user: the brain config update (ask `/aide` in the site's checkout) needs their consent and is not run unattended.
 
-Never hand-edit the site's files from this repo's session and never copy files from this repo's local build — the files come from the published package through the site's own `aide` tools. The site's checkout location and the exact command live in the maintainer's private notes, not here.
+Never hand-edit the site's AIDE files from this repo's session and never copy files from this repo's local build: the files come from the published package through `aide_upgrade`.
 
 ## Reference Docs Stay in Sync With the Code
 
