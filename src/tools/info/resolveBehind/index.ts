@@ -4,13 +4,17 @@ import readAideLaunchMode from "./readAideLaunchMode/index.js";
 import fetchPublishedVersions from "./fetchPublishedVersions/index.js";
 import listSkippedVersions from "./listSkippedVersions/index.js";
 import resolveHighlights from "./resolveHighlights/index.js";
+import isLatestOnDisk from "./isLatestOnDisk/index.js";
 import isVersionBehind from "@/util/isVersionBehind/index.js";
 
 /**
  * Soft notice for any launch kind the project's aide entry uses. `installed`
  * is the running server's own version (for an npx launch that is the pin it
- * started on); `launch` lets the caller offer the matching remedy;
- * `versionsBehind` and `highlights` come from the published release history.
+ * started on); the notice still compares that running version with `latest`.
+ * `launch` lets the caller offer the matching remedy;
+ * `versionsBehind` and `highlights` come from the published release history;
+ * `latestOnDisk` says the latest is already on disk (`onDiskVersion`) and new
+ * sessions use it, so no install is offered.
  * Silent (null) when there is no aide entry, the version is unknown, the
  * registry read is offline or fails, or the server is current. Never throws,
  * never gates. Worst-case network time is the registry bound plus the
@@ -19,6 +23,7 @@ import isVersionBehind from "@/util/isVersionBehind/index.js";
 export default async function resolveBehind(
 	root: string,
 	serverVersion: string,
+	onDiskVersion: string | null,
 ): Promise<BehindNotice | null> {
 	// Step 1 — without an aide entry the launch kind, and so the remedy, is unknown.
 	const launch = await readAideLaunchMode(root);
@@ -47,5 +52,6 @@ export default async function resolveBehind(
 		launch,
 		versionsBehind: skipped.length,
 		highlights,
+		latestOnDisk: isLatestOnDisk({ onDiskVersion, latest: published.latest }),
 	};
 }

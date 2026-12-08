@@ -54,7 +54,7 @@ describe("getEpics", () => {
 		mockRead.mockResolvedValue({ state: "available" });
 
 		expect(await call()).toEqual({ status: 200, body: { data: { state: "available" } } });
-		expect(mockRead).toHaveBeenCalledWith({ reported: { kanbanTag: "tag" }, kanbanOverride: undefined, projectRoot: "/project" });
+		expect(mockRead).toHaveBeenCalledWith({ reported: { kanbanTag: "tag" }, projectRoot: "/project" });
 	});
 
 	it("answers 200 with an unavailable result", async () => {

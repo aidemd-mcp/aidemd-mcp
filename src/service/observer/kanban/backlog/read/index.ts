@@ -27,15 +27,13 @@ import type { BacklogResult, ReportedLocation } from "@/service/observer/kanban/
  */
 export default async function readBacklog({
 	reported,
-	kanbanOverride,
 	projectRoot,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 }): Promise<BacklogResult> {
 	// 1. Open the board; stop when it is unavailable.
-	const opened = await openSprintBoard({ reported, kanbanOverride, projectRoot });
+	const opened = await openSprintBoard({ reported, projectRoot });
 	if (opened.state !== "sprint") return opened;
 
 	// 2. Read every unarchived folder, and the sprint and epic notes, in parallel.

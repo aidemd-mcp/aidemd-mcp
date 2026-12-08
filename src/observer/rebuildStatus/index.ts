@@ -21,20 +21,18 @@ export default async function rebuildStatus({
 	projectKey,
 	projectRoot,
 	sessions,
-	kanbanOverride,
 }: {
 	projectKey: string;
 	projectRoot: string;
 	sessions: HeldSession[];
-	kanbanOverride?: string;
 }): Promise<Status> {
-	// 1. The kanban tag the newest session reported (the --kanban override is applied by kanban).
+	// 1. The kanban tag the newest session reported.
 	const reported = pickReportedLocation({ sessions });
 
 	// 2. Read the board; a throw degrades only the board part.
 	let board: BoardResult;
 	try {
-		board = await readBoard({ reported, kanbanOverride, projectRoot });
+		board = await readBoard({ reported, projectRoot });
 	} catch (error) {
 		const message = describeError({ error });
 		board = boardUnavailable({ reason: "board-read-failed", detail: `board read failed: ${message}` });

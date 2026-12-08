@@ -39,17 +39,16 @@ describe("rebuildStatus", () => {
 		mockReadArchive.mockResolvedValue([]);
 	});
 
-	it("reads the board from the newest session's location with the kanban override", async () => {
+	it("reads the board from the newest session's location", async () => {
 		const sessions: HeldSession[] = [
 			{ projectKey: "p-aaaaaa", sessionId: "old", events: [makeStarted({ sessionId: "old", ts: "2026-01-01T00:00:00.000Z", kanbanTag: "old" })] },
 			{ projectKey: "p-aaaaaa", sessionId: "new", events: [makeStarted({ sessionId: "new", ts: "2026-02-01T00:00:00.000Z", kanbanTag: "new" })] },
 		];
 
-		await rebuildStatus({ projectKey: KEY, projectRoot: "/project", sessions, kanbanOverride: "/override" });
+		await rebuildStatus({ projectKey: KEY, projectRoot: "/project", sessions });
 
 		expect(mockReadBoard).toHaveBeenCalledWith({
 			reported: { kanbanTag: "new" },
-			kanbanOverride: "/override",
 			projectRoot: "/project",
 		});
 	});

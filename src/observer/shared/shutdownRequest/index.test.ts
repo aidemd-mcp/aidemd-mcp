@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { schema } from "./index.js";
+import { schema, stopHeader, stopValue } from "./index.js";
 
 describe("shutdownRequest schema", () => {
 	it("accepts a non-empty version string", () => {
@@ -8,5 +8,12 @@ describe("shutdownRequest schema", () => {
 
 	it.each([{}, { version: "" }, { version: 1 }, { version: "1.0.0", extra: 1 }, "1.0.0", null])("rejects %j", (value) => {
 		expect(schema.safeParse(value).success).toBe(false);
+	});
+});
+
+describe("stop marker", () => {
+	it("is the x-aide-observer-stop header carrying 1", () => {
+		expect(stopHeader).toBe("x-aide-observer-stop");
+		expect(stopValue).toBe("1");
 	});
 });

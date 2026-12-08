@@ -199,7 +199,11 @@ export type McpGlobalSwitch = GlobalPackageStatus & { key: "aide" | "aidemd-mcp"
  * seen.
  */
 export type BehindNotice = {
-	/** The running server's own version, for every launch kind. */
+	/**
+	 * The version this process runs, for every launch kind. It can differ from
+	 * the version on disk (`InfoResult.onDisk`) when an install replaced the
+	 * package after this process started.
+	 */
 	installed: string;
 	/** The latest published version (the registry's `latest` dist-tag). */
 	latest: string;
@@ -209,7 +213,23 @@ export type BehindNotice = {
 	versionsBehind: number;
 	/** 0 to 3 one-line highlights of what those releases added, fixed or changed; empty when the notes could not be fetched or held nothing to pick. */
 	highlights: string[];
+	/**
+	 * True when the version on disk already is `latest` (or newer), so new
+	 * sessions start on it and no install is needed; false when the version on
+	 * disk is older than `latest` or could not be read.
+	 */
+	latestOnDisk: boolean;
 };
+
+/**
+ * The version the running aide package's package.json names on disk now, read
+ * fresh at the call (an install made after this server started, such as
+ * `npm i -g`, shows here while the server still runs its own version). `newer`
+ * is true only when `version` is a strictly newer `x.y.z` than the running
+ * version: then this session runs the older version and new sessions start on
+ * the installed one. It is a fact to report, never advice to reconnect or restart.
+ */
+export type OnDiskVersion = { version: string; newer: boolean };
 
 /** The registry's latest dist-tag and every published version string, read in one request by aide_info; `latest` is always one of `versions`. */
 export type PublishedVersions = { latest: string; versions: string[] };
@@ -1121,10 +1141,14 @@ export type BrainDraftResult =
 /**
  * Result returned by aide_info — the passive boot-time reporter.
  *
- * Returns three independent top-level fields, each covering a distinct concern:
+ * Returns independent top-level fields, each covering a distinct concern:
  * - `serverVersion` + `outdated`: staleness of installed AIDE artifacts against
  *   the canonical manifest shipped with this npm package. Soft notification —
  *   the pipeline can run even when artifacts are stale.
+ * - `onDisk`: the version installed on disk now beside the running version.
+ *   Soft notice, never a gate.
+ * - `behind`: the running server is behind the latest published version. Soft
+ *   notice, independent of every other field.
  * - `brain`: precondition state of the host's brain MCP setup. Hard
  *   gate — the orchestrator halts and directs the user to run `/aide` when
  *   `status` is anything other than `"ok"`; the inline-recovery flow detects
@@ -1136,8 +1160,13 @@ export type BrainDraftResult =
  * field in isolation and applies a different policy to each.
  */
 export interface InfoResult {
-	/** The npm package version of the installed aide MCP server. */
+	/** The version this server process runs, read once at process start. */
 	serverVersion: string;
+	/**
+	 * A soft notice, independent of every other field. It is null when the
+	 * version on disk cannot be read.
+	 */
+	onDisk: OnDiskVersion | null;
 	/**
 	 * Artifact keys whose sourceCommit differs between local and canonical,
 	 * plus `hooks` when the project's Claude Code hooks are missing or differ

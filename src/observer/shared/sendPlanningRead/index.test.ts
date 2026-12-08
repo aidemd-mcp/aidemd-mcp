@@ -35,7 +35,6 @@ async function call({ project = KEY }: { project?: string } = {}): Promise<{ sta
 		},
 	} as unknown as ServerResponse;
 	const ctx = {
-		kanbanOverride: { projectKey: KEY, kanbanPath: "/override" },
 		store: { sessions: ({ projectKey }: { projectKey?: string } = {}) => (projectKey === undefined ? [] : (HELD[projectKey] ?? [])) },
 	} as unknown as ObserverContext;
 	await sendPlanningRead({ res, params: { project }, ctx, read });
@@ -47,11 +46,11 @@ describe("sendPlanningRead", () => {
 		vi.clearAllMocks();
 	});
 
-	it("reads with the reported location, the override and the reported root, and sends the result as 200 data", async () => {
+	it("reads with the reported location and the reported root, and sends the result as 200 data", async () => {
 		read.mockResolvedValue({ state: "available" });
 
 		expect(await call()).toEqual({ status: 200, body: { data: { state: "available" } } });
-		expect(read).toHaveBeenCalledWith({ reported: { kanbanTag: "tag" }, kanbanOverride: "/override", projectRoot: "/project" });
+		expect(read).toHaveBeenCalledWith({ reported: { kanbanTag: "tag" }, projectRoot: "/project" });
 	});
 
 	it.each([

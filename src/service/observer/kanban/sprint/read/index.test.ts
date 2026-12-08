@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readSprint from "@/service/observer/kanban/sprint/read/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 const TAG = "demo";
 
@@ -17,6 +18,7 @@ beforeEach(async () => {
 	project = join(root, "project");
 	await mkdir(join(kanban, TAG), { recursive: true });
 	await mkdir(join(project, ".aide"), { recursive: true });
+	await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 });
 
 afterEach(async () => {
@@ -31,7 +33,7 @@ async function writeNote({ folder, name, frontmatter }: { folder: string; name: 
 
 /** Reads one sprint of the demo board. */
 function read(name: string, reported: { kanbanTag?: string } | null = { kanbanTag: TAG }) {
-	return readSprint({ reported, kanbanOverride: kanban, projectRoot: project, name });
+	return readSprint({ reported, projectRoot: project, name });
 }
 
 /** Writes the sprints and epics of the spec's s4 example. */

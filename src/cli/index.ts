@@ -3,8 +3,12 @@ import isMainModule from "./isMainModule/index.js";
 /**
  * Dispatch a terminal command. `args` is `process.argv.slice(2)`.
  *
- * Returns true when `args[0]` named a command (init, sync, view, hook, telemetry) and it
- * ran; false otherwise, in which case the caller starts the MCP server.
+ * Commands: init, sync, observer, upgrade, hook, telemetry. Returns true when `args[0]` was a
+ * command word and it ran, or was another bare word (an unknown command): that is reported on
+ * stderr with the command list and the process exits 1, loading no command and never the MCP
+ * server. Returns false only for no command word at all: no argument, or a first argument
+ * starting with `-` (the server's own flags, such as `--root <path>`), in which case the caller
+ * starts the MCP server.
  *
  * `hook` is the one command called by Claude Code hooks, not by a person: it
  * prints nothing and always exits 0, whatever happened inside. The process
@@ -26,18 +30,22 @@ import isMainModule from "./isMainModule/index.js";
  */
 export default async function runCli(args: string[]): Promise<boolean> {
 	// Lookup table: command name -> loader that imports and runs that command only
-	const COMMANDS: Record<"init" | "sync" | "view" | "hook" | "telemetry", () => Promise<void>> = {
+	const COMMANDS: Record<"init" | "sync" | "observer" | "upgrade" | "hook" | "telemetry", () => Promise<void>> = {
 		init: async () => {
 			await (await import("./init/index.js")).runInitCli();
 		},
 		sync: async () => {
 			await (await import("./launchSync/index.js")).default();
 		},
-		view: async () => {
-			const code = await (await import("./view/index.js")).default({
+		observer: async () => {
+			const code = await (await import("./observer/index.js")).default({
 				args: args.slice(1),
 				projectRoot: process.cwd(),
 			});
+			process.exit(code);
+		},
+		upgrade: async () => {
+			const code = await (await import("./upgrade/index.js")).default({ args: args.slice(1) });
 			process.exit(code);
 		},
 		telemetry: async () => {
@@ -53,9 +61,17 @@ export default async function runCli(args: string[]): Promise<boolean> {
 		},
 	};
 
-	// Not a command (no args, --root, unknown word): the caller starts the server
+	// No command word (no args, or a flag such as --root first): the caller starts the server
 	const name = args[0];
-	if (name === undefined || !Object.hasOwn(COMMANDS, name)) return false;
+	if (name === undefined || name.startsWith("-")) return false;
+
+	// Any other word that is not a command is reported, never swallowed by the server
+	if (!Object.hasOwn(COMMANDS, name)) {
+		process.stderr.write(`Unknown command "${name}". Commands: init, sync, observer, upgrade, telemetry.\n`);
+		process.exit(1);
+		// Unreachable in a real process; a stubbed exit (tests) falls through to the same answer: handled.
+		return true;
+	}
 
 	// Run the one matching command
 	await COMMANDS[name as keyof typeof COMMANDS]();

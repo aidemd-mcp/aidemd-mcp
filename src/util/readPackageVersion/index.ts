@@ -9,12 +9,8 @@ import { fileURLToPath } from "node:url";
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_JSON_PATH = join(MODULE_DIR, "..", "..", "..", "package.json");
 
-/**
- * Reads the running package's own `version` from its package.json, so the
- * observer, the start tool and the info tool all report the same number.
- * Returns "unknown" when the file cannot be read or holds no version; never throws.
- */
-export default function readPackageVersion(): string {
+/** Reads package.json once, at module load; "unknown" when it cannot be read or holds no version. */
+function readVersionFromDisk(): string {
 	try {
 		const raw = readFileSync(PACKAGE_JSON_PATH, "utf-8");
 		const pkg = JSON.parse(raw) as { version?: string };
@@ -22,4 +18,17 @@ export default function readPackageVersion(): string {
 	} catch {
 		return "unknown";
 	}
+}
+
+const RUNNING_VERSION = readVersionFromDisk();
+
+/**
+ * The version this process runs, read when the process loads this module
+ * (every entry imports it statically, so that is process start) and kept for
+ * the life of the process; a later install that replaces package.json on disk
+ * does not change it. For the version on disk now use `readInstalledVersion`.
+ * Returns "unknown" when the file could not be read or held no version; never throws.
+ */
+export default function readPackageVersion(): string {
+	return RUNNING_VERSION;
 }

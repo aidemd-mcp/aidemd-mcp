@@ -10,6 +10,7 @@ import readSprint from "@/service/observer/kanban/sprint/read/index.js";
 import readTask from "@/service/observer/kanban/task/read/index.js";
 import type { BoardTask, TaskFolderId } from "@/service/observer/kanban/types/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 const TAG = "demo";
 
@@ -45,6 +46,7 @@ beforeAll(async () => {
 	kanban = join(root, "kanban");
 	project = join(root, "project");
 	await mkdir(join(project, ".aide"), { recursive: true });
+	await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 	await mkdir(join(kanban, TAG, "sprints"), { recursive: true });
 	await mkdir(join(kanban, TAG, "epics"), { recursive: true });
 	await writeFile(join(kanban, TAG, "sprints", "s4.md"), "---\nstatus: active\nstart: 2026-11-01\nend: 2026-11-30\n---\n# s4\n");
@@ -63,7 +65,7 @@ afterAll(async () => {
 
 /** The arguments every read takes for the fixture board. */
 function input() {
-	return { reported: { kanbanTag: TAG }, kanbanOverride: kanban, projectRoot: project };
+	return { reported: { kanbanTag: TAG }, projectRoot: project };
 }
 
 /** Whether a task carries the `duplicated` mark. */
@@ -220,7 +222,7 @@ let own: { root: string; kanban: string; project: string; tagFolder: string };
 
 /** The arguments every read takes for the test's own board. */
 function ownInput() {
-	return { reported: { kanbanTag: TAG }, kanbanOverride: own.kanban, projectRoot: own.project };
+	return { reported: { kanbanTag: TAG }, projectRoot: own.project };
 }
 
 /** Writes each file, given by its path under the project folder, creating the folders above it. */
@@ -249,6 +251,7 @@ describe("kanban columns come from board/", () => {
 			tagFolder: join(root, "kanban", TAG),
 		};
 		await mkdir(join(own.project, ".aide"), { recursive: true });
+		await writeBrainConfig({ projectRoot: own.project, kanbanFolder: own.kanban });
 		await mkdir(own.kanban, { recursive: true });
 	});
 
@@ -379,6 +382,7 @@ describe("kanban task notes outside the task folders are not read", () => {
 			tagFolder: join(root, "kanban", TAG),
 		};
 		await mkdir(join(own.project, ".aide"), { recursive: true });
+		await writeBrainConfig({ projectRoot: own.project, kanbanFolder: own.kanban });
 		await mkdir(own.kanban, { recursive: true });
 		await writeOwn({
 			"sprints/s4.md": SPRINT_NOTE,
@@ -520,6 +524,7 @@ describe("kanban board that is a link", () => {
 			tagFolder: join(root, "kanban", TAG),
 		};
 		await mkdir(join(own.project, ".aide"), { recursive: true });
+		await writeBrainConfig({ projectRoot: own.project, kanbanFolder: own.kanban });
 		await writeOwn({ "sprints/s4.md": SPRINT_NOTE, "epics/auth.md": EPIC_NOTE });
 	});
 

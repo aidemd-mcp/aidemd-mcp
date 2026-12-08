@@ -3,6 +3,7 @@ import readPackageVersion from "@/util/readPackageVersion/index.js";
 import buildBrainState from "@/service/buildBrainState/index.js";
 import { readBrainMigrationNotice } from "@/service/install/provisionBrain/index.js";
 import resolveBehind from "./resolveBehind/index.js";
+import resolveOnDisk from "./resolveOnDisk/index.js";
 import resolveOutdated from "./resolveOutdated/index.js";
 import type { InfoResult } from "@/types/index.js";
 
@@ -11,8 +12,14 @@ export const InfoInput = z.object({});
 /**
  * Passive boot-time reporter called by the orchestrator at startup.
  *
- * Returns five top-level fields (`serverVersion`, `outdated`, `behind`, `brain`,
- * `brainMigration`), each covering a distinct concern:
+ * Returns six top-level fields (`serverVersion`, `onDisk`, `outdated`, `behind`,
+ * `brain`, `brainMigration`), each covering a distinct concern:
+ *
+ * - `serverVersion` + `onDisk`: `serverVersion` is the version this process runs
+ *   (read once at start); `onDisk` is the version installed on disk for the same
+ *   package, with `newer` true when it is a newer version than the running one.
+ *   `onDisk` is null when the version on disk cannot be read. A soft notice that
+ *   never gates and never advises a reconnect or restart.
  *
  * - `serverVersion` + `outdated`: staleness of the host's installed AIDE
  *   artifacts against the canonical manifest shipped with this npm package.
@@ -48,6 +55,9 @@ export default async function info(root: string): Promise<InfoResult> {
 	// Step 1 — read the server's own package version (sync, always fast).
 	const serverVersion = readPackageVersion();
 
+	// Step 1b — the version on disk now (sync, one file read), judged against the running one.
+	const onDisk = resolveOnDisk({ running: serverVersion });
+
 	// Steps 2, 3, 4 and 5 — staleness check, behind-npm check, brain-state
 	// resolution and brain-migration notice are independent; run them in
 	// parallel so none blocks the others. (Each involves at least one async
@@ -55,11 +65,11 @@ export default async function info(root: string): Promise<InfoResult> {
 	// not just cosmetic.) The notice call never rejects, so it is not wrapped.
 	const [outdated, behind, brain, brainMigration] = await Promise.all([
 		resolveOutdated(root),
-		resolveBehind(root, serverVersion),
+		resolveBehind(root, serverVersion, onDisk?.version ?? null),
 		buildBrainState(root),
 		readBrainMigrationNotice(root),
 	]);
 
 	// Step 6 — compose the independent fields into the unified result.
-	return { serverVersion, outdated, behind, brain, brainMigration };
+	return { serverVersion, onDisk, outdated, behind, brain, brainMigration };
 }

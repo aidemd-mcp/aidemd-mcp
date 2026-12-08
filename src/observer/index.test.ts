@@ -21,16 +21,8 @@ import buildViewLink from "./buildViewLink/index.js";
 import type { RunningObserver, StartResult } from "./types/index.js";
 
 const observerVersion = vi.hoisted(() => ({ value: "1.0.0" }));
-const pidGate = vi.hoisted(() => ({ fake: false, gone: false }));
 const replayGate = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }));
 
-vi.mock("@/util/isProcessRunning/index.js", async (importOriginal) => {
-	const original = await importOriginal<typeof import("@/util/isProcessRunning/index.js")>();
-	return {
-		// In-process observers share one pid; the fake lets a test decide when "the old process" has exited.
-		default: (pid: number) => (pidGate.fake && pid === process.pid ? !pidGate.gone : original.default(pid)),
-	};
-});
 const pageAssets = vi.hoisted(() => ({ folder: "" }));
 const bindGate = vi.hoisted(() => ({ busy: new Set<number>() }));
 vi.mock("./bindServer/index.js", async (importOriginal) => {
@@ -130,8 +122,6 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	replayGate.wait = () => Promise.resolve();
 	observerVersion.value = "1.0.0";
-	pidGate.fake = false;
-	pidGate.gone = false;
 	bindGate.busy.clear();
 	await Promise.all(stops.splice(0).map((stop) => stop()));
 	vi.unstubAllEnvs();
@@ -202,7 +192,7 @@ describe("startObserver lifecycle", () => {
 	it("keeps the record at the app-data root, never in a project folder or under a project root", async () => {
 		const result = await start({ port: await freePort() });
 		if ("stop" in result) await result.stop();
-		expect(await exists(join(resolveRoot().root, "observer.json"))).toBe(false);
+		expect(await exists(join(resolveRoot().root, "observer.json"))).toBe(true);
 		await start({ port: await freePort() });
 		expect(await exists(join(resolveRoot().root, "observer.json"))).toBe(true);
 		expect(await exists(join(resolve({ projectRoot }).folder, "observer.json"))).toBe(false);
@@ -216,7 +206,7 @@ describe("startObserver lifecycle", () => {
 		cleanups.push(() => void rm(otherRoot, { recursive: true, force: true }));
 
 		const spare = await freePort();
-		const second = await startObserver({ port: spare, kanbanOverride: { projectRoot: otherRoot, kanbanPath: otherRoot } });
+		const second = await startObserver({ port: spare });
 		expect(second).toEqual({ outcome: "kept", observer: first.observer });
 		await expect(fetch(`http://127.0.0.1:${spare}/`)).rejects.toThrow();
 	});
@@ -232,7 +222,8 @@ describe("startObserver lifecycle", () => {
 	it("treats a record whose pid is not alive as stale and replaces it", async () => {
 		const { observerFile } = await createRoot();
 		const pid = await deadPid();
-		await writeFile(observerFile, JSON.stringify({ address: "http://127.0.0.1:1", token: "old", pid }));
+		const recorded = await freePort();
+		await writeFile(observerFile, JSON.stringify({ address: `http://127.0.0.1:${recorded}`, port: recorded, token: "old", pid, version: "1.0.0" }));
 
 		const result = await start({ port: await freePort() });
 		expect(result).toMatchObject({ outcome: "started" });
@@ -244,7 +235,7 @@ describe("startObserver lifecycle", () => {
 		const dead = await freePort();
 		await writeFile(
 			observerFile,
-			JSON.stringify({ address: `http://127.0.0.1:${dead}`, token: "old", pid: process.pid, version: "1.0.0" }),
+			JSON.stringify({ address: `http://127.0.0.1:${dead}`, port: dead, token: "old", pid: process.pid, version: "1.0.0" }),
 		);
 
 		const result = await start({ port: await freePort() });
@@ -294,25 +285,48 @@ describe("startObserver lifecycle", () => {
 		}
 	});
 
-	it("removes observer.json on stop", async () => {
+	it("keeps observer.json, byte for byte, on stop", async () => {
 		const result = await start({ port: await freePort() });
 		if (result.outcome !== "started") throw new Error("expected a start");
 		const { observerFile } = resolveRoot();
-		expect(await exists(observerFile)).toBe(true);
+		const before = await readFile(observerFile, "utf8");
 		await result.stop();
-		expect(await exists(observerFile)).toBe(false);
+		expect(await readFile(observerFile, "utf8")).toBe(before);
 	});
 
-	it("leaves a record rewritten with another token in place on stop", async () => {
+	it("binds the first observer's port after a stop, whatever port the next start asks for, and keeps the record and token", async () => {
+		const first = await start({ port: await freePort() });
+		if (first.outcome !== "started") throw new Error("expected a start");
+		await first.stop();
+
+		const second = await start({ port: await freePort() });
+		if (second.outcome !== "started") throw new Error("expected a start");
+		expect(second.observer.port).toBe(first.observer.port);
+		expect(second.observer.token).toBe(first.observer.token);
+		expect(await readRecord()).toMatchObject({ port: first.observer.port, address: first.observer.address, token: first.observer.token });
+	});
+
+	it("binds the preferred port instead when the first observer's port is held by another server", async () => {
+		const first = await start({ port: await freePort() });
+		if (first.outcome !== "started") throw new Error("expected a start");
+		await first.stop();
+		const holder = createServer((socket) => socket.destroy());
+		await new Promise<void>((done) => holder.listen(first.observer.port, "127.0.0.1", done));
+		try {
+			const preferred = await freePort();
+			const second = await start({ port: preferred });
+			expect(second).toMatchObject({ outcome: "started", observer: { port: preferred } });
+			expect(await readRecord()).toMatchObject({ port: preferred });
+		} finally {
+			await new Promise<void>((done) => holder.close(() => done()));
+		}
+	});
+
+	it("tries the preferred port first when there is no record", async () => {
+		expect(await exists(resolveRoot().observerFile)).toBe(false);
 		const port = await freePort();
 		const result = await start({ port });
-		if (result.outcome !== "started") throw new Error("expected a start");
-		const { observerFile } = resolveRoot();
-		const replacement = { address: `http://127.0.0.1:${port}`, port, token: "someone-else", pid: process.pid, version: "1.0.0" };
-		await writeFile(observerFile, JSON.stringify(replacement));
-
-		await result.stop();
-		expect(await readRecord()).toEqual(replacement);
+		expect(result).toMatchObject({ outcome: "started", observer: { port } });
 	});
 
 	it("creates nothing under the project folder", async () => {
@@ -1033,42 +1047,6 @@ describe("startObserver project views", () => {
 		}
 	});
 
-	it("applies the kanban override to its own project only", async () => {
-		const brains = await mkdtemp(join(tmpdir(), "aide-observer-brains-"));
-		try {
-			const note = async ({ brain, slug }: { brain: string; slug: string }) => {
-				await mkdir(join(brain, "kanban", "board", "board", "todo"), { recursive: true });
-				await writeFile(join(brain, "kanban", "board", "board", "todo", `${slug}.md`), `# ${slug}\n`);
-			};
-			const [brainA, brainB, override] = ["a", "b", "override"].map((name) => join(brains, name));
-			await note({ brain: brainA, slug: "a-own" });
-			await note({ brain: brainB, slug: "b-own" });
-			await note({ brain: override, slug: "override-task" });
-			await writeKanbanConfig({ projectRoot: rootA, kanbanFolder: join(brainA, "kanban") });
-			await writeKanbanConfig({ projectRoot: rootB, kanbanFolder: join(brainB, "kanban") });
-			// Newer than the orchestration_began the beforeEach seeded, so these two are each project's newest.
-			const LATER = "2026-06-01T00:00:00.000Z";
-			const sessionA2 = "20260101T000001Z-a2a2a2";
-			const sessionB2 = "20260101T000001Z-b2b2b2";
-			await seedSession({ sessionId: sessionA2, root: rootA, events: [makeStartedEvent({ sessionId: sessionA2, root: rootA, kanbanTag: "board", ts: LATER })] });
-			await seedSession({ sessionId: sessionB2, root: rootB, events: [makeStartedEvent({ sessionId: sessionB2, root: rootB, kanbanTag: "board", ts: LATER })] });
-
-			const port = await freePort();
-			const result = await startObserver({ port, kanbanOverride: { projectRoot: rootA, kanbanPath: join(override, "kanban") } });
-			if ("stop" in result) stops.push(result.stop);
-			if (result.outcome !== "started") throw new Error("expected a start");
-			const token = tokenOf(urlOf(result));
-			const task = (key: string, slug: string) => send({ port, path: `/api/projects/${key}/task/${slug}`, token });
-
-			expect((await task(keyA, "override-task")).status).toBe(200);
-			expect((await task(keyA, "a-own")).status).toBe(404);
-			expect((await task(keyB, "b-own")).status).toBe(200);
-			expect((await task(keyB, "override-task")).status).toBe(404);
-		} finally {
-			await rm(brains, { recursive: true, force: true });
-		}
-	});
-
 	it("serves the board as available from the brain config when the newest session reported no brain folder", async () => {
 		const kanban = join(sandbox, "brain", "kanban");
 		await mkdir(join(kanban, "board", "board", "todo"), { recursive: true });
@@ -1334,6 +1312,44 @@ describe("startObserver project views", () => {
 		}
 	});
 
+	it("serves the page files it loaded at start, whatever happens to them afterwards", async () => {
+		const assets = await mkdtemp(join(tmpdir(), "aide-observer-assets-"));
+		pageAssets.folder = assets;
+		await writeFile(join(assets, "page.js"), "export {};");
+		await writeFile(join(assets, "page.css"), "body{}");
+		try {
+			const { port } = await startRunning();
+			await writeFile(join(assets, "page.js"), "export const other = 1;");
+			await rm(join(assets, "page.css"));
+
+			const script = await send({ port, path: "/assets/page.js" });
+			expect(script.status).toBe(200);
+			expect(script.body).toBe("export {};");
+			const stylesheet = await send({ port, path: "/assets/page.css" });
+			expect(stylesheet.status).toBe(200);
+			expect(stylesheet.body).toBe("body{}");
+		} finally {
+			pageAssets.folder = "";
+			await rm(assets, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps answering 503 for a bundle that was not built at start, even when the files appear later", async () => {
+		const assets = await mkdtemp(join(tmpdir(), "aide-observer-assets-"));
+		pageAssets.folder = assets;
+		try {
+			const { port } = await startRunning();
+			await writeFile(join(assets, "page.js"), "export {};");
+			await writeFile(join(assets, "page.css"), "body{}");
+
+			expect((await send({ port, path: "/assets/page.js" })).status).toBe(503);
+			expect((await send({ port, path: "/assets/page.css" })).status).toBe(503);
+		} finally {
+			pageAssets.folder = "";
+			await rm(assets, { recursive: true, force: true });
+		}
+	});
+
 	it("sends a project-filtered stream client only its project's frames; an unfiltered client gets every project's", async () => {
 		const { port, token } = await startRunning();
 		const filtered = await openStream({ port, token, project: keyA });
@@ -1366,11 +1382,26 @@ describe("startObserver project views", () => {
 });
 
 describe("startObserver shutdown request", () => {
-	async function shutdownRequest({ url, version, headers = {} }: { url: string; version: string; headers?: Record<string, string> }): Promise<Response> {
+	async function shutdownRequest({
+		url,
+		version,
+		headers = {},
+		stopMarked = true,
+	}: {
+		url: string;
+		version: string;
+		headers?: Record<string, string>;
+		stopMarked?: boolean;
+	}): Promise<Response> {
 		const { origin, searchParams } = new URL(url);
 		return fetch(`${origin}${protocol.shutdownRoute}`, {
 			method: "POST",
-			headers: { "content-type": "application/json", [protocol.tokenHeader]: searchParams.get("token") as string, ...headers },
+			headers: {
+				"content-type": "application/json",
+				[protocol.tokenHeader]: searchParams.get("token") as string,
+				...(stopMarked && { "x-aide-observer-stop": "1" }),
+				...headers,
+			},
 			body: JSON.stringify({ version }),
 		});
 	}
@@ -1381,47 +1412,35 @@ describe("startObserver shutdown request", () => {
 		return result;
 	}
 
-	it("answers GET / with the running version", async () => {
+	it("answers GET / with the running version and its process id", async () => {
 		observerVersion.value = "3.4.5";
 		const result = await startServing();
 
-		const body = (await (await fetch(urlOf(result))).json()) as { data: { version: string } };
+		const body = (await (await fetch(urlOf(result))).json()) as { data: { version: string; pid: number } };
 		expect(body.data.version).toBe("3.4.5");
+		expect(body.data.pid).toBe(process.pid);
 	});
 
-	it("stops for a strictly newer caller: 202, the server closes, the record is removed and stopped resolves", async () => {
+	it.each(["0.9.9", "1.0.0", "1.0.1", "unknown"])("stops for a stop request from a caller of version %s: 202, the server closes, the record is kept and stopped resolves", async (caller) => {
 		observerVersion.value = "1.0.0";
 		const result = await startServing();
 		const { observerFile } = resolveRoot();
-		expect(await exists(observerFile)).toBe(true);
+		const before = await readFile(observerFile, "utf8");
 
-		const reply = await shutdownRequest({ url: urlOf(result), version: "1.0.1" });
+		const reply = await shutdownRequest({ url: urlOf(result), version: caller });
 		expect(reply.status).toBe(202);
 		expect(await reply.json()).toEqual({ data: { stopping: true, version: "1.0.0" } });
 
 		await result.stopped;
-		expect(await exists(observerFile)).toBe(false);
+		expect(await readFile(observerFile, "utf8")).toBe(before);
 		await expect(fetch(urlOf(result))).rejects.toThrow();
 	});
 
-	it("leaves a record that names another observer in place when it stops", async () => {
-		observerVersion.value = "1.0.0";
-		const result = await startServing();
-		const { observerFile } = resolveRoot();
-		const replacement = { address: new URL(urlOf(result)).origin, token: "someone-else", pid: process.pid, version: "1.0.0" };
-		await writeFile(observerFile, JSON.stringify(replacement));
-
-		await shutdownRequest({ url: urlOf(result), version: "2.0.0" });
-		await result.stopped;
-
-		expect(await readRecord()).toEqual(replacement);
-	});
-
-	it.each(["1.0.0", "0.9.9", "unknown"])("keeps serving and keeps the record when the caller version is %s", async (caller) => {
+	it("keeps serving and keeps the record for a newer caller whose request is not a stop request", async () => {
 		observerVersion.value = "1.0.0";
 		const result = await startServing();
 
-		const reply = await shutdownRequest({ url: urlOf(result), version: caller });
+		const reply = await shutdownRequest({ url: urlOf(result), version: "9.9.9", stopMarked: false });
 		expect(reply.status).toBe(409);
 		expect((await fetch(urlOf(result))).status).toBe(200);
 		expect(await exists(resolveRoot().observerFile)).toBe(true);
@@ -1436,7 +1455,7 @@ describe("startObserver shutdown request", () => {
 		expect((await fetch(urlOf(result))).status).toBe(200);
 	});
 
-	it("honours a shutdown request that lands while the history is still replaying", async () => {
+	it("honours a stop request that lands while the history is still replaying", async () => {
 		let release: () => void = () => undefined;
 		replayGate.wait = () => new Promise<void>((done) => (release = done));
 		observerVersion.value = "1.0.0";
@@ -1452,140 +1471,51 @@ describe("startObserver shutdown request", () => {
 		if (result.outcome !== "started") throw new Error("expected a start");
 
 		await result.stopped;
-		expect(await exists(resolveRoot().observerFile)).toBe(false);
+		expect(await exists(resolveRoot().observerFile)).toBe(true);
 	});
 });
 
-describe("startObserver single instance and version replace", () => {
-	/** Waits until the record names a version other than `previous`, i.e. the replacement has bound and published. */
-	async function waitForReplacementRecord({ previous }: { previous: string }): Promise<{ address: string; token: string; version: string }> {
-		let record = { address: "", token: "", version: previous };
-		for (let tries = 0; tries < 200 && record.version === previous; tries++) {
-			record = await readFile(resolveRoot().observerFile, "utf8").then(
-				(text) => JSON.parse(text) as { address: string; token: string; version: string },
-				() => ({ address: "", token: "", version: previous }),
-			);
-			if (record.version === previous) await sleep(25);
-		}
-		return record;
-	}
+describe("startObserver single instance, no replacement", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
 
-	it("replaces an older running observer on the same port, loses no event and shows each once", async () => {
-		const sessionId = "20260101T000000Z-replace";
-		await seedSession({ sessionId, events: [makeEvent({ sessionId, seq: 1 }), makeEvent({ sessionId, seq: 2 })] });
+	it.each([
+		["older", "0.9.0"],
+		["the same", "1.0.0"],
+		["newer", "2.0.0"],
+	])("keeps a running observer when the starting AIDE is %s, sends it no shutdown request and leaves it serving", async (_label, startingVersion) => {
 		observerVersion.value = "1.0.0";
-		const port = await freePort();
-		const older = await start({ port });
-		if (older.outcome !== "started") throw new Error("expected a start");
-		// The old observer's "process" counts as exited once it has stopped.
-		pidGate.fake = true;
-		void older.stopped.then(() => {
-			pidGate.gone = true;
-		});
-
-		observerVersion.value = "1.0.1";
-		let openGate: () => void = () => undefined;
-		replayGate.wait = () => new Promise<void>((done) => (openGate = done));
-		const starting = startObserver({ port });
-		try {
-			const record = await waitForReplacementRecord({ previous: older.observer.version });
-			expect(record.address).toBe(older.observer.address);
-			pidGate.gone = false;
-			await older.stopped;
-
-			const posted = await postEvent({ port, token: record.token, event: makeEvent({ sessionId, seq: 3 }) });
-			expect(json(posted).data).toEqual({ outcome: "held" });
-			openGate();
-			const newer = await starting;
-			if (newer.outcome !== "started") throw new Error("expected a start");
-			stops.push(newer.stop);
-			expect(newer.observer).toMatchObject({ address: older.observer.address, version: "1.0.1" });
-			// One token per user (brief #54): the replacement keeps it, so open pages stay valid.
-			expect(newer.observer.token).toBe(older.observer.token);
-
-			const events = await send({ port, path: `/api/projects/${projectKeyOf(projectRoot)}/events`, token: newer.observer.token });
-			const listed = json(events).data as { sessions: { events: { seq: number }[] }[] };
-			expect(listed.sessions.map((s) => s.events.map((e) => e.seq))).toEqual([[1, 2, 3]]);
-		} finally {
-			openGate();
-			const result = await starting.catch(() => null);
-			if (result && "stop" in result && !stops.includes(result.stop)) stops.push(result.stop);
-		}
-	});
-
-	it("binds the replaced observer's port, not the given one, when the old port is free again", async () => {
-		const oldPort = await freePort();
-		const older = await start({ port: oldPort });
-		if (older.outcome !== "started") throw new Error("expected a start");
-		pidGate.fake = true;
-		void older.stopped.then(() => {
-			pidGate.gone = true;
-		});
-
-		observerVersion.value = "1.0.1";
-		const newer = await start({ port: await freePort() });
-		pidGate.gone = false;
-		expect(newer).toMatchObject({ outcome: "started", observer: { port: oldPort, address: older.observer.address } });
-		expect(await readRecord()).toMatchObject({ port: oldPort, version: "1.0.1" });
-	});
-
-	it("walks the list when the replaced observer's port is taken after it exits", async () => {
-		const oldPort = await freePort();
-		const older = await start({ port: oldPort });
-		if (older.outcome !== "started") throw new Error("expected a start");
-		const target = protocol.ports[protocol.ports.length - 2]!;
-		pidGate.fake = true;
-		void older.stopped.then(() => {
-			// Another program takes the old port, and only one list port is free.
-			bindGate.busy = new Set([oldPort, ...protocol.ports.filter((port) => port !== target)]);
-			pidGate.gone = true;
-		});
-
-		observerVersion.value = "1.0.1";
-		const newer = await start({ port: await freePort() });
-		pidGate.gone = false;
-		expect(newer).toMatchObject({ outcome: "started", observer: { port: target } });
-		expect(await readRecord()).toMatchObject({ port: target });
-	});
-
-	it("keeps a newer running observer when an older one starts, and it keeps serving", async () => {
-		observerVersion.value = "2.0.0";
 		const first = await start({ port: await freePort() });
 		if (first.outcome !== "started") throw new Error("expected a start");
+		let firstStopped = false;
+		void first.stopped.then(() => {
+			firstStopped = true;
+		});
+		const requested: string[] = [];
+		const realFetch = globalThis.fetch;
+		vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+			requested.push(String(input));
+			return realFetch(input, init);
+		});
 
-		observerVersion.value = "1.0.0";
+		observerVersion.value = startingVersion;
 		const second = await start({ port: await freePort() });
+
 		expect(second).toEqual({ outcome: "kept", observer: first.observer });
+		expect(requested.some((url) => url.includes(protocol.shutdownRoute))).toBe(false);
+		vi.restoreAllMocks();
 		expect((await fetch(urlOf(first))).status).toBe(200);
-		expect(await readRecord()).toMatchObject({ token: first.observer.token, version: "2.0.0" });
+		expect(firstStopped).toBe(false);
+		expect(await readRecord()).toMatchObject({ token: first.observer.token, version: "1.0.0" });
 	});
 
-	it("reports stuck with the older observer when it answers the shutdown but its process does not exit, and kills nothing", async () => {
-		observerVersion.value = "1.0.0";
+	it("writes nothing under any project root across a kept start", async () => {
 		const first = await start({ port: await freePort() });
 		if (first.outcome !== "started") throw new Error("expected a start");
-		pidGate.fake = true;
-
 		observerVersion.value = "1.0.1";
 		const second = await start({ port: await freePort() });
-		expect(second).toEqual({ outcome: "stuck", observer: first.observer });
-		if (second.outcome !== "stuck") return;
-		expect(second.observer.version).toBe("1.0.0");
-		expect(() => process.kill(second.observer.pid, 0)).not.toThrow();
-	}, 15_000);
-
-	it("writes nothing under any project root across a replace", async () => {
-		const port = await freePort();
-		const older = await start({ port });
-		if (older.outcome !== "started") throw new Error("expected a start");
-		pidGate.fake = true;
-		void older.stopped.then(() => {
-			pidGate.gone = true;
-		});
-		observerVersion.value = "1.0.1";
-		const newer = await start({ port });
-		pidGate.gone = false;
-		expect(newer.outcome).toBe("started");
+		expect(second.outcome).toBe("kept");
 		expect(await readdir(projectRoot)).toEqual([]);
 	});
 });

@@ -1,0 +1,212 @@
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/observer/index.js", () => ({ default: vi.fn() }));
+vi.mock("../buildLink/index.js", () => ({ default: vi.fn() }));
+vi.mock("@/util/readPackageVersion/index.js", () => ({ default: vi.fn(() => "0.16.0") }));
+
+import startObserver from "@/observer/index.js";
+import buildLink from "../buildLink/index.js";
+import serve from "./index.js";
+
+const startObserverMock = startObserver as ReturnType<typeof vi.fn>;
+const buildLinkMock = buildLink as ReturnType<typeof vi.fn>;
+const LINK = "http://127.0.0.1:24680/p/p-ab12/s/s1?token=abc123";
+const projectRoot = resolve("/project/root");
+const observer = { address: "http://127.0.0.1:24680", port: 24680, token: "abc123", pid: 4242, version: "0.16.0" };
+const otherPortObserver = { ...observer, address: "http://127.0.0.1:24683", port: 24683 };
+const PORT_NOTE = "Port 24680 was not used; the observer is on port 24683.\n";
+
+describe("serve", () => {
+	let stdout: string;
+	let stderr: string;
+	let originalOut: typeof process.stdout.write;
+	let originalErr: typeof process.stderr.write;
+	let originalEnvPort: string | undefined;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		buildLinkMock.mockResolvedValue(LINK);
+		originalEnvPort = process.env.AIDE_OBSERVER_PORT;
+		delete process.env.AIDE_OBSERVER_PORT;
+		stdout = "";
+		stderr = "";
+		originalOut = process.stdout.write;
+		originalErr = process.stderr.write;
+		process.stdout.write = ((chunk: string) => {
+			stdout += chunk;
+			return true;
+		}) as typeof process.stdout.write;
+		process.stderr.write = ((chunk: string) => {
+			stderr += chunk;
+			return true;
+		}) as typeof process.stderr.write;
+	});
+
+	afterEach(() => {
+		process.stdout.write = originalOut;
+		process.stderr.write = originalErr;
+		if (originalEnvPort === undefined) delete process.env.AIDE_OBSERVER_PORT;
+		else process.env.AIDE_OBSERVER_PORT = originalEnvPort;
+	});
+
+	describe("port choice", () => {
+		beforeEach(() => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer });
+		});
+
+		it("starts on the default port 24680 with no flag and no environment value", async () => {
+			await serve({ projectRoot });
+			expect(startObserverMock).toHaveBeenCalledWith({ port: 24680 });
+		});
+
+		it("uses AIDE_OBSERVER_PORT when no port is given", async () => {
+			process.env.AIDE_OBSERVER_PORT = "31000";
+			await serve({ projectRoot });
+			expect(startObserverMock).toHaveBeenCalledWith({ port: 31000 });
+		});
+
+		it("lets the given port beat the environment", async () => {
+			process.env.AIDE_OBSERVER_PORT = "31000";
+			await serve({ port: 32000, projectRoot });
+			expect(startObserverMock).toHaveBeenCalledWith({ port: 32000 });
+		});
+
+		it("exits 1 naming the bad AIDE_OBSERVER_PORT value and starts nothing", async () => {
+			process.env.AIDE_OBSERVER_PORT = "abc";
+			await expect(serve({ projectRoot })).resolves.toBe(1);
+			expect(stderr).toContain("Observer not started: ");
+			expect(stderr).toContain('"abc"');
+			expect(stderr).toContain("AIDE_OBSERVER_PORT");
+			expect(startObserverMock).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("kept", () => {
+		it("prints the link and returns 0", async () => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer });
+			await expect(serve({ projectRoot })).resolves.toBe(0);
+			expect(stdout).toBe(`Observer already running at ${LINK}\n`);
+			expect(buildLinkMock).toHaveBeenCalledWith({ observer, projectRoot });
+		});
+
+		it("adds the older note when the running observer is behind this install", async () => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer: { ...observer, version: "0.15.0" } });
+			await expect(serve({ projectRoot })).resolves.toBe(0);
+			expect(stdout).toBe(
+				`Observer already running at ${LINK}\n` +
+					"It runs version 0.15.0, older than this install (0.16.0). Run aidemd-mcp observer stop, then aidemd-mcp observer start to switch to 0.16.0.\n",
+			);
+		});
+
+		it("adds no note when the running observer is newer than this install", async () => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer: { ...observer, version: "0.17.0" } });
+			await expect(serve({ projectRoot })).resolves.toBe(0);
+			expect(stdout).toBe(`Observer already running at ${LINK}\n`);
+		});
+	});
+
+	describe("port note", () => {
+		it("kept on another port: prints the note after the link line", async () => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer: otherPortObserver });
+			await expect(serve({ projectRoot })).resolves.toBe(0);
+			expect(stdout).toBe(`Observer already running at ${LINK}\n${PORT_NOTE}`);
+		});
+
+		it("kept on the port asked for: prints no note", async () => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer });
+			await serve({ projectRoot });
+			expect(stdout).not.toContain("was not used");
+		});
+
+		it("kept on another port than the one given: names the given port as the one asked for", async () => {
+			startObserverMock.mockResolvedValue({ outcome: "kept", observer: otherPortObserver });
+			await serve({ port: 31000, projectRoot });
+			expect(stdout).toContain("Port 31000 was not used; the observer is on port 24683.\n");
+		});
+
+		it("started on another port: prints the link line, then the note, and returns 0 once stopped", async () => {
+			const stop = vi.fn().mockResolvedValue(undefined);
+			startObserverMock.mockResolvedValue({
+				outcome: "started",
+				observer: otherPortObserver,
+				stop,
+				stopped: new Promise(() => undefined),
+			});
+
+			const running = serve({ projectRoot });
+			await vi.waitFor(() => expect(stdout).toContain(PORT_NOTE));
+			expect(stdout).toBe(`Observer running at ${LINK} (Ctrl+C to stop)\n${PORT_NOTE}`);
+
+			process.emit("SIGINT");
+			await expect(running).resolves.toBe(0);
+			expect(stdout).toBe(`Observer running at ${LINK} (Ctrl+C to stop)\n${PORT_NOTE}Observer stopped\n`);
+		});
+
+		it("started on the port asked for: prints no note", async () => {
+			const stop = vi.fn().mockResolvedValue(undefined);
+			startObserverMock.mockResolvedValue({ outcome: "started", observer, stop, stopped: Promise.resolve() });
+			await expect(serve({ projectRoot })).resolves.toBe(0);
+			expect(stdout).not.toContain("was not used");
+		});
+	});
+
+	it("exits 1 with the exhausted-list reason on stderr and nothing on stdout when not started", async () => {
+		const reason = "No port could be bound: 24680 (in use), 24681 (in use)";
+		startObserverMock.mockResolvedValue({ outcome: "not-started", reason });
+		await expect(serve({ projectRoot })).resolves.toBe(1);
+		expect(stderr).toBe(`Observer not started: ${reason}\n`);
+		expect(stdout).toBe("");
+		expect(buildLinkMock).not.toHaveBeenCalled();
+	});
+
+	it("exits 1 when startObserver throws", async () => {
+		startObserverMock.mockRejectedValue(new Error("disk gone"));
+		await expect(serve({ projectRoot })).resolves.toBe(1);
+		expect(stderr).toBe("Observer not started: disk gone\n");
+	});
+
+	it("exits 1 when the link cannot be built, stopping an observer it started", async () => {
+		const stop = vi.fn().mockResolvedValue(undefined);
+		startObserverMock.mockResolvedValue({ outcome: "started", observer, stop, stopped: new Promise(() => undefined) });
+		buildLinkMock.mockRejectedValue(new Error("runtime folder is inside the project"));
+		await expect(serve({ projectRoot })).resolves.toBe(1);
+		expect(stderr).toBe("Observer not started: runtime folder is inside the project\n");
+		expect(stop).toHaveBeenCalledTimes(1);
+	});
+
+	describe("started", () => {
+		it("serves until SIGINT, then stops once and returns 0", async () => {
+			const stop = vi.fn().mockResolvedValue(undefined);
+			startObserverMock.mockResolvedValue({ outcome: "started", observer, stop, stopped: new Promise(() => undefined) });
+
+			const running = serve({ projectRoot });
+			await vi.waitFor(() => expect(stdout).toContain(`Observer running at ${LINK} (Ctrl+C to stop)\n`));
+			expect(stop).not.toHaveBeenCalled();
+
+			process.emit("SIGINT");
+			await expect(running).resolves.toBe(0);
+
+			expect(stop).toHaveBeenCalledTimes(1);
+			expect(stdout).toContain("Observer stopped\n");
+		});
+
+		it("ends cleanly when stopped settles, without calling stop again", async () => {
+			const stop = vi.fn().mockResolvedValue(undefined);
+			let markStopped: () => void = () => undefined;
+			const stopped = new Promise<void>((done) => {
+				markStopped = done;
+			});
+			startObserverMock.mockResolvedValue({ outcome: "started", observer, stop, stopped });
+
+			const running = serve({ projectRoot });
+			await vi.waitFor(() => expect(stdout).toContain("(Ctrl+C to stop)\n"));
+
+			markStopped();
+			await expect(running).resolves.toBe(0);
+
+			expect(stop).not.toHaveBeenCalled();
+			expect(stdout).toContain("Observer stopped\n");
+		});
+	});
+});

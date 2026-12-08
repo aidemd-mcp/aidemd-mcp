@@ -21,13 +21,21 @@ afterEach(async () => {
 });
 
 describe("probeIndex", () => {
-	it("returns the version when the marker answers to the right token header", async () => {
+	it("returns the version and the pid when the marker answers to the right token header", async () => {
 		const address = await listen((req, res) => {
 			const ok = req.headers["x-aide-observer-token"] === TOKEN;
 			res.writeHead(ok ? 200 : 401, { "Content-Type": "application/json" });
-			res.end(JSON.stringify(ok ? { data: { observer: "aide-observer", version: "1.2.3" } } : { error: { message: "no" } }));
+			res.end(JSON.stringify(ok ? { data: { observer: "aide-observer", version: "1.2.3", pid: 4321 } } : { error: { message: "no" } }));
 		});
-		expect(await probeIndex({ address, token: TOKEN })).toEqual({ version: "1.2.3" });
+		expect(await probeIndex({ address, token: TOKEN })).toEqual({ version: "1.2.3", pid: 4321 });
+	});
+
+	it.each([[undefined], [0], [-3], [1.5], ["12"], [null]])("answers a null pid when the index names pid %j", async (pid) => {
+		const address = await listen((_req, res) => {
+			res.writeHead(200, { "Content-Type": "application/json" });
+			res.end(JSON.stringify({ data: { observer: "aide-observer", version: "1.2.3", pid } }));
+		});
+		expect(await probeIndex({ address, token: TOKEN })).toEqual({ version: "1.2.3", pid: null });
 	});
 
 	it("answers unknown when the marker answers without a version", async () => {
@@ -35,7 +43,7 @@ describe("probeIndex", () => {
 			res.writeHead(200, { "Content-Type": "application/json" });
 			res.end(JSON.stringify({ data: { observer: "aide-observer" } }));
 		});
-		expect(await probeIndex({ address, token: TOKEN })).toEqual({ version: "unknown" });
+		expect(await probeIndex({ address, token: TOKEN })).toEqual({ version: "unknown", pid: null });
 	});
 
 	it("is null for a body without the marker", async () => {

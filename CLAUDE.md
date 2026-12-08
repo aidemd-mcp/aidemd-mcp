@@ -74,7 +74,7 @@ Write the entry so it is safe to apply twice: a file already on the new form mus
 
 **After every publish, keep the aidemd.dev site in sync — the agent does this every time, unprompted.** The publish always comes first and must succeed. Then:
 
-1. Update the globally installed server: `npm i -g @aidemd-mcp/aidemd-mcp@<version>`.
+1. Update the globally installed server and its observer: `aidemd-mcp upgrade --to <version> --in-place`, and relay its lines. A failed install or an unfinished observer switch (exit 1) goes to the user; never retry it or add `--force` unasked. While the installed global is 0.26.0 or older, that command does not exist yet: run `npm i -g @aidemd-mcp/aidemd-mcp@<version>`, then `aidemd-mcp observer stop` and `aidemd-mcp observer start --detach`.
 2. Start the site's **Sync AIDE** workflow: `gh workflow run sync-aide.yml -R aidemd-mcp/aidemd.dev -f version=<version>`, and follow it with `gh run watch`. It installs the published package on a GitHub runner and runs the site's `scripts/syncAide/run.mjs`, which calls the package's own `aide_upgrade` over MCP (no agent, no Claude sign-in): every drifted package-owned category is applied, `mcp`, `brain` and `ide` are only reported. It commits `chore(aide): sync methodology to <version>`, pushes and starts the site's deploy. It also runs daily, so a missed step catches up within a day.
 3. Confirm the sync run and the deploy run it started both succeed.
 4. If the sync run's summary reports `brainMigration` or a category that needs a person, tell the user: the brain config update (ask `/aide` in the site's checkout) needs their consent and is not run unattended.

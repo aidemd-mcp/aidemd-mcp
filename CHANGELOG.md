@@ -6,14 +6,34 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+Upgrading from 0.26.0 or older: after installing, run `aidemd-mcp observer stop`, then `aidemd-mcp observer start --detach` once, so the observer runs the new version. From 0.26.1 on, `aidemd-mcp upgrade --in-place` does both.
+
+### Added
+
+- `aidemd-mcp observer stop [--force]` stops the running observer, whatever its version, and reports stopped, not running, or stuck with its process id. `--force` ends only the recorded observer, and only after confirming it answers on its recorded port.
+- `aidemd-mcp observer scan` lists every port the observer may use (your port first) as free, an observer (with its version, process id and whether it is the recorded one) or another program. It changes nothing.
+- `aidemd-mcp upgrade [--to <version>] [--in-place]` installs the package globally and reports the version actually installed. Afterwards it warns when an older observer is still running; `--in-place` stops it and starts the new one, and only when one was running. A failed install leaves the observer alone.
+
 ### Fixed
 
+- After a global upgrade, a still-running older observer no longer serves the new version's page as a blank white screen: the observer serves the page files it loaded when it started.
+- A running server no longer reports a version that `npm i -g` installed after it started: it reads its version once, at start. `aide_info` reports the running version as `serverVersion` and the version now on disk as `onDisk` (`{ version, newer }`), stated as fact with no advice to reconnect or restart. The behind notice carries `latestOnDisk` and no longer offers to install a version that is already installed.
+- The `aide-qa` agent quotes frontmatter values that contain a colon and reads its `todo.aide` back, so a fix list never has a header `aide_frontmatter` cannot read.
 - The note the server sends when a project's skills still call the old observer tools now tells the agent only to run the `aide-upgrade` skill to its end, then start a new session. It no longer sends the agent to call `aide_upgrade` directly for a partial list of categories with one yes, which skipped the per-category questions, the `reference` and `retired` categories and the `aide-upgrader` step.
 - When npm is missing, slow or gives no answer, `aide_upgrade`, `aide_init`, `aidemd-mcp init` and `aide_info` no longer call the aide server "not installed globally" or tell you to reinstall it. The check is reported as unchecked, with no drift and no install command. A server running from the global install no longer asks npm at all, and each call asks npm at most once, so the MCP and hooks categories can no longer disagree.
 
 ### Changed
 
+- `aidemd-mcp view` is now `aidemd-mcp observer start`. It serves in the terminal by default; `--detach` starts it in the background, prints the link and exits.
+- Starting the observer never replaces or stops a running one. It prints the running observer's link, and when that one is older than the installed version, says to run `observer stop`, then `observer start`.
+- After a stop, the next start reuses the last port and token, so open links keep working.
+- An unknown command word prints the command list and exits 1 instead of starting the MCP server.
+- The observer's shutdown request needs the stop command's marker, so an observer is stopped only on purpose.
 - `globalPackage` and `globalSwitch` in `aide_init` and `aide_upgrade` results carry `state` (`installed`, `missing` or `unchecked`) instead of `installed`.
+
+### Removed
+
+- The `aidemd-mcp view` command (no alias), with its `--kanban` option and the deprecated `--brain`. Each project's board always comes from its own brain config.
 
 ## [0.26.0] - 2026-12-07
 

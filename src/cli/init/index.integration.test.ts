@@ -37,7 +37,7 @@ vi.mock("@/service/install/shared/resolveGlobalInstall/index.js", () => ({
 vi.mock("@/service/install/shared/inspectGlobalRoot/index.js", () => ({
 	default: vi.fn(),
 }));
-vi.mock("./ensureGlobalAide/installGlobalPackage/index.js", () => ({
+vi.mock("../shared/installGlobalPackage/index.js", () => ({
 	default: vi.fn(() => {
 		throw new Error("installGlobalPackage must not run in this test");
 	}),
@@ -51,7 +51,7 @@ import sessionTemplate from "@/tools/scaffold/sessionTemplate/index.js";
 import { mcpEntry } from "@/service/install/wireMcp/index.js";
 import resolveGlobalInstall from "@/service/install/shared/resolveGlobalInstall/index.js";
 import inspectGlobalRoot from "@/service/install/shared/inspectGlobalRoot/index.js";
-import installGlobalPackage from "./ensureGlobalAide/installGlobalPackage/index.js";
+import installGlobalPackage from "../shared/installGlobalPackage/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import mergeLocal from "@/service/install/shared/planHooks/mergeLocal/index.js";
 import { listReferencePages, readCanonicalDoc } from "@/service/install/initContent/index.js";

@@ -43,8 +43,11 @@ function request({
 	});
 }
 
+const STOP = { "x-aide-observer-stop": "1" };
+
+/** A request as the `observer stop` command sends it: with the stop header. */
 function ask(version: string, headers: Record<string, string> = {}): Promise<Reply> {
-	return request({ body: JSON.stringify({ version }), headers });
+	return request({ body: JSON.stringify({ version }), headers: { ...STOP, ...headers } });
 }
 
 beforeEach(async () => {
@@ -127,7 +130,7 @@ describe("postShutdown — who may ask", () => {
 
 describe("postShutdown — the body", () => {
 	it("refuses a body that is not application/json with 415", async () => {
-		const reply = await request({ body: JSON.stringify({ version: "9.9.9" }), headers: { "content-type": "text/plain" } });
+		const reply = await request({ body: JSON.stringify({ version: "9.9.9" }), headers: { ...STOP, "content-type": "text/plain" } });
 
 		expect(reply.status).toBe(415);
 		expect(shutdown).not.toHaveBeenCalled();
@@ -140,48 +143,37 @@ describe("postShutdown — the body", () => {
 		["a non-string version", JSON.stringify({ version: 9 })],
 		["malformed JSON", "{nope"],
 	])("answers 400 for %s", async (_label, body) => {
-		const reply = await request({ body });
+		const reply = await request({ body, headers: STOP });
 
 		expect(reply.status).toBe(400);
 		expect(shutdown).not.toHaveBeenCalled();
 	});
 });
 
-describe("postShutdown — the version rule", () => {
+describe("postShutdown — the stop marker", () => {
 	it.each([
-		["equal", OBSERVER_VERSION],
 		["older", "1.2.2"],
-		["much older", "0.9.0"],
+		["the same", OBSERVER_VERSION],
+		["newer", "1.2.4"],
 		["unparseable", "unknown"],
-		["unparseable text", "latest"],
-	])("answers 409 naming both versions and keeps serving when the caller is %s", async (_label, caller) => {
+	])("answers 202 and stops, after the response has finished, for a stop request from a caller with an %s version", async (_label, caller) => {
 		const reply = await ask(caller);
-
-		expect(reply.status).toBe(409);
-		const { error } = JSON.parse(reply.body) as { error: { details: string } };
-		expect(error.details).toContain(OBSERVER_VERSION);
-		expect(error.details).toContain(caller);
-		expect(shutdown).not.toHaveBeenCalled();
-		expect((await request({ method: "GET", headers: { "content-type": "" } })).status).toBe(405);
-	});
-
-	it("never replaces anything when the observer's own version is unparseable", async () => {
-		await new Promise<void>((resolve) => server.close(() => resolve()));
-		const ctx = { port: 0, token: TOKEN, version: "unknown", store: { isReady: () => true }, shutdown } as unknown as ObserverContext;
-		server = http.createServer((req, res) => handleRequest({ ctx: { ...ctx, port } })(req, res));
-		await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
-
-		const reply = await ask("99.0.0");
-
-		expect(reply.status).toBe(409);
-		expect(shutdown).not.toHaveBeenCalled();
-	});
-
-	it("answers 202 and stops only after the response has finished when the caller is newer", async () => {
-		const reply = await ask("1.2.4");
 
 		expect(reply.status).toBe(202);
 		expect(JSON.parse(reply.body)).toEqual({ data: { stopping: true, version: OBSERVER_VERSION } });
 		await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+	});
+
+	it.each([
+		["no stop header", {}],
+		["a stop header of true", { "x-aide-observer-stop": "true" }],
+		["an empty stop header", { "x-aide-observer-stop": "" }],
+	])("answers 409 and keeps serving for a newer caller with %s", async (_label, headers) => {
+		const reply = await request({ body: JSON.stringify({ version: "9.9.9" }), headers });
+
+		expect(reply.status).toBe(409);
+		expect(JSON.parse(reply.body)).toEqual({ error: { message: "Only a stop request is accepted; a start never stops a running observer." } });
+		expect(shutdown).not.toHaveBeenCalled();
+		expect((await request({ method: "GET", headers: { "content-type": "" } })).status).toBe(405);
 	});
 });

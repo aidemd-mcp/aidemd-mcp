@@ -1,21 +1,19 @@
-import isVersionBehind from "@/util/isVersionBehind/index.js";
 import sendJson from "../../shared/sendJson/index.js";
-import { schema } from "../../shared/shutdownRequest/index.js";
+import { schema, stopHeader, stopValue } from "../../shared/shutdownRequest/index.js";
 import type { RouteInput } from "../../types/index.js";
 import readJsonBody from "../postEvent/readJsonBody/index.js";
 
 const BODY_LIMIT = 4_096;
 
 /**
- * POST /api/shutdown — a newer caller asks this observer to stop so it can take over the port.
+ * POST /api/shutdown — the `observer stop` command asks this observer to stop. No start ever sends it.
  * guardRequest has already proved Host, the token header (the query token is never accepted on a
  * POST) and, when present, a local Origin. This route then refuses any `Origin` header outright: a
  * page always sends one, the user's own tools (Node `fetch`) send none, so a page can never trigger
- * it. The body must be JSON `{ version }`. The observer stops only when the caller's version is
- * strictly newer than its own (`isVersionBehind`, false when either side is unparseable), else 409
- * and it keeps serving. On acceptance it answers 202 and calls `ctx.shutdown()` once the response
- * has finished, so the caller always receives its answer. Never a page control (brief commitment
- * #34, #43).
+ * it. The body must be JSON `{ version }`. The observer stops only when the request carries the stop
+ * header (`x-aide-observer-stop: 1`), whatever the caller's version, else 409 and it keeps serving.
+ * On acceptance it answers 202 and calls `ctx.shutdown()` once the response
+ * has finished, so the caller always receives its answer. Never a page control.
  */
 export default async function postShutdown({ req, res, ctx }: RouteInput): Promise<void> {
 	if (req.headers.origin !== undefined) {
@@ -45,17 +43,11 @@ export default async function postShutdown({ req, res, ctx }: RouteInput): Promi
 		return;
 	}
 
-	const callerVersion = parsed.data.version;
-	if (!isVersionBehind(ctx.version, callerVersion)) {
+	if (req.headers[stopHeader] !== stopValue) {
 		sendJson({
 			res,
 			status: 409,
-			body: {
-				error: {
-					message: "The caller is not newer than this observer.",
-					details: `Observer version ${ctx.version}, caller version ${callerVersion}.`,
-				},
-			},
+			body: { error: { message: "Only a stop request is accepted; a start never stops a running observer." } },
 		});
 		return;
 	}

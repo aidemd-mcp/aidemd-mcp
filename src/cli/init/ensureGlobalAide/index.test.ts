@@ -4,7 +4,7 @@ import { join } from "node:path";
 vi.mock("@/service/install/wireMcp/index.js", () => ({
 	default: vi.fn(),
 }));
-vi.mock("./installGlobalPackage/index.js", () => ({
+vi.mock("../../shared/installGlobalPackage/index.js", () => ({
 	default: vi.fn(),
 }));
 vi.mock("@/service/install/shared/inspectGlobalRoot/index.js", () => ({
@@ -14,7 +14,7 @@ vi.mock("@/service/install/shared/inspectGlobalRoot/index.js", () => ({
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import wireMcp from "@/service/install/wireMcp/index.js";
 import inspectGlobalRoot from "@/service/install/shared/inspectGlobalRoot/index.js";
-import installGlobalPackage from "./installGlobalPackage/index.js";
+import installGlobalPackage from "../../shared/installGlobalPackage/index.js";
 import ensureGlobalAide from "./index.js";
 import type { GlobalInstall, InitStep, ReadGlobalInstall } from "@/types/index.js";
 

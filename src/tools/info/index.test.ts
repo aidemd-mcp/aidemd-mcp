@@ -12,7 +12,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("node:fs");
 vi.mock("@/tools/upgrade/buildVersionsMeta/index.js");
 vi.mock("@/service/buildBrainState/index.js");
+vi.mock("@/util/readPackageVersion/index.js", () => ({ default: vi.fn() }));
 vi.mock("./resolveBehind/index.js", () => ({ default: vi.fn(async () => null) }));
+vi.mock("./resolveOnDisk/index.js", () => ({ default: vi.fn() }));
 vi.mock("./resolveOutdated/detectStaleHooks/index.js", () => ({
 	default: vi.fn(async () => false),
 }));
@@ -23,7 +25,9 @@ vi.mock("@/service/install/provisionBrain/index.js", () => ({
 import { readFileSync } from "node:fs";
 import readVersionsManifest, { type VersionsMap } from "@/tools/upgrade/buildVersionsMeta/index.js";
 import buildBrainState from "@/service/buildBrainState/index.js";
+import readPackageVersion from "@/util/readPackageVersion/index.js";
 import resolveBehind from "./resolveBehind/index.js";
+import resolveOnDisk from "./resolveOnDisk/index.js";
 import detectStaleHooks from "./resolveOutdated/detectStaleHooks/index.js";
 import { readBrainMigrationNotice } from "@/service/install/provisionBrain/index.js";
 import info, { InfoInput } from "./index.js";
@@ -33,6 +37,8 @@ const mockReadBrainMigrationNotice = readBrainMigrationNotice as ReturnType<type
 const mockResolveBehind = resolveBehind as ReturnType<typeof vi.fn>;
 const mockDetectStaleHooks = detectStaleHooks as ReturnType<typeof vi.fn>;
 const mockReadFileSync = readFileSync as ReturnType<typeof vi.fn>;
+const mockReadPackageVersion = readPackageVersion as ReturnType<typeof vi.fn>;
+const mockResolveOnDisk = resolveOnDisk as ReturnType<typeof vi.fn>;
 const mockReadVersionsManifest = readVersionsManifest as ReturnType<typeof vi.fn>;
 const mockBuildBrainState = buildBrainState as ReturnType<typeof vi.fn>;
 
@@ -95,6 +101,9 @@ beforeEach(() => {
 	});
 	// Default brain state: healthy brain so staleness tests are not affected by brain.
 	mockBuildBrainState.mockResolvedValue(BRAIN_OK);
+	// Default: the running version, and nothing newer on disk.
+	mockReadPackageVersion.mockReturnValue("1.2.3");
+	mockResolveOnDisk.mockReturnValue(null);
 	// Default: no behind notice, and the network is never touched.
 	mockResolveBehind.mockResolvedValue(null);
 	// Default: hooks current, and the real filesystem is never read.
@@ -190,22 +199,38 @@ describe("info — staleness reporting (3c)", () => {
 		expect(mockDetectStaleHooks).toHaveBeenCalledWith("/project/root");
 	});
 
-	it("returns 'unknown' for serverVersion when package.json readFileSync throws", async () => {
-		mockReadFileSync.mockImplementation((filePath: string) => {
-			if (LOCAL_VERSIONS_PATH_PATTERN.test(filePath)) {
-				return JSON.stringify({
-					"docs/aide-spec": { sourceCommit: "abc1234" },
-					"commands/aide/spec": { sourceCommit: "b2c3d4e" },
-				});
-			}
-			// package.json throws
-			throw new Error("ENOENT: no such file or directory");
-		});
+	it("forwards 'unknown' from readPackageVersion as serverVersion", async () => {
+		mockReadPackageVersion.mockReturnValue("unknown");
 
 		const result = await info("/project/root");
 
 		expect(result.serverVersion).toBe("unknown");
 		expect(result.outdated).toEqual([]);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// onDisk — the version installed on disk beside the running version.
+// resolveOnDisk is mocked: its own test covers the comparison.
+// ---------------------------------------------------------------------------
+
+describe("info — onDisk", () => {
+	it.each([
+		{ version: "1.3.0", newer: true },
+		{ version: "1.2.3", newer: false },
+		null,
+	])("forwards resolveOnDisk's answer unchanged: %j", async (onDisk) => {
+		mockResolveOnDisk.mockReturnValue(onDisk);
+
+		const result = await info("/project/root");
+
+		expect(result.onDisk).toEqual(onDisk);
+	});
+
+	it("asks resolveOnDisk with the running version", async () => {
+		await info("/project/root");
+
+		expect(mockResolveOnDisk).toHaveBeenCalledWith({ running: "1.2.3" });
 	});
 });
 
@@ -518,6 +543,7 @@ describe("info — behind notice", () => {
 		launch: "global",
 		versionsBehind: 1,
 		highlights: ["a fixed brain-config skip"],
+		latestOnDisk: false,
 	};
 
 	it("forwards the resolveBehind notice verbatim in behind", async () => {
@@ -526,7 +552,15 @@ describe("info — behind notice", () => {
 		const result = await info("/project/root");
 
 		expect(result.behind).toEqual(NOTICE);
-		expect(mockResolveBehind).toHaveBeenCalledWith("/project/root", "1.2.3");
+		expect(mockResolveBehind).toHaveBeenCalledWith("/project/root", "1.2.3", null);
+	});
+
+	it("passes the version on disk to resolveBehind as its third argument", async () => {
+		mockResolveOnDisk.mockReturnValue({ version: "1.3.0", newer: true });
+
+		await info("/project/root");
+
+		expect(mockResolveBehind).toHaveBeenCalledWith("/project/root", "1.2.3", "1.3.0");
 	});
 
 	it("returns behind: null when resolveBehind resolves null (offline, no aide entry or current)", async () => {
@@ -543,6 +577,7 @@ describe("info — behind notice", () => {
 			launch: "local",
 			versionsBehind: 2,
 			highlights: [],
+			latestOnDisk: false,
 		};
 		mockBuildBrainState.mockResolvedValue(BRAIN_MCP_DRIFT);
 		mockReadFileSync.mockImplementation((filePath: string) => {
@@ -653,7 +688,7 @@ describe("info — brainMigration soft notice", () => {
 		expect(result.outdated).toEqual([]);
 		expect(result.behind).toBeNull();
 		expect(new Set(Object.keys(result))).toEqual(
-			new Set(["serverVersion", "outdated", "behind", "brain", "brainMigration"]),
+			new Set(["serverVersion", "onDisk", "outdated", "behind", "brain", "brainMigration"]),
 		);
 	});
 

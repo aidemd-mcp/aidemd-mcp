@@ -9,7 +9,7 @@ import mapHookEvent from "./mapHookEvent/index.js";
 import findLinkedSession from "./findLinkedSession/index.js";
 import readClaudePid from "./readClaudePid/index.js";
 import runStatusStep from "./runStatusStep/index.js";
-import launchObserver from "./launchObserver/index.js";
+import launchObserver from "../shared/launchObserver/index.js";
 
 const STDIN_LIMIT_BYTES = 8 * 1024 * 1024;
 const DEADLINE_MS = 1000;

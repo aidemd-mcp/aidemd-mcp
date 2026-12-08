@@ -253,18 +253,6 @@ describe("task/read", () => {
 		}
 	});
 
-	it("reads the task through the kanban folder override with no brain config", async () => {
-		await writeTask({ column: "todo", slug: "fix-it" });
-		await rm(join(project, ".aide", "config"), { recursive: true, force: true });
-		const result = await readTask({
-			reported: reportedFor(),
-			kanbanOverride: join(brain, "kanban"),
-			projectRoot: project,
-			slug: "fix-it",
-		});
-		expect(result).toMatchObject({ state: "found", slug: "fix-it", column: "todo" });
-	});
-
 	it("never writes: the brain and project are identical before and after", async () => {
 		await writeTask({ column: "todo", slug: "fix-it" });
 		const before = [await snapshot(brain), await snapshot(project)];

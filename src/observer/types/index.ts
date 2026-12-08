@@ -11,24 +11,22 @@ export type ApiResponse<T> =
 export type RunningObserver = { address: string; port: number; token: string; pid: number; version: string };
 
 /**
- * What takeOver answers: no observer ran, an older one was replaced, a same-or-newer (or
- * unparseable-version, or refusing) one is kept, or an older one that will not exit is stuck.
- */
-export type TakeOver =
-	| { outcome: "none" }
-	| { outcome: "replaced"; previous: RunningObserver }
-	| { outcome: "kept"; observer: RunningObserver }
-	| { outcome: "stuck"; observer: RunningObserver };
-
-/**
- * What startObserver answers: started now (with the stop and its completion signal), a same-or-newer
- * observer kept, an older one that will not exit (stuck), or not started with the reason.
+ * What startObserver answers: started now (with the stop and its completion signal), an observer
+ * that already ran kept as it is (whatever its version), or not started with the reason.
  */
 export type StartResult =
 	| { outcome: "started"; observer: RunningObserver; stop: () => Promise<void>; stopped: Promise<void> }
 	| { outcome: "kept"; observer: RunningObserver }
-	| { outcome: "stuck"; observer: RunningObserver }
 	| { outcome: "not-started"; reason: string };
+
+/**
+ * One of the page's served files as read once at start: its bytes, absent (`ENOENT`, the bundle
+ * was not built), or unreadable for any other reason (`reason` is the error text).
+ */
+export type PageFile = { kind: "loaded"; body: Buffer } | { kind: "missing" } | { kind: "unreadable"; reason: string };
+
+/** The page's files, one entry per asset name the page serves (`pageAssets.contentTypes`). */
+export type PageFiles = Readonly<Record<string, PageFile>>;
 
 /** One session as the observer holds it in memory, filed under the project it was first seen under, events in seq order. */
 export type HeldSession = { projectKey: string; sessionId: string; events: ObserverEvent[] };
@@ -62,16 +60,15 @@ export type StreamHub = {
 
 /**
  * Everything a route handler may touch; built once per observer by startObserver. The observer has
- * no project root of its own: each project's root comes from its newest session. `kanbanOverride`
- * is the `--kanban` folder (or the deprecated `--brain` folder's `kanban`), applied to the one
- * project it names (brief commitment #111).
+ * no project root of its own: each project's root comes from its newest session.
  */
 export type ObserverContext = {
 	port: number;
 	token: string;
-	/** The running AIDE package version; the shutdown request compares the caller's version against it. */
+	/** The running AIDE package version, reported by the index probe. */
 	version: string;
-	kanbanOverride?: { projectKey: string; kanbanPath: string };
+	/** The page's script and stylesheet as read once when this observer started; the asset route serves only these. */
+	pageFiles: PageFiles;
 	store: EventStore;
 	hub: StreamHub;
 	statusPusher: { push(projectKey: string): void };
@@ -134,7 +131,6 @@ export type ProjectListing = {
 export type ObserverMessage =
 	| { kind: "started"; link: string; note?: string }
 	| { kind: "already-running"; link: string }
-	| { kind: "stuck"; runningVersion: string; ownVersion: string; link: string }
 	| { kind: "not-started"; reason: string };
 
 /**

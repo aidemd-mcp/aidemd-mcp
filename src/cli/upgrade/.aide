@@ -1,0 +1,21 @@
+---
+scope: src/cli/upgrade
+alignment: unreviewed
+approval: approved
+description: The terminal command that installs a chosen version of the AIDE package globally, the latest published by default, and reports the version installed or why the install failed.
+intent: "`aidemd-mcp upgrade` installs the given version of the AIDE package globally, the latest by default, and reports the version installed or why the install failed. A running observer never blocks it. Only after a successful install does it read, changing nothing, whether an observer runs and its version. Without the in-place option it leaves the observer alone and, if an old one runs, warns to run `observer stop` then `observer start`; with it, it stops the running observer and starts the new version detached. It never prompts and changes no project file."
+outcomes:
+  desired:
+    - Given a version, it installs that version of the package globally; given none, it installs the latest published version.
+    - It installs whether or not an observer is running. Only after a successful install does it read, changing nothing, whether an observer runs and which version, and it uses that reading only for the warning and the in-place option.
+    - After a successful install without the in-place option, while an observer was running, it warns that the observer still runs the old version and that running the stop command then the start command switches it to the newly installed one.
+    - With the in-place option, after a successful install it stops the running observer and then starts the newly installed version's observer detached, so the one command leaves the new version serving and reports how the switch went; after a failed install it leaves the observer alone.
+    - When the install succeeds it says in a line or two which version is now installed and exits with success; when it fails it says why in plain language and exits with a failure status.
+    - Without the in-place option the observer is left exactly as it was, and in every case every project file is.
+  undesired:
+    - It stops or starts the observer without the in-place option, or with it after a failed install.
+    - It asks anything interactively, so an agent's shell waits on a prompt it cannot answer.
+    - It refuses or blocks the install because an observer is running.
+    - It reports success or exits with success when the install failed, or reports a version other than the one actually installed.
+    - It changes any project file.
+---

@@ -7,17 +7,17 @@ import type { BoardUnavailable } from "@/service/observer/kanban/types/index.js"
  */
 const boardHints = {
 	"no-brain-config":
-		"The board's location comes from the kanban field of the project's brain config. Ask /aide in the project to set up the brain config, or start the observer from the project's folder with: aidemd-mcp view --kanban <path>",
+		"The board's location comes from the kanban field of the project's brain config. Ask /aide in the project to set up the brain config.",
 	"brain-config-unreadable":
-		"Fix the brain config fault named above (aide_info reports it too), or start the observer from the project's folder with: aidemd-mcp view --kanban <path>",
+		"Fix the brain config fault named above (aide_info reports it too).",
 	"no-kanban-field":
-		"Ask /aide in the project to set up the brain config, which sets the kanban field of its brain config to the brain's kanban folder, or start the observer from the project's folder with: aidemd-mcp view --kanban <path>",
+		"Ask /aide in the project to set up the brain config, which sets the kanban field of its brain config to the brain's kanban folder.",
 	"kanban-field-malformed":
 		"Fix the kanban field in .aide/config/brain.aide: `source: folder` and `path:` the absolute path of the brain's kanban folder. Asking /aide to set up the brain config does it for you.",
 	"unsupported-source":
-		"This observer reads only boards kept as plain folders (`source: folder`). Point the kanban field at the brain's kanban folder, or start the observer from the project's folder with: aidemd-mcp view --kanban <path>",
+		"This observer reads only boards kept as plain folders (`source: folder`). Point the brain config's kanban field at the brain's kanban folder.",
 	"kanban-folder-missing":
-		"Check that the kanban folder named above exists: the kanban field's path in the brain config, or the folder given to aidemd-mcp view --kanban.",
+		"Check that the kanban folder named above exists: the kanban field's path in the brain config.",
 	"board-folder-missing":
 		"The project folder is the folder named after the project's kanban tag inside the kanban folder. Check the instructions file's `Kanban project tag:` line, or create the project folder.",
 	"no-kanban-tag":

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readRoadmap from "@/service/observer/kanban/roadmap/read/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 const TAG = "demo";
 
@@ -17,6 +18,7 @@ beforeEach(async () => {
 	project = join(root, "project");
 	await mkdir(join(kanban, TAG), { recursive: true });
 	await mkdir(join(project, ".aide"), { recursive: true });
+	await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 });
 
 afterEach(async () => {
@@ -47,14 +49,14 @@ async function writeSprint({ name, status, start, end }: { name: string; status:
 
 /** Reads the demo board's roadmap and requires it to be available. */
 async function readAvailable() {
-	const roadmap = await readRoadmap({ reported: { kanbanTag: TAG }, kanbanOverride: kanban, projectRoot: project });
+	const roadmap = await readRoadmap({ reported: { kanbanTag: TAG }, projectRoot: project });
 	if (roadmap.state !== "available") throw new Error(`expected an available roadmap, got ${roadmap.state}`);
 	return roadmap;
 }
 
 describe("readRoadmap", () => {
 	it("passes an unavailable board through", async () => {
-		const roadmap = await readRoadmap({ reported: null, kanbanOverride: kanban, projectRoot: project });
+		const roadmap = await readRoadmap({ reported: null, projectRoot: project });
 
 		expect(roadmap).toMatchObject({ state: "unavailable", reason: "no-kanban-tag" });
 	});

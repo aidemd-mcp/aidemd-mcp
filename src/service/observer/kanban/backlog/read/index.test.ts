@@ -5,6 +5,7 @@ import { join } from "node:path";
 import readBacklog from "@/service/observer/kanban/backlog/read/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
 import type { AvailableBacklog } from "@/service/observer/kanban/types/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 const TAG = "demo";
 
@@ -18,6 +19,7 @@ beforeEach(async () => {
 	project = join(root, "project");
 	await mkdir(join(kanban, TAG), { recursive: true });
 	await mkdir(join(project, ".aide"), { recursive: true });
+	await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 });
 
 afterEach(async () => {
@@ -32,7 +34,7 @@ async function writeNote({ folder, name, frontmatter }: { folder: string; name: 
 
 /** Reads the demo board's backlog. */
 function read(reported: { kanbanTag?: string } | null = { kanbanTag: TAG }) {
-	return readBacklog({ reported, kanbanOverride: kanban, projectRoot: project });
+	return readBacklog({ reported, projectRoot: project });
 }
 
 /** Reads the backlog and fails the test unless it is available. */

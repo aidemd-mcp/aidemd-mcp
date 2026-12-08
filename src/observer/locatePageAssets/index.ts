@@ -11,8 +11,8 @@ const PACKAGE_ROOT = join(MODULE_DIR, "..", "..", "..");
 
 /**
  * Where the bundled page script and stylesheet live: `<package root>/dist/observer/assets`.
- * Pure path math, no file access; the asset route reads from here and answers 503 when the
- * bundle has not been built.
+ * Pure path math, no file access; `loadPageFiles` reads from here once, when the observer starts,
+ * and the asset route answers 503 when the bundle was not built then.
  */
 export default function locatePageAssets(): string {
 	return join(PACKAGE_ROOT, "dist", "observer", "assets");

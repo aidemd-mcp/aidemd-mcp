@@ -146,60 +146,6 @@ describe("locateBoard", () => {
 		});
 	});
 
-	describe("the kanban folder override", () => {
-		it("works with no brain config at all and still takes the tag from the report", async () => {
-			const projectRoot = await makeFolder("locate-board-project-");
-			const kanbanFolder = await makeFolder("locate-board-kanban-");
-			await mkdir(join(kanbanFolder, TAG));
-
-			const result = await locateBoard({ projectRoot, reported: { kanbanTag: TAG }, kanbanOverride: kanbanFolder });
-
-			expect(result).toEqual({ state: "located", boardFolder: join(kanbanFolder, TAG), kanbanTag: TAG });
-		});
-
-		it("wins over the configured kanban folder", async () => {
-			const { projectRoot } = await makeProject({ tag: TAG });
-			const overrideFolder = await makeFolder("locate-board-override-");
-			await mkdir(join(overrideFolder, TAG));
-
-			const result = await locateBoard({ projectRoot, reported: { kanbanTag: TAG }, kanbanOverride: overrideFolder });
-
-			expect(result).toMatchObject({ state: "located", boardFolder: join(overrideFolder, TAG) });
-		});
-
-		it("answers no-kanban-tag when only an override is given and no tag was reported", async () => {
-			const projectRoot = await makeFolder("locate-board-project-");
-			const kanbanFolder = await makeFolder("locate-board-kanban-");
-
-			const result = await locateBoard({ projectRoot, reported: null, kanbanOverride: kanbanFolder });
-
-			expect(result).toMatchObject({ state: "unavailable", reason: "no-kanban-tag" });
-		});
-
-		it("names the view command on the missing-folder detail", async () => {
-			const projectRoot = await makeFolder("locate-board-project-");
-			const missing = join(tmpdir(), "locate-board-never-created", "override");
-
-			const result = await locateBoard({ projectRoot, reported: { kanbanTag: TAG }, kanbanOverride: missing });
-
-			expect(result).toMatchObject({ state: "unavailable", reason: "kanban-folder-missing" });
-			expect((result as BoardUnavailable).detail).toBe(
-				`${missing} is not a folder that exists (the kanban folder the view command was given)`,
-			);
-		});
-
-		it("names the view command on the not-absolute detail", async () => {
-			const projectRoot = await makeFolder("locate-board-project-");
-
-			const result = await locateBoard({ projectRoot, reported: { kanbanTag: TAG }, kanbanOverride: "relative/kanban" });
-
-			expect(result).toMatchObject({ state: "unavailable", reason: "kanban-folder-missing" });
-			expect((result as BoardUnavailable).detail).toBe(
-				"relative/kanban is not an absolute path (the kanban folder the view command was given)",
-			);
-		});
-	});
-
 	describe("the tag and the board folder", () => {
 		it.each(["../other", "a/b", "a\\b", "..", ".hidden", "a..b"])(
 			"rejects the tag %j so it can never point outside the kanban folder",

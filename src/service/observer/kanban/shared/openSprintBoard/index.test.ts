@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import openSprintBoard from "@/service/observer/kanban/shared/openSprintBoard/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 const TAG = "demo";
 
@@ -16,15 +17,16 @@ beforeEach(async () => {
 	project = join(root, "project");
 	await mkdir(join(kanban, TAG), { recursive: true });
 	await mkdir(join(project, ".aide"), { recursive: true });
+	await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 });
 
 afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
-/** Opens the demo board, the kanban folder given as the override so no brain config is needed. */
+/** Opens the demo board, located through the brain config the setup wrote. */
 function open(reported: { kanbanTag?: string } | null = { kanbanTag: TAG }) {
-	return openSprintBoard({ reported, kanbanOverride: kanban, projectRoot: project });
+	return openSprintBoard({ reported, projectRoot: project });
 }
 
 describe("openSprintBoard", () => {

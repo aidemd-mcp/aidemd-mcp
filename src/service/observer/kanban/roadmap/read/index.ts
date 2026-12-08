@@ -16,14 +16,12 @@ import type { RoadmapResult, ReportedLocation } from "@/service/observer/kanban/
  */
 export default async function readRoadmap({
 	reported,
-	kanbanOverride,
 	projectRoot,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 }): Promise<RoadmapResult> {
-	const opened = await openSprintBoard({ reported, kanbanOverride, projectRoot });
+	const opened = await openSprintBoard({ reported, projectRoot });
 	if (opened.state !== "sprint") return opened;
 
 	const { boardFolder, kanbanTag, sessionKanban } = opened;

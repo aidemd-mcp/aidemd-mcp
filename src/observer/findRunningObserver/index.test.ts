@@ -75,6 +75,27 @@ describe("findRunningObserver", () => {
 		expect(await findRunningObserver()).toMatchObject({ port: portOf(address) });
 	});
 
+	it("is null when the probe names a pid other than the record's", async () => {
+		const address = await listenAsObserver({ version: "2.3.4", pid: process.pid + 1 });
+		mockRead.mockResolvedValue({ address, token: TOKEN, pid: process.pid, version: "2.3.4" });
+
+		expect(await findRunningObserver()).toBeNull();
+	});
+
+	it("answers when the probe names the record's pid", async () => {
+		const address = await listenAsObserver({ version: "2.3.4", pid: process.pid });
+		mockRead.mockResolvedValue({ address, token: TOKEN, pid: process.pid, version: "2.3.4" });
+
+		expect(await findRunningObserver()).toMatchObject({ pid: process.pid, version: "2.3.4" });
+	});
+
+	it("confirms an observer that names no pid by record and probe alone", async () => {
+		const address = await listenAsObserver({ version: "0.26.0" });
+		mockRead.mockResolvedValue({ address, token: TOKEN, pid: process.pid, version: "0.26.0" });
+
+		expect(await findRunningObserver()).toMatchObject({ pid: process.pid, version: "0.26.0" });
+	});
+
 	it.each([{}, { version: "" }, { version: 7 }])("reports version unknown when the probe answers %j", async (data) => {
 		const address = await listenAsObserver({ version: undefined, ...data });
 		mockRead.mockResolvedValue({ address, token: TOKEN, pid: process.pid, version: "2.3.4" });

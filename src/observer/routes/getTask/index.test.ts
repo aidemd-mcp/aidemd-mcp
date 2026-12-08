@@ -30,7 +30,7 @@ const HELD: Record<string, unknown[]> = {
 	[NO_ROOT_KEY]: [{ projectKey: NO_ROOT_KEY, sessionId: "g", events: [{ ...STARTED, sessionId: "g", projectRoot: undefined }] }],
 };
 
-async function call({ project = KEY, overrideFor = KEY }: { project?: string; overrideFor?: string } = {}): Promise<{
+async function call({ project = KEY }: { project?: string } = {}): Promise<{
 	status: number;
 	body: Record<string, unknown>;
 }> {
@@ -44,7 +44,6 @@ async function call({ project = KEY, overrideFor = KEY }: { project?: string; ov
 		},
 	} as unknown as ServerResponse;
 	const ctx = {
-		kanbanOverride: { projectKey: overrideFor, kanbanPath: "/override" },
 		store: { sessions: ({ projectKey }: { projectKey?: string } = {}) => (projectKey === undefined ? [] : (HELD[projectKey] ?? [])) },
 	} as unknown as ObserverContext;
 	await getTask({
@@ -62,27 +61,25 @@ describe("getTask", () => {
 		vi.clearAllMocks();
 	});
 
-	it("reads with the project's reported location, its reported root, the override and the slug", async () => {
+	it("reads with the project's reported location, its reported root and the slug", async () => {
 		mockRead.mockResolvedValue({ state: "not-found", slug: "my-task" });
 
 		await call();
 
 		expect(mockRead).toHaveBeenCalledWith({
 			reported: { kanbanTag: "tag" },
-			kanbanOverride: "/override",
 			projectRoot: "/project",
 			slug: "my-task",
 		});
 	});
 
-	it("applies the kanban override only to the project it names", async () => {
+	it("reads another project at its own root", async () => {
 		mockRead.mockResolvedValue({ state: "not-found", slug: "my-task" });
 
-		await call({ project: OTHER_KEY, overrideFor: KEY });
+		await call({ project: OTHER_KEY });
 
 		expect(mockRead).toHaveBeenCalledWith({
 			reported: { kanbanTag: "tag" },
-			kanbanOverride: undefined,
 			projectRoot: "/other",
 			slug: "my-task",
 		});

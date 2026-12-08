@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readBacklog from "@/service/observer/kanban/backlog/read/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 /**
  * Opt-in wall-clock check of the backlog read on a large archive. Skipped unless `AIDE_MEASURE_KANBAN=1`,
@@ -50,6 +51,7 @@ describe.skipIf(!measure)("readBacklog speed", () => {
 		project = join(root, "project");
 		for (const folder of ["sprints", "epics", "archive", "backlog", "todo"]) await mkdir(join(kanban, TAG, placeFolder(folder)), { recursive: true });
 		await mkdir(join(project, ".aide"), { recursive: true });
+		await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 		await writeFile(join(kanban, TAG, "sprints", "s1.md"), "---\nstatus: active\nstart: 2026-11-01\nend: 2026-11-30\n---\n");
 
 		await Promise.all([
@@ -70,7 +72,7 @@ describe.skipIf(!measure)("readBacklog speed", () => {
 		const times: number[] = [];
 		for (let run = 0; run < RUNS; run++) {
 			const start = process.hrtime.bigint();
-			const backlog = await readBacklog({ reported: { kanbanTag: TAG }, kanbanOverride: kanban, projectRoot: project });
+			const backlog = await readBacklog({ reported: { kanbanTag: TAG }, projectRoot: project });
 			times.push(Number(process.hrtime.bigint() - start) / 1e6);
 			if (backlog.state !== "available") throw new Error("expected an available backlog");
 			expect(backlog.groups).toMatchObject([{ sprint: { name: "s1" } }]);

@@ -22,6 +22,7 @@ function makeContext(): ObserverContext {
 	return {
 		port,
 		token: TOKEN,
+		pageFiles: { "page.js": { kind: "missing" }, "page.css": { kind: "missing" } },
 		store: { isReady: () => ready },
 	} as unknown as ObserverContext;
 }

@@ -13,7 +13,7 @@ const ROUTES = routeTable.map(({ method, path, purpose }) => ({
 
 /**
  * GET / — one path, two answers told apart by Accept: a browser (text/html) gets the page shell, the
- * single-instance probe and API callers get the route list and the running version as JSON. Both
+ * single-instance probe and API callers get the route list, the running version and the process id as JSON. Both
  * carry `Vary: Accept`. Answers during the replay. The shell goes out without the token; the JSON keeps it.
  */
 export default async function getIndex({ req, res, ctx }: RouteInput): Promise<void> {
@@ -22,5 +22,5 @@ export default async function getIndex({ req, res, ctx }: RouteInput): Promise<v
 		sendPage({ res, headers });
 		return;
 	}
-	sendJson({ res, status: 200, body: { data: { observer: protocol.indexMarker, version: ctx.version, ready: ctx.store.isReady(), routes: ROUTES } }, headers });
+	sendJson({ res, status: 200, body: { data: { observer: protocol.indexMarker, version: ctx.version, pid: process.pid, ready: ctx.store.isReady(), routes: ROUTES } }, headers });
 }

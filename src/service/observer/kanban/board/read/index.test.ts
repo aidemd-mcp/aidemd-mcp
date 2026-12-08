@@ -215,20 +215,6 @@ describe("board read", () => {
 		expect(result.columns[0].tasks.map((task) => task.slug)).toEqual(["some-task"]);
 	});
 
-	it("uses the override kanban folder but still the reported tag", async () => {
-		await writeTask({ column: "todo", slug: "some-task" });
-		await rm(join(project, ".aide", "config"), { recursive: true, force: true });
-
-		const result = await read({
-			reported: { kanbanTag: TAG },
-			kanbanOverride: join(brain, "kanban"),
-			projectRoot: project,
-		});
-
-		if (result.state !== "available") throw new Error("expected an available board");
-		expect(result.boardFolder).toBe(join(brain, "kanban", TAG));
-	});
-
 	it("never shows another project's board from the same brain", async () => {
 		await writeTask({ column: "todo", slug: "mine" });
 		await writeTask({ tag: "other-tag", column: "todo", slug: "theirs" });

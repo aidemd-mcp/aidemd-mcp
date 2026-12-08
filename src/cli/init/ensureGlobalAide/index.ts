@@ -3,7 +3,7 @@ import type { GlobalInstall, ReadGlobalInstall } from "@/types/index.js";
 import wireMcp from "@/service/install/wireMcp/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import inspectGlobalRoot from "@/service/install/shared/inspectGlobalRoot/index.js";
-import installGlobalPackage from "./installGlobalPackage/index.js";
+import installGlobalPackage from "../../shared/installGlobalPackage/index.js";
 
 /**
  * Installs the aide server globally when init is about to create the `aide`

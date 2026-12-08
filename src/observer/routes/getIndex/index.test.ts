@@ -29,6 +29,7 @@ describe("getIndex", () => {
 		expect(body.data.observer).toBe("aide-observer");
 		expect(body.data.ready).toBe(ready);
 		expect(body.data.version).toBe("1.2.3");
+		expect(body.data.pid).toBe(process.pid);
 	});
 
 	it("lists the twenty-four routes with a purpose each, the per-project ones under /api/projects", async () => {

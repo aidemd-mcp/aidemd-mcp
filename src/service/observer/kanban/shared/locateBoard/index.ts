@@ -1,4 +1,4 @@
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { stat } from "node:fs/promises";
 import type { BoardUnavailable, ReportedLocation } from "@/service/observer/kanban/types/index.js";
 import boardUnavailable from "../boardUnavailable/index.js";
@@ -23,30 +23,21 @@ async function isDirectory(path: string): Promise<boolean> {
  * Locates the project folder: the kanban folder comes from the kanban
  * field of the project's brain config at the project root, the tag comes from
  * what the newest session reported, and the project folder is the tag's folder
- * inside the kanban folder. `kanbanOverride` replaces the kanban folder for this project
- * only (the brain config is then not read at all); the tag always comes from the
- * session. Never reads the launcher or a brain folder a session reported, reads
- * nothing but the config and folder metadata, and never throws: every failure is
- * an unavailable result naming what was checked.
+ * inside the kanban folder. Never reads the launcher or a brain folder a session
+ * reported, reads nothing but the config and folder metadata, and never throws:
+ * every failure is an unavailable result naming what was checked.
  */
 export default async function locateBoard({
 	projectRoot,
 	reported,
-	kanbanOverride,
 }: {
 	projectRoot: string;
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 }): Promise<LocatedBoard | BoardUnavailable> {
-	// 1. The kanban folder: the user's override, else the project's brain config.
-	let kanbanFolder: string;
-	if (kanbanOverride) {
-		kanbanFolder = kanbanOverride;
-	} else {
-		const configured = await readKanbanFolder({ projectRoot });
-		if (configured.state === "unavailable") return configured;
-		kanbanFolder = configured.kanbanFolder;
-	}
+	// 1. The kanban folder: the kanban field of the project's brain config.
+	const configured = await readKanbanFolder({ projectRoot });
+	if (configured.state === "unavailable") return configured;
+	const { kanbanFolder } = configured;
 
 	// 2. The tag the newest session reported.
 	const kanbanTag = reported?.kanbanTag;
@@ -57,19 +48,11 @@ export default async function locateBoard({
 		});
 	}
 
-	// 3. The kanban folder must be an absolute path to a folder that exists.
-	const origin = kanbanOverride ? " (the kanban folder the view command was given)" : "";
-	if (!isAbsolute(kanbanFolder)) {
-		return boardUnavailable({
-			reason: "kanban-folder-missing",
-			detail: `${kanbanFolder} is not an absolute path${origin}`,
-		});
-	}
-
+	// 3. The kanban folder must exist.
 	if (!(await isDirectory(kanbanFolder))) {
 		return boardUnavailable({
 			reason: "kanban-folder-missing",
-			detail: `${kanbanFolder} is not a folder that exists${origin}`,
+			detail: `${kanbanFolder} is not a folder that exists`,
 		});
 	}
 

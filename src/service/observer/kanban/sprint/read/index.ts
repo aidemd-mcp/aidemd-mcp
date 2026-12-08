@@ -29,16 +29,14 @@ function detailOf(note: SprintNote): SprintDetail {
  */
 export default async function readSprint({
 	reported,
-	kanbanOverride,
 	projectRoot,
 	name,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 	name: string;
 }): Promise<SprintResult> {
-	const opened = await openSprintBoard({ reported, kanbanOverride, projectRoot });
+	const opened = await openSprintBoard({ reported, projectRoot });
 	if (opened.state !== "sprint") return opened;
 
 	if (!SEGMENT_PATTERN.test(name) || name.includes("..")) {

@@ -9,14 +9,12 @@ import type { BoardUnavailable, OpenedSprintBoard, ReportedLocation } from "@/se
  */
 export default async function openSprintBoard({
 	reported,
-	kanbanOverride,
 	projectRoot,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 }): Promise<OpenedSprintBoard | BoardUnavailable> {
-	const located = await locateBoard({ projectRoot, reported, kanbanOverride });
+	const located = await locateBoard({ projectRoot, reported });
 	if (located.state === "unavailable") return located;
 
 	return {

@@ -39,7 +39,6 @@ async function call({ project = KEY, name = "s3" }: { project?: string; name?: s
 		},
 	} as unknown as ServerResponse;
 	const ctx = {
-		kanbanOverride: { projectKey: KEY, kanbanPath: "/override" },
 		store: { sessions: ({ projectKey }: { projectKey?: string } = {}) => (projectKey === undefined ? [] : (HELD[projectKey] ?? [])) },
 	} as unknown as ObserverContext;
 	await getSprint({ req: {} as RouteInput["req"], res, url: new URL("http://127.0.0.1/"), params: { project, name }, ctx });
@@ -51,11 +50,11 @@ describe("getSprint", () => {
 		vi.clearAllMocks();
 	});
 
-	it("reads with the name, the project's reported location, its root and the override, and answers 200 with the result", async () => {
+	it("reads with the name, the project's reported location, and its root, and answers 200 with the result", async () => {
 		mockRead.mockResolvedValue({ state: "available" });
 
 		expect(await call({ name: "s 3" })).toEqual({ status: 200, body: { data: { state: "available" } } });
-		expect(mockRead).toHaveBeenCalledWith({ reported: { kanbanTag: "tag" }, kanbanOverride: "/override", projectRoot: "/project", name: "s 3" });
+		expect(mockRead).toHaveBeenCalledWith({ reported: { kanbanTag: "tag" }, projectRoot: "/project", name: "s 3" });
 	});
 
 	it.each([

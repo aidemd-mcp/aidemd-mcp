@@ -1,19 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RouteInput } from "../../types/index.js";
-
-const assetsFolder = vi.hoisted(() => ({ path: "" }));
-vi.mock("../../locatePageAssets/index.js", () => ({ default: () => assetsFolder.path }));
-
+import { describe, expect, it } from "vitest";
+import type { ObserverContext, PageFiles, RouteInput } from "../../types/index.js";
 import getAsset from "./index.js";
 
-const workDir = mkdtempSync(join(tmpdir(), "aide-getasset-"));
-afterAll(() => rmSync(workDir, { recursive: true, force: true }));
+const LOADED: PageFiles = {
+	"page.js": { kind: "loaded", body: Buffer.from("console.log(1)") },
+	"page.css": { kind: "loaded", body: Buffer.from("body{}") },
+};
 
-function makeInput({ name }: { name: string }) {
+function makeInput({ name, pageFiles = LOADED }: { name: string; pageFiles?: PageFiles }) {
 	const sent: { status: number; headers: Record<string, string>; body: string } = { status: 0, headers: {}, body: "" };
 	const res = {
 		writeHead: (status: number, headers: Record<string, string>) => {
@@ -24,21 +19,12 @@ function makeInput({ name }: { name: string }) {
 			sent.body = body.toString();
 		},
 	} as unknown as ServerResponse;
-	const input = { req: {} as RouteInput["req"], res, url: new URL("http://127.0.0.1/"), params: { name }, ctx: {} as RouteInput["ctx"] } satisfies RouteInput;
+	const ctx = { pageFiles } as unknown as ObserverContext;
+	const input = { req: {} as RouteInput["req"], res, url: new URL("http://127.0.0.1/"), params: { name }, ctx } satisfies RouteInput;
 	return { input, sent };
 }
 
 describe("getAsset", () => {
-	beforeEach(() => {
-		assetsFolder.path = join(workDir, "assets");
-		rmSync(assetsFolder.path, { recursive: true, force: true });
-		mkdirSync(assetsFolder.path, { recursive: true });
-		writeFileSync(join(assetsFolder.path, "page.js"), "console.log(1)");
-		writeFileSync(join(assetsFolder.path, "page.css"), "body{}");
-		writeFileSync(join(assetsFolder.path, "index.html"), "<p>secret</p>");
-		writeFileSync(join(assetsFolder.path, "page.js.map"), "{}");
-	});
-
 	it.each([
 		{ name: "page.js", contentType: "text/javascript; charset=utf-8", body: "console.log(1)" },
 		{ name: "page.css", contentType: "text/css; charset=utf-8", body: "body{}" },
@@ -62,9 +48,8 @@ describe("getAsset", () => {
 		expect(JSON.parse(sent.body)).toEqual({ error: { message: "No such asset." } });
 	});
 
-	it("answers 503 naming the build command when the bundle folder is missing", async () => {
-		assetsFolder.path = join(workDir, "not-built");
-		const { input, sent } = makeInput({ name: "page.js" });
+	it("answers 503 naming the build command when the file was missing at start", async () => {
+		const { input, sent } = makeInput({ name: "page.js", pageFiles: { "page.js": { kind: "missing" }, "page.css": { kind: "missing" } } });
 
 		await getAsset(input);
 
@@ -72,12 +57,9 @@ describe("getAsset", () => {
 		expect(JSON.parse(sent.body).error.message).toBe("The observer page has not been built; run npm run build.");
 	});
 
-	it("throws a read error that is not a missing file", async () => {
-		// A folder in place of the file makes readFile fail with EISDIR, not ENOENT.
-		rmSync(join(assetsFolder.path, "page.css"));
-		mkdirSync(join(assetsFolder.path, "page.css"));
-		const { input } = makeInput({ name: "page.css" });
+	it("throws the reason of a file that could not be read at start", async () => {
+		const { input } = makeInput({ name: "page.css", pageFiles: { ...LOADED, "page.css": { kind: "unreadable", reason: "EISDIR: illegal operation" } } });
 
-		await expect(getAsset(input)).rejects.toThrow();
+		await expect(getAsset(input)).rejects.toThrow("EISDIR: illegal operation");
 	});
 });

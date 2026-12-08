@@ -3,7 +3,6 @@ import type { ReportedLocation } from "@/service/observer/kanban/types/index.js"
 import type { ServerResponse } from "node:http";
 import type { ObserverContext } from "../../types/index.js";
 import findProject from "../findProject/index.js";
-import pickKanbanOverride from "../pickKanbanOverride/index.js";
 import pickReportedLocation from "../pickReportedLocation/index.js";
 import sendJson from "../sendJson/index.js";
 
@@ -23,7 +22,7 @@ export default async function sendPlanningRead<Result>({
 	res: ServerResponse;
 	params: Record<string, string>;
 	ctx: ObserverContext;
-	read: (input: { reported: ReportedLocation | null; kanbanOverride?: string; projectRoot: string }) => Promise<Result>;
+	read: (input: { reported: ReportedLocation | null; projectRoot: string }) => Promise<Result>;
 }): Promise<void> {
 	const project = findProject({ ctx, projectKey: params.project });
 	if (project.kind === "missing") {
@@ -42,7 +41,6 @@ export default async function sendPlanningRead<Result>({
 	try {
 		const result = await read({
 			reported: pickReportedLocation({ sessions: project.sessions }),
-			kanbanOverride: pickKanbanOverride({ ctx, projectKey: project.projectKey }),
 			projectRoot: project.projectRoot,
 		});
 		sendJson({ res, status: 200, body: { data: result } });

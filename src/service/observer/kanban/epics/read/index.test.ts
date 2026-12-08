@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readEpics from "@/service/observer/kanban/epics/read/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 const TAG = "demo";
 
@@ -17,6 +18,7 @@ beforeEach(async () => {
 	project = join(root, "project");
 	await mkdir(join(kanban, TAG), { recursive: true });
 	await mkdir(join(project, ".aide"), { recursive: true });
+	await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 });
 
 afterEach(async () => {
@@ -38,7 +40,7 @@ async function writeTasks({ folder, prefix, count, epic }: { folder: string; pre
 
 /** Reads the demo board's epics. */
 function read(reported: { kanbanTag?: string } | null = { kanbanTag: TAG }) {
-	return readEpics({ reported, kanbanOverride: kanban, projectRoot: project });
+	return readEpics({ reported, projectRoot: project });
 }
 
 describe("readEpics", () => {

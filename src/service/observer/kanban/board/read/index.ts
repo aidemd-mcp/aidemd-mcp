@@ -21,20 +21,18 @@ import type { BoardResult, ReportedLocation } from "@/service/observer/kanban/ty
  * a task of another sprint or of none, is not on the board: the backlog lists them. Only a shown
  * task's slug is looked up in `backlog/` and `archive/`, by one `lstat` per folder; no note there is
  * read. Answers `unavailable` (reason and hint) when the board cannot be located: its folder comes
- * from the kanban field of the project's brain config (or `kanbanOverride`, the kanban folder the
- * user gave), its tag from the reported location. Never throws; never writes.
+ * from the kanban field of the project's brain config, its tag from the reported location. Never
+ * throws; never writes.
  */
 export default async function read({
 	reported,
-	kanbanOverride,
 	projectRoot,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 }): Promise<BoardResult> {
-	// 1. Locate the board from the project's brain config and the user's override; stop when it is missing.
-	const located = await locateBoard({ projectRoot, reported, kanbanOverride });
+	// 1. Locate the board from the project's brain config; stop when it is missing.
+	const located = await locateBoard({ projectRoot, reported });
 	if (located.state === "unavailable") return located;
 
 	// 2. The session record's Kanban section says which tasks the session touched.

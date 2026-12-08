@@ -8,9 +8,9 @@ describe("boardHints", () => {
 	});
 
 	it.each(["no-brain-config", "brain-config-unreadable", "no-kanban-field", "unsupported-source"] as const)(
-		"%s routes to the brain config flow or --kanban",
+		"%s routes to the brain config",
 		(reason) => {
-			expect(boardHints[reason]).toMatch(/brain config|--kanban/);
+			expect(boardHints[reason]).toContain("brain config");
 			expect(boardHints[reason]).not.toContain("/aide:");
 		},
 	);
@@ -26,8 +26,15 @@ describe("boardHints", () => {
 		}
 	});
 
-	it("points the missing-folder hint at --kanban", () => {
-		expect(boardHints["kanban-folder-missing"]).toContain("--kanban");
+	it("points the missing-folder hint at the brain config's kanban path", () => {
+		expect(boardHints["kanban-folder-missing"]).toContain("the kanban field's path in the brain config");
+	});
+
+	it("offers no removed command-line override in any hint", () => {
+		for (const hint of Object.values(boardHints)) {
+			expect(hint).not.toContain("--kanban");
+			expect(hint).not.toContain("aidemd-mcp view");
+		}
 	});
 
 	it("calls the folder named after the tag the project folder, never the board folder", () => {

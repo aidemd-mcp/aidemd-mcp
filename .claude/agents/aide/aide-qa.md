@@ -52,6 +52,8 @@ If issues are found, produce `todo.aide` next to the spec. Use `aide_scaffold` w
 - `intent` — which outcomes are violated
 - `misalignment` — array of pipeline stages where intent was lost: `spec-gap`, `research-gap`, `strategy-gap`, `plan-gap`, `implementation-drift`, `test-gap`
 
+The frontmatter is YAML: wrap any value that holds `: ` (or starts with a YAML symbol such as `[`, `{`, `-`, `*`, `&`, `!`, `#`) in double quotes. An unquoted `description: QA re-alignment: …` does not parse, and then `aide_frontmatter` cannot read the file's status, so the fix loop cannot start. After writing, read the file back with `aide_frontmatter` (path only) to confirm it parses.
+
 **`## Issues`** — each issue gets:
 - A checkbox (unchecked)
 - A file path and line reference

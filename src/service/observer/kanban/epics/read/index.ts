@@ -19,14 +19,12 @@ import type { EpicsResult, ReportedLocation } from "@/service/observer/kanban/ty
  */
 export default async function readEpics({
 	reported,
-	kanbanOverride,
 	projectRoot,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 }): Promise<EpicsResult> {
-	const opened = await openSprintBoard({ reported, kanbanOverride, projectRoot });
+	const opened = await openSprintBoard({ reported, projectRoot });
 	if (opened.state !== "sprint") return opened;
 
 	const { boardFolder, sessionKanban } = opened;

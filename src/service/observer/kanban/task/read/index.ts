@@ -7,24 +7,22 @@ import type { ReportedLocation, TaskReadResult } from "@/service/observer/kanban
 
 /**
  * Reads one task's full note from this project's folder in the kanban folder: locates the board from the project's
- * brain config and the reported kanban tag (or the user's kanban folder override), finds every copy
+ * brain config and the reported kanban tag, finds every copy
  * of the slug confined to that board, opens the copy every view shows (the first readable one in
  * folder order, else the first), and returns its text exactly as stored with the parsed task and the
  * slugs it names that have no note. Unavailable, not-found and refused are results, not throws. Never writes.
  */
 export default async function read({
 	reported,
-	kanbanOverride,
 	projectRoot,
 	slug,
 }: {
 	reported: ReportedLocation | null;
-	kanbanOverride?: string;
 	projectRoot: string;
 	slug: string;
 }): Promise<TaskReadResult> {
-	// 1. Locate the board from the project's brain config and the user's override; a board that cannot be found is the answer as is.
-	const board = await locateBoard({ projectRoot, reported, kanbanOverride });
+	// 1. Locate the board from the project's brain config; a board that cannot be found is the answer as is.
+	const board = await locateBoard({ projectRoot, reported });
 	if (board.state === "unavailable") return board;
 
 	// 2. Find every copy of the slug inside the board, in task-folder lookup order.

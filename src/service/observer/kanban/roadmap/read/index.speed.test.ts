@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readRoadmap from "@/service/observer/kanban/roadmap/read/index.js";
 import placeFolder from "@/service/observer/kanban/__fixtures__/placeFolder/index.js";
+import writeBrainConfig from "@/service/observer/kanban/__fixtures__/writeBrainConfig/index.js";
 
 /**
  * Opt-in wall-clock check of the roadmap read on a large archive. Skipped unless `AIDE_MEASURE_KANBAN=1`,
@@ -50,6 +51,7 @@ describe.skipIf(!measure)("readRoadmap speed", () => {
 		project = join(root, "project");
 		for (const folder of ["sprints", "epics", "archive", "todo"]) await mkdir(join(kanban, TAG, placeFolder(folder)), { recursive: true });
 		await mkdir(join(project, ".aide"), { recursive: true });
+		await writeBrainConfig({ projectRoot: project, kanbanFolder: kanban });
 		await writeFile(join(kanban, TAG, "epics", "auth.md"), "---\ntitle: Auth\nstatus: open\n---\n");
 
 		await Promise.all([
@@ -72,7 +74,7 @@ describe.skipIf(!measure)("readRoadmap speed", () => {
 		const times: number[] = [];
 		for (let run = 0; run < RUNS; run++) {
 			const start = process.hrtime.bigint();
-			const roadmap = await readRoadmap({ reported: { kanbanTag: TAG }, kanbanOverride: kanban, projectRoot: project });
+			const roadmap = await readRoadmap({ reported: { kanbanTag: TAG }, projectRoot: project });
 			times.push(Number(process.hrtime.bigint() - start) / 1e6);
 			if (roadmap.state !== "available") throw new Error("expected an available roadmap");
 			expect(roadmap.rows).toHaveLength(1);

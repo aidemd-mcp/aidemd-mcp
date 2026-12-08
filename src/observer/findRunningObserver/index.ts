@@ -6,11 +6,13 @@ import probeIndex from "./probeIndex/index.js";
 /**
  * The one answer to "is this user's observer running": the root `observer.json` names a running
  * pid (event's reader returns null otherwise) and `GET /` at the recorded address answers as an
- * observer when sent the recorded token. The returned `version` is the probe's answer, the code
+ * observer when sent the recorded token. When that answer names a pid other than the record's, the
+ * record does not name the process answering on its port and the answer is null; an answer with no pid
+ * (an observer from before the field) is confirmed by record and probe alone. The returned `version` is the probe's answer, the code
  * actually running, not the record's claim. The `port` is the record's `port`, else the one
  * its `address` names (a record written by an older observer has none; brief commitment #98). Takes no project: one observer serves every project,
  * so a start from any project finds the one that runs. Used by `startObserver`'s single-instance
- * check, `takeOver` and the session tools' page probe (`tools/session/shared/probePage`), so they never disagree. Never throws;
+ * check, the `observer stop` and `observer scan` commands and the session tools' page probe (`tools/session/shared/probePage`), so they never disagree. Never throws;
  * any failure means "not running".
  */
 export default async function findRunningObserver(): Promise<RunningObserver | null> {
@@ -27,6 +29,7 @@ export default async function findRunningObserver(): Promise<RunningObserver | n
 		const port = record.port ?? Number(new URL(address).port);
 		const probed = await probeIndex({ address, token });
 		if (probed === null) return null;
+		if (probed.pid !== null && probed.pid !== pid) return null;
 
 		return { address, port, token, pid, version: probed.version };
 	} catch {

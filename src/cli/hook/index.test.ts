@@ -10,7 +10,7 @@ import resolveSessionLog from "@/util/runtimePaths/resolveSessionLog/index.js";
 import resolveStatusIndex from "@/util/runtimePaths/resolveStatusIndex/index.js";
 import touchPresence from "@/service/session/records/touchPresence/index.js";
 import pingObserver from "@/service/session/records/touchPresence/pingObserver/index.js";
-import launchObserver from "./launchObserver/index.js";
+import launchObserver from "../shared/launchObserver/index.js";
 import hook from "./index.js";
 
 // The real touchPresence by default, so a test can swap one call for a mock or a throw.
@@ -26,7 +26,7 @@ vi.mock("@/service/session/records/touchPresence/pingObserver/index.js", async (
 });
 
 // No test starts a real observer: the launch is replaced by a spy.
-vi.mock("./launchObserver/index.js", () => ({ default: vi.fn() }));
+vi.mock("../shared/launchObserver/index.js", () => ({ default: vi.fn() }));
 
 const CLAUDE = "claude-aaaa";
 const OBSERVER = "20261125T100000000Z-abc123";
