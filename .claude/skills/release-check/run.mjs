@@ -1210,7 +1210,14 @@ await check("11.former", "packed init with only the former package installed: re
 	const project = join(ROOT, "rc-project-former");
 	seedProject(project);
 	const before = snapshot(FORMER_PREFIX);
-	const r = await run("node", [join(PKG_DIR, "dist", "index.js"), "init", "--brain", "obsidian"], { cwd: project, env: FORMER_ENV, label: "init-former", timeout: 180_000 });
+	// Run the packed init the way a former-only user does, through npx: a global-style
+	// install of the packed build proves itself global without npm, which is not this case.
+	const NPX_DIR = join(ROOT, "former-npx", "_npx", "rc");
+	mkdirSync(NPX_DIR, { recursive: true });
+	const npxInst = await run("npm", ["install", tgz, "--prefix", NPX_DIR, "--no-audit", "--no-fund"], { cwd: ROOT, env: BASE_ENV, timeout: 600_000, label: "install-npx-former" });
+	if (npxInst.code !== 0) throw skip(`npm install of the packed build into an npx-style folder failed (offline?); see ${npxInst.log}`);
+	const npxEntry = join(NPX_DIR, "node_modules", ...PKG.split("/"), "dist", "index.js");
+	const r = await run("node", [npxEntry, "init", "--brain", "obsidian"], { cwd: project, env: FORMER_ENV, label: "init-former", timeout: 180_000 });
 	writeFileSync(join(ROOT, "init-former.txt"), r.stdout + r.stderr);
 	assert(r.code === 1, `init exited ${r.code}, expected 1; see ${join(ROOT, "init-former.txt")}`);
 	assert(r.stderr.includes(`You still have ${FORMER_PKG} installed globally`), `no former-package refusal on stderr; see ${join(ROOT, "init-former.txt")}`);
