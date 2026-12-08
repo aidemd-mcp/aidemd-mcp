@@ -1,6 +1,6 @@
 ---
 intent: >
-  Ship 0.26.0 (session guard split 7ca8da1, telemetry pings 40f800e, and the fail-closed telemetry setting fix, committed 326e180, In Review), held on a quiet-machine hook speed test; then brain-md in 0.27.0.
+  Ship 0.26.0 (session guard split 7ca8da1, telemetry pings 40f800e, and the fail-closed telemetry setting fix, committed 326e180, In Review), cleared by the Pre-release workflow on GitHub runners, ready to publish; then brain-md in 0.27.0.
 ---
 
 # AIDE SESSION
@@ -10,7 +10,7 @@ snapshot of the current architectural intent and the anti-regression
 invariants every build phase must hold. It is NOT historical commentary —
 superseded design decisions are cut, not annotated.
 
-## State summary (set 2026-12-07: guard split 7ca8da1 and telemetry pings 40f800e In Review; the corrupted-telemetry-setting fix built, QA-passed and cleaned, committed 326e180, In Review; release 0.26.0 held on the hook speed test)
+## State summary (set 2026-12-07: guard split 7ca8da1 and telemetry pings 40f800e In Review; the corrupted-telemetry-setting fix built, QA-passed and cleaned, committed 326e180, In Review; release 0.26.0 cleared by the Pre-release workflow, awaiting the user's go to publish)
 
 2026-12-07: corrupted-telemetry-setting-file-never-turns-telemetry-on is fixed for 0.26.0 (decision #193; release-check 14.unreadable, #194). An unreadable telemetry.json reads as off until a human turns it on; a missing one still reads as never asked. Committed 326e180, In Review: commit 326e180 "fix(telemetry): an unreadable setting file keeps telemetry off" on main (local, not pushed); the task moved to In Review (sprint one-entry-point) with the user's approval on 2026-12-07.
 
@@ -720,6 +720,7 @@ Relations (user, 2026-11-27): observer-terminal-in-the-bottom-drawer ↔ remote-
 192. **While brain-md is being adopted, the brain is snapshotted every 15 minutes onto its own ref, refs/snapshots/brain, never on main: a temporary index, write-tree and commit-tree chained onto the previous snapshot, so main, HEAD and the vault's index are never touched and a normal push never sends the snapshots.** Files over 5 MB (the vault's videos) are left out. After each snapshot, C:/Users/bestb/.brain-guard/check.mjs compares it with the previous one and alerts through ntfy on mass deletions (over 10 notes), frontmatter that stops parsing, secret-looking strings, newly broken wikilinks, and links left pointing at deleted notes. /git:commit (C:/Users/bestb/.claude/commands/git/commit.md) runs the same check on @{u}..HEAD before any push of the brain and stops on findings (user decision 2026-12-07).
 193. **A telemetry.json that exists but cannot be read (a read error other than not-found, not JSON, a failed schema check, an unknown version) reads as off with disabledBy "unreadable", decided by "setting-unreadable" (a row after the four blocking switches, before the notice rows); a later notice never turns it on, only a human turnOn clears it; a missing file still reads as never asked.** readSetting retries Windows rename locks (retryLocked) before calling a file unreadable. The observer route's `on` guard gates on noticeShownAt, not on the deciding row. Ships in 0.26.0; no [migration] (no released version reads the file). User approved the spec rewording and plans 2026-12-07.
 194. **The release-check gains 14.unreadable: a half-written telemetry.json makes `telemetry status` say it would not send because the file could not be read, name `aidemd-mcp telemetry on`, and leave the file unchanged.**
+195. **Pre-release checks run on GitHub runners, not the dev machine (2026-12-07).** `.github/workflows/pre-release.yml`, started by hand (`gh workflow run pre-release.yml --ref main`), runs the hook speed test and the release-check harness on windows-latest and ubuntu-latest; the headless `/aide` checks use the repository secret CLAUDE_CODE_OAUTH_TOKEN (a subscription sign-in from `claude setup-token`, set by the user 2026-12-07). Regular CI now also runs on Windows. Rejected: the NAS (≈900 MB usable RAM, no swap, ZFS-only disks) and a self-managed AWS instance (GitHub runners already give the same throwaway machine free for this public repo).
 
 ## Anti-regression invariants future build phases must hold
 
@@ -765,21 +766,19 @@ Relations (user, 2026-11-27): observer-terminal-in-the-bottom-drawer ↔ remote-
 - **The README tools generator never runs inside `npm run build`** — CI must test the committed README, not a freshly generated one.
 - **buildReadme writes only between its markers** — README bytes outside `<!-- aide-tools:start -->` / `<!-- aide-tools:end -->` stay byte-identical, and a missing or doubled marker stops with an error.
 - Full-suite vitest under heavy load has shown isolated timeouts that pass alone (src/startServer/index.test.ts 'routes aide_validate to a case', once an unidentified test); treat a lone timeout as load until it reproduces alone.
+- Tests and the release-check harness must not depend on the dev machine's environment: clear every CI marker (CI, GITHUB_ACTIONS and the rest of detectCi's list) when a test exercises telemetry consent, and build temp roots with realpathSync.native (a Windows runner's TEMP is an 8.3 short path that the JS realpathSync keeps).
+- Windows runners must check out with core.autocrlf false; byte-exact fixture tests fail on CRLF.
 
 ## Where this cycle stopped (CRITICAL READING)
 
-Telemetry fix built and cleaned, committed 326e180, In Review (local, not pushed). 0.26.0 release still held on the hook speed test, which needs a quiet machine (CPU stays 80-100%). An under-load run on 2026-12-07 was inconclusive: the test's own noise guard fired (bare node p50 130 ms, p95 706 ms), and one presence check failed only because a phase ran past the 30 s refresh window under load. A PowerShell watcher (session scratchpad hook-speed-when-idle.ps1) pings the user's phone via ntfy when CPU stays under 35% for 3 minutes; it runs nothing itself. Next: when quiet: npm run build + AIDE_MEASURE_HOOK=1 npx vitest run src/cli/hook/index.speed.test.ts, then /release-check (telemetry, zod and this fix changed since its 38/38 run), stage only release files, node scripts/publish.mjs minor, CI, global install, aidemd.dev sync.
-
-Details of the hold, as recorded 2026-12-06 (before 40f800e): the /release-check run that passed 38 PASS 0 FAIL 0 SKIP is kept at D:\ClaudeTemp\aide-release-check-2026-12-06T23-53-40-196Z. CHANGELOG had `## [0.26.0] - 2026-12-06` under an empty `## [Unreleased]`, with CHANGELOG.md and .aide/session.aide staged and nothing else; untracked .claude/settings.json, .playwright-mcp/ and design/observer-page/observer-page-v3.zip stay out of the release. The speed test's noise guard rejected the bare-node baseline (bare p50 98–156 ms, p95 214–330 ms; machine ~76% busy with League/Riot, StreamDeck, several Claude sessions, the observer). A clean run is required because the QA fixes (touchPresence beforePing, records listing) changed hook-path code after the gate's passing run. Watch phase (f) /clear among 200 presences: noisy-run median overhead 263–299 ms vs 175 at the gate — likely load, but confirm on an idle machine. publish.mjs adds package.json, package-lock.json, server.json and README.md to the already-staged files, commits, tags v0.26.0 and pushes. The aidemd.dev site sync: checkout D:\Code\Me\aidemd.dev; check no open session there first; headless claude -p with aide_info, aide_upgrade (never mcp/brain), read tools and git status/add/commit/push/diff/log; commit `chore(aide): sync methodology to 0.26.0`; confirm the Pages deploy; report any brainMigration to the user.
+The quiet-machine hold is lifted. Pre-release run 47959890138 on commit 47fbed0 passed on Windows and Linux: hook speed test 4/4 on both, release check 39 PASS, 0 FAIL, 0 SKIP on both (headless sessions included). CI on commit after the blocker-test fix is green on both systems. Next: publish 0.26.0 (user's go needed): move the changelog's [Unreleased] entries under [0.26.0] if any remain, stage only release files, `node scripts/publish.mjs minor`, confirm the publish workflow, `npm i -g @aidemd-mcp/aidemd-mcp@0.26.0`, then the aidemd.dev sync per CLAUDE.md (check for an open session in the site checkout first).
 
 ### What the next agent must do
 
 1. Next steps, in order (2026-12-07):
-   (1) When the machine is quiet (the ntfy watcher alerts the user's phone): `npm run build`, then `AIDE_MEASURE_HOOK=1 npx vitest run src/cli/hook/index.speed.test.ts`.
-   (2) /release-check (telemetry, zod and this fix changed since its 38/38 run).
-   (3) Stage only release files; `node scripts/publish.mjs minor`; confirm CI.
-   (4) `npm i -g @aidemd-mcp/aidemd-mcp@0.26.0`.
-   (5) Sync aidemd.dev per CLAUDE.md.
+   (1) Publish 0.26.0 (user's go needed): move the changelog's [Unreleased] entries under [0.26.0] if any remain; stage only release files; `node scripts/publish.mjs minor`; confirm the publish workflow.
+   (2) `npm i -g @aidemd-mcp/aidemd-mcp@0.26.0`.
+   (3) Sync aidemd.dev per CLAUDE.md (check for an open session in the site checkout first).
    Then 0.27.0: when brain-md publishes, wire it as the brain launcher (bundled template plus a [migration] entry), build the brain-sandbox project and the release-check brain stage, and stress-test before release.
    Still open from the 2026-12-04 order, after the release: aidemd-observer `extract-the-observer-into-its-own-package` (next step of the observer extraction, decision #165); test-suite-leaks-temp-directories; the telemetry listener (aidemd-telemetry `build-the-telemetry-listener-one-endpoint-and-its-own-table`; finish its brain wiring with /aide there first).
    Still open from before: (c) make the old packages private after about two weeks (around 2026-12-17) or once their downloads flatten. The listings task (Backlog) keeps mcp.so (user signs in and verifies ownership), awesome-mcp-servers PR #21076 (waiting on maintainers) and PulseMCP (edits paused site-wide).
@@ -799,6 +798,7 @@ Details of the hold, as recorded 2026-12-06 (before 40f800e): the /release-check
 
 ### What's already done and validated
 
+- 2026-12-07: pre-release checks moved to GitHub runners (decision #195), all pushed: 30f5cdc (Pre-release workflow, Windows CI), 47fbed0 (CI-env and Windows fixes), 1decc6d (blocker tests build their temp root from the long path, latest on main). Pre-release run 47959890138 on 47fbed0 passed on Windows and Linux: hook speed test 4/4 on both, release check 39 PASS, 0 FAIL, 0 SKIP on both (headless sessions included). CI after the blocker-test fix is green on both systems.
 - 2026-12-07: Fix corrupted-telemetry-setting-file-never-turns-telemetry-on: spec reworded and approved; 4 plans built; QA found the observer route bypass, fixed; QA PASS 0 open; retro at brain process/retro/2026-12-07-corrupted-telemetry-setting-file-never-turns-telemetry-on.md; lesson promoted into the aide-architect agent (search single-member equality guards when a union or decision chain grows); ephemerals cleaned. Committed 326e180, In Review (local, not pushed; moved with the user's approval 2026-12-07).
 - 2026-12-07: a different session's stale observer presence (claude 00d4fd5c..., only a SessionStart on 2026-12-06 08:39, no transcript) was ended with the user's approval to clear a HALT; the computer restart stopped one build run, which was resumed.
 - 2026-12-07: the brain check's ntfy alert reached the user's phone (alert path confirmed).

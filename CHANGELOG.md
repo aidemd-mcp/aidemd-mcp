@@ -6,7 +6,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
-## [0.26.0] - 2026-12-06
+## [0.26.0] - 2026-12-07
 
 ### Added
 
