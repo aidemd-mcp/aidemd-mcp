@@ -29,7 +29,8 @@ async function postOn(): Promise<{ status: number; body: Record<string, unknown>
 beforeEach(async () => {
 	home = await mkdtemp(path.join(tmpdir(), "aide-post-setting-"));
 	vi.stubEnv("AIDEMD_HOME", home);
-	vi.stubEnv("CI", "");
+	// Clear every CI marker the consent check reads, so a CI runner tests the same path as a user's machine.
+	for (const name of ["CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION", "TRAVIS", "BITBUCKET_BUILD_NUMBER", "CODEBUILD_BUILD_ID"]) vi.stubEnv(name, "");
 	vi.stubEnv("DO_NOT_TRACK", "");
 	vi.stubEnv("AIDEMD_TELEMETRY_DISABLED", "");
 });

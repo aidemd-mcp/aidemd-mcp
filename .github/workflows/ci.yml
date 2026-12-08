@@ -16,6 +16,10 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
+      # Check out with the repository's LF line endings on Windows too: tests compare fixture bytes.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
       - name: Checkout code
         uses: actions/checkout@v5
         with:

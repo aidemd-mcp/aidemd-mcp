@@ -75,3 +75,5 @@ What the harness (`run.mjs`) relies on, and what it took to find out.
 - GitHub sets `CI=true` and `GITHUB_ACTIONS=true`. The product's telemetry treats either as a CI run (off, no notice), which would change what checks 14.* see, so `BASE_ENV` drops every marker in `detectCi`'s list. Keep the two lists in step.
 - On a runner nothing real exists to protect: no global AIDE install, no observer, no per-user folders. 9.real still runs and should pass trivially.
 - On Linux the real-observer port probe is skipped (`netstat` is read on Windows only), so `listenPid` is always null there.
+- A Windows runner's `TEMP` is an 8.3 short path (`C:\Users\RUNNER~1\...`), while `where` and npm report the long form (`runneradmin`), so 2.resolve failed on the first CI run. `ROOT` is now built from `realpathSync.native(tmpdir())`.
+- Windows runners check out with `core.autocrlf=true` by default, which turns LF fixtures into CRLF and fails the byte-exact tests; both workflows set `core.autocrlf false` before checkout.

@@ -21,6 +21,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	readdirSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -40,7 +41,9 @@ const NO_CLAUDE = ARGS.has("--no-claude");
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-");
-const ROOT = join(tmpdir(), `aide-release-check-${STAMP}`);
+// The long form of the temp folder: a Windows runner's TEMP is an 8.3 short path (RUNNER~1), which
+// would never match the long paths that PATH lookups and npm report back.
+const ROOT = join(realpathSync.native(tmpdir()), `aide-release-check-${STAMP}`);
 const PREFIX = join(ROOT, "prefix");
 const PACK_DIR = join(ROOT, "pack");
 const AIDE_ROOT = join(ROOT, "aidemd-home"); // AIDEMD_HOME for every AIDE process the test starts
