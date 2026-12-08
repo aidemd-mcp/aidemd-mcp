@@ -68,3 +68,10 @@ What the harness (`run.mjs`) relies on, and what it took to find out.
 ## Known product findings
 
 - None open. The MCP `serverInfo` version that was hard-coded as `"0.2.0"` is fixed; 2.serverInfo passes.
+
+## Running in CI (Pre-release workflow)
+
+- `.github/workflows/pre-release.yml` runs the hook speed test and this harness (`--keep --skip-build`, plus `--no-claude` when the `CLAUDE_CODE_OAUTH_TOKEN` secret is missing) on `windows-latest` and `ubuntu-latest`, started by hand. Added 2026-12-07 because the dev machine is rarely quiet enough for the speed test.
+- GitHub sets `CI=true` and `GITHUB_ACTIONS=true`. The product's telemetry treats either as a CI run (off, no notice), which would change what checks 14.* see, so `BASE_ENV` drops every marker in `detectCi`'s list. Keep the two lists in step.
+- On a runner nothing real exists to protect: no global AIDE install, no observer, no per-user folders. 9.real still runs and should pass trivially.
+- On Linux the real-observer port probe is skipped (`netstat` is read on Windows only), so `listenPid` is always null there.

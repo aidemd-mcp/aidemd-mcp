@@ -1,0 +1,89 @@
+name: Pre-release
+
+# The checks a release must pass before `node scripts/publish.mjs`: the hook's speed budget and the
+# release-check harness, on a fresh Windows and Linux machine. Started by hand (Actions tab, or
+# `gh workflow run pre-release.yml`), so a busy dev machine never decides whether a release ships.
+#
+# The release-check's three headless `/aide` sessions need a Claude sign-in: the repository secret
+# CLAUDE_CODE_OAUTH_TOKEN, made with `claude setup-token` (a subscription sign-in, not an API key).
+# Without it those checks run with --no-claude and report SKIP; everything else still runs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to check (default: the branch the run starts from)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  pre-release:
+    name: Pre-release (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Hook speed test
+        shell: bash
+        env:
+          AIDE_MEASURE_HOOK: "1"
+        run: npx vitest run src/cli/hook/index.speed.test.ts
+
+      - name: Install Claude Code (headless checks)
+        if: env.HAS_CLAUDE_TOKEN == 'true'
+        run: npm i -g @anthropic-ai/claude-code
+
+      - name: Release check
+        shell: bash
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          flags="--keep --skip-build"
+          if [ "$HAS_CLAUDE_TOKEN" != "true" ]; then flags="$flags --no-claude"; fi
+          node .claude/skills/release-check/run.mjs $flags 2>&1 | tee release-check.txt
+          exit ${PIPESTATUS[0]}
+
+      - name: Keep the release-check folder
+        if: always()
+        shell: bash
+        run: |
+          dir=$(node -e "const fs=require('fs'),p=require('path'),os=require('os');const d=fs.readdirSync(os.tmpdir()).filter(n=>n.startsWith('aide-release-check-')).sort().pop();console.log(d?p.join(os.tmpdir(),d):'')")
+          mkdir -p rc-out
+          [ -f release-check.txt ] && cp release-check.txt rc-out/
+          if [ -n "$dir" ]; then cp "$dir/report.json" rc-out/ 2>/dev/null || true; cp -r "$dir/logs" rc-out/ 2>/dev/null || true; fi
+
+      - name: Upload release-check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-check-${{ matrix.os }}
+          path: rc-out/
+          if-no-files-found: ignore
+          retention-days: 14

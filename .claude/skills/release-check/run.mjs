@@ -102,6 +102,12 @@ const BASE_ENV = { ...process.env };
 for (const key of ["CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "AIDE_OBSERVER_PORT", "AIDEMD_HOME"]) {
 	delete BASE_ENV[key];
 }
+// A CI runner's markers would make the product treat every child as a CI run (telemetry off, no
+// notice), so the checks would see a different product from a user's machine. Strip them; the list
+// mirrors src/service/telemetry/consent/shared/detectCi.
+for (const key of ["CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION", "TRAVIS", "BITBUCKET_BUILD_NUMBER", "CODEBUILD_BUILD_ID"]) {
+	delete BASE_ENV[key];
+}
 
 // Every AIDE / Claude process the test starts gets this env: AIDEMD_HOME at the
 // temp AIDE root (the product uses it as the root itself on every OS, and never

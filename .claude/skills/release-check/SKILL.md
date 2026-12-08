@@ -18,6 +18,10 @@ The harness is `run.mjs` beside this file. What it relies on, and why, is in `NO
 
 ## Run it
 
+**For a release, run it in CI:** push the commit, then `gh workflow run pre-release.yml --ref main` and `gh run watch`. The Pre-release workflow (`.github/workflows/pre-release.yml`) runs the hook's speed test and this harness on fresh Windows and Linux runners and uploads each `release-check-<os>` folder (output, `report.json`, logs) as an artifact. The headless sessions run there only when the repository secret `CLAUDE_CODE_OAUTH_TOKEN` is set; otherwise they SKIP. The harness strips CI markers (`CI`, `GITHUB_ACTIONS` and the rest of the product's CI list) from every child's env, so the product behaves as on a user's machine.
+
+**Locally**, to try a change before it is pushed:
+
 1. Make sure the working tree holds what the release would ship (built from the current source; `npm run build` is part of the run).
 2. Run, in the background (it takes ~2 minutes, longer with the headless sessions):
 
