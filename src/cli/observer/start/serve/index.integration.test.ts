@@ -19,6 +19,7 @@ vi.mock("@/service/session/records/shared/protocol/index.js", async (importOrigi
 	};
 });
 
+import findRunningObserver from "@/observer/findRunningObserver/index.js";
 import startObserver from "@/observer/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import serve from "./index.js";
@@ -43,6 +44,7 @@ async function findFreePort(): Promise<number> {
 
 describe("serve on a port list the test controls", () => {
 	let held: Server[];
+	let earlier: { stop: () => Promise<void> }[];
 	let tempRoot: string | undefined;
 	let appData: string | undefined;
 	let stdout: string;
@@ -54,6 +56,7 @@ describe("serve on a port list the test controls", () => {
 
 	beforeEach(() => {
 		held = [];
+		earlier = [];
 		originalAidemdHome = process.env.AIDEMD_HOME;
 		originalEnvPort = process.env.AIDE_OBSERVER_PORT;
 		appData = mkdtempSync(join(tmpdir(), "aide-serve-appdata-"));
@@ -78,6 +81,7 @@ describe("serve on a port list the test controls", () => {
 	afterEach(async () => {
 		process.stdout.write = originalOut;
 		process.stderr.write = originalErr;
+		for (const observer of earlier) await observer.stop();
 		for (const server of held) await new Promise<void>((done) => server.close(() => done()));
 		portList.ports = [];
 		if (tempRoot) rmSync(tempRoot, { recursive: true, force: true });
@@ -157,6 +161,44 @@ describe("serve on a port list the test controls", () => {
 
 			process.emit("SIGINT");
 			await expect(running).resolves.toBe(0);
+		},
+		TEST_TIMEOUT_MS,
+	);
+
+	it(
+		"from a folder holding AIDEMD_HOME, starts, prints the home link and serves",
+		async () => {
+			const free = await findFreePort();
+			portList.ports = [free];
+
+			const running = serve({ port: free, projectRoot: appData! });
+			await vi.waitFor(() => expect(stdout).toContain(`Observer running at http://127.0.0.1:${free}/?token=`), {
+				timeout: TEST_TIMEOUT_MS,
+			});
+
+			expect(stderr).toBe("");
+			expect(existsSync(resolveRoot().observerFile)).toBe(true);
+
+			process.emit("SIGINT");
+			await expect(running).resolves.toBe(0);
+		},
+		TEST_TIMEOUT_MS,
+	);
+
+	it(
+		"from a folder holding AIDEMD_HOME, reports the running observer's home link and leaves it running",
+		async () => {
+			const free = await findFreePort();
+			portList.ports = [free];
+			const first = await startObserver({ port: free });
+			if (first.outcome !== "started") throw new Error(`expected a started observer, got ${first.outcome}`);
+			earlier.push(first);
+
+			await expect(serve({ port: free, projectRoot: appData! })).resolves.toBe(0);
+
+			expect(stdout.startsWith(`Observer already running at http://127.0.0.1:${free}/?token=`)).toBe(true);
+			expect(stderr).toBe("");
+			expect(await findRunningObserver()).not.toBeNull();
 		},
 		TEST_TIMEOUT_MS,
 	);

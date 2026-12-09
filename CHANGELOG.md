@@ -6,6 +6,10 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Fixed
+
+- `aidemd-mcp observer start` (and `--detach`, and so `upgrade --in-place`) works from any folder. Run from a folder that holds your AIDE folder, such as your home folder, it no longer refuses to start, or stops the observer it just started; it prints the observer's home page link instead of a project's.
+
 ## [0.26.1] - 2026-12-08
 
 Upgrading from 0.26.0 or older: after installing, run `aidemd-mcp observer stop`, then `aidemd-mcp observer start --detach` once, so the observer runs the new version. From 0.26.1 on, `aidemd-mcp upgrade --in-place` does both.

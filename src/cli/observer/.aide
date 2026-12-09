@@ -3,19 +3,19 @@ scope: src/cli/observer
 alignment: unreviewed
 approval: approved
 description: The terminal domain for the user's observer; `observer start` serves it, `observer stop` shuts it down, and `observer scan` reports what holds each port on its list.
-intent: Three terminal actions run the user's observer. `aidemd-mcp observer start` serves it in that terminal until Ctrl+C or a stop request, or with a detach option in the background, printing the page link; if one already answers it starts nothing, reports its link and says to stop then start when it is older. `aidemd-mcp observer stop` asks the running observer to shut down with its token and reports stopped, not running or stuck; a force option ends a stuck one. `aidemd-mcp observer scan` reports, changing nothing, what holds each port on the list. Versions switch only by stop, then start.
+intent: Three terminal actions run the user's observer. `observer start`, from any folder, serves it in that terminal until Ctrl+C or a stop request, or with a detach option in the background, printing the page link; if one already answers it starts nothing, reports its link and says to stop then start when it is older. `observer stop` asks the running observer to shut down and reports stopped, not running or stuck; a force option ends a stuck one. `observer scan` reports, changing nothing, what holds each port on the list. Versions switch only by stop, then start.
 outcomes:
   desired:
-    - Start, which accepts a preferred port, serves the observer in that terminal until Ctrl+C or a stop request when none answers. With the detach option it starts the observer as a separate background process, prints the page link and exits without blocking.
+    - Start, run from any folder with an optional preferred port, serves the observer in that terminal until Ctrl+C or a stop request when none answers, or with the detach option as a separate background process, printing the page link and exiting without blocking. The link opens the newest session of the folder it was run from, or the observer's home page when that folder cannot be read as a project, such as one with no sessions, an unreadable one or one holding the user's AIDE folder like the home folder.
     - Start that finds any observer answering, whatever its version, starts nothing and reports that one already runs with its link. When that observer is older than the installed version, it also says to run stop then start to switch to the installed one.
     - Stop asks the running observer to shut down with its token, waits for it to exit, and reports in a line or two whether it stopped one, found none running, or found one still answering after the wait, naming that process. With the force option it ends an observer that will not exit, but only the process the record names and only after confirming it is an observer answering on the recorded port.
     - Stop works whichever version is running, older, the same or newer than the caller.
     - Stop then start, run after a global install, leave the newly installed version's observer serving the page.
     - Scan checks every port on the observer's list, the user's set port first, and reports for each whether it is free, held by an observer with its version, its process and whether the record names it, or in use by another program. It changes nothing and exits without blocking long.
   undesired:
-    - Start starting a second observer beside a running one.
+    - Start starting a second observer beside a running one, or replacing or stopping a running observer of any version.
+    - Start refusing to start, or stopping an observer it started, because the folder it was run from cannot be used for the project link.
     - Start with the detach option blocking or waiting until Ctrl+C, or stop waiting long for an observer that will not exit.
-    - Start replacing or stopping a running observer of any version.
     - Stop killing a process without the force option, or the force option ending any process other than the confirmed recorded observer, or stop reporting stopped while the observer still answers.
     - Scan starting, stopping or changing anything, reporting a port free when something answers on it, or missing an observer answering on a listed port.
     - Start or stop installing a version of the package, which is the upgrade command's job alone.

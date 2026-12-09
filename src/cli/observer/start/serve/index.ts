@@ -46,16 +46,8 @@ export default async function serve({ port, projectRoot }: { port?: number; proj
 		return EXIT_NOT_STARTED;
 	}
 
-	// 4. The link opens the newest session of this project; a link that cannot be built (a runtime
-	// folder inside the project) is a start failure, and an observer this call started is stopped.
-	let link: string;
-	try {
-		link = await buildLink({ observer: started.observer, projectRoot });
-	} catch (error: unknown) {
-		if (started.outcome === "started") await started.stop();
-		process.stderr.write(`${buildObserverMessage({ kind: "not-started", reason: describeError({ error }) })}\n`);
-		return EXIT_NOT_STARTED;
-	}
+	// 4. The link opens the newest session of this folder, else the home page; building it never fails.
+	const link = await buildLink({ observer: started.observer, projectRoot });
 
 	// The observer's port may differ from the one asked for; say so, whatever the cause.
 	const portNote = formatPortNote({ requested: choice.port, actual: started.observer.port });

@@ -130,13 +130,6 @@ describe("start", () => {
 			expect(stdout).toBe("");
 		});
 
-		it("reports not-started and returns 1 when the link cannot be built", async () => {
-			awaitMock.mockResolvedValue(observer);
-			buildLinkMock.mockRejectedValue(new Error("runtime folder is inside the project"));
-			await expect(start({ args: ["--detach"], projectRoot, entryScript })).resolves.toBe(1);
-			expect(stderr).toBe("Observer not started: runtime folder is inside the project\n");
-		});
-
 		it("exits 1 naming a bad AIDE_OBSERVER_PORT and launches nothing", async () => {
 			process.env.AIDE_OBSERVER_PORT = "abc";
 			await expect(start({ args: ["--detach"], projectRoot, entryScript })).resolves.toBe(1);

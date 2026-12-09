@@ -77,3 +77,7 @@ What the harness (`run.mjs`) relies on, and what it took to find out.
 - On Linux the real-observer port probe is skipped (`netstat` is read on Windows only), so `listenPid` is always null there.
 - A Windows runner's `TEMP` is an 8.3 short path (`C:\Users\RUNNER~1\...`), while `where` and npm report the long form (`runneradmin`), so 2.resolve failed on the first CI run. `ROOT` is now built from `realpathSync.native(tmpdir())`.
 - Windows runners check out with `core.autocrlf=true` by default, which turns LF fixtures into CRLF and fails the byte-exact tests; both workflows set `core.autocrlf false` before checkout.
+
+## Observer commands (section 15)
+
+- They use their own AIDE root (`aidemd-home-observer`) and a free port named by `AIDE_OBSERVER_PORT`, apart from the observer the session-start hook started, and run from a project folder (`rc-project-observer`). The temp root holds every AIDE root the test uses, so a command run from the temp root itself runs from a folder that contains its AIDE folder: until 0.26.2 `observer start` refused that (the "runtime folder lies inside the project root" guard), which is how a start from a home folder failed. `15.home` covers that case on purpose.

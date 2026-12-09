@@ -166,14 +166,6 @@ describe("serve", () => {
 		expect(stderr).toBe("Observer not started: disk gone\n");
 	});
 
-	it("exits 1 when the link cannot be built, stopping an observer it started", async () => {
-		const stop = vi.fn().mockResolvedValue(undefined);
-		startObserverMock.mockResolvedValue({ outcome: "started", observer, stop, stopped: new Promise(() => undefined) });
-		buildLinkMock.mockRejectedValue(new Error("runtime folder is inside the project"));
-		await expect(serve({ projectRoot })).resolves.toBe(1);
-		expect(stderr).toBe("Observer not started: runtime folder is inside the project\n");
-		expect(stop).toHaveBeenCalledTimes(1);
-	});
 
 	describe("started", () => {
 		it("serves until SIGINT, then stops once and returns 0", async () => {
