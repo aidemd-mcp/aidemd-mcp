@@ -54,6 +54,7 @@
 		"!.claude/skills/release-check"
 	],
 	"dependencies": {
+		"@aidemd-mcp/brain-md-contract": "0.1.0",
 		"@aidemd-mcp/telemetry-contract": "1.0.0",
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"ink": "^7.0.0",

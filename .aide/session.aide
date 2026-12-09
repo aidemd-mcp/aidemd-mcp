@@ -10,7 +10,9 @@ snapshot of the current architectural intent and the anti-regression
 invariants every build phase must hold. It is NOT historical commentary —
 superseded design decisions are cut, not annotated.
 
-## State summary (set 2026-12-08, 0.26.2 released and installed)
+## State summary (set 2026-12-08, 0.26.2 released; brain-md-contract 0.1.0 installed from a local tarball)
+
+2026-12-08: @aidemd-mcp/brain-md-contract 0.1.0 is installed in this repo at the user's request (exact pin "0.1.0" in package.json). package.json and package-lock.json name it as npm will serve it (registry URL and the tarball's sha512 integrity); no committed file points at a local copy (user, 2026-12-08: never commit the local package). It is installed in node_modules from brain-md's local tarball (sha256 788c9809…99b2, brain-md commit 51d1f28) until the user publishes it to npm; until then a clean install in CI fails, and nothing that depends on it may be released. No code imports it yet. docs/contracts.md updated (new name, table row, local-file note, checklist: every contract resolves from npm before a publish). New folder V:\Code\Me\aidemd-observer set up (git init on main as aidemd-dev, `aidemd-mcp init --brain obsidian`, Kanban project tag aidemd-observer; nothing committed; brain wiring deferred to /aide there) for `extract-the-observer-into-its-own-package`.
 
 2026-12-08 (latest): 0.26.2 released 2026-12-08. New release-check cases (section 15: unknown word, observer start --detach/again/scan/stop/reuse, a home-folder start, upgrade --in-place with no observer) found a bug: `observer start` (and `--detach`, so `upgrade --in-place`) refused to start, or stopped the observer it started, when run from a folder holding the user's AIDE folder (e.g. the home folder), because the project link's runtime-path guard threw. Fix: `src/cli/observer/start/buildLink` falls back to the observer's home link; serve no longer stops on a link failure (spec src/cli/observer/.aide revised and approved, plan built, QA passed, cleaned). Pre-release 47/47 on Windows and Linux. Published (npm, MCP Registry, GitHub release) with no timeout. Installed with `aidemd-mcp upgrade --to 0.26.2 --in-place` — the first real in-place upgrade: installed, stopped the 0.26.1 observer, started 0.26.2 on 24680 with the same token. aidemd.dev Sync AIDE applied docs and version metadata and deployed; it still reports `mcp` as needing a person.
 
@@ -317,6 +319,7 @@ The tasks on the board this work touches, in work order; the full record of the 
 - `extend-the-observer-api-contract-for-the-cloud` (aidemd-observer board, Backlog, p1; created 2026-12-04; blocked by extract-the-observer-into-its-own-package) — Extend the observer API contract for the cloud (decision #163).
 - `run-the-observer-from-its-package` (aidemd-mcp board, Backlog, p1; created 2026-12-04) — Run the observer from its package (decision #163).
 - `serve-the-shared-observer-ui-in-cloud` (aidemd-cloud board, Backlog, p1; created 2026-12-04) — Serve the shared observer UI instead of building our own pages (decision #163).
+- `install-brain-md-kanban-contract-for-the-observer` (aidemd-mcp board, Backlog, p1) — @aidemd-mcp/brain-md-contract 0.1.0 installed 2026-12-08; reading boards through it is still to do (with the observer split).
 - `build-the-telemetry-listener-one-endpoint-and-its-own-table` (aidemd-telemetry board, In Progress) — the telemetry listener (decision #162); brain wiring with /aide in D:\Code\Me\aidemd-telemetry comes first.
 - `opt-in-usage-telemetry-for-aidemd` (aidemd-mcp board, Done, p1, sprint one-entry-point) — telemetry, built end to end 2026-12-04, committed and pushed (375c88f, 0bb0e94, e373e8d; CI on e373e8d passed); moved to Done 2026-12-04 with a stash added (decisions #154–#160).
 - `test-suite-leaks-temp-directories` (aidemd-mcp board, Backlog, p2, bug, epic specs-and-code-health; created 2026-12-04) — ~70,000 `aide-test-home-*` in %TEMP%; a shared cleanup helper plus a global teardown check; done includes the user's two `cmd /c rd` cleanup commands.
@@ -787,10 +790,12 @@ Relations (user, 2026-11-27): observer-terminal-in-the-bottom-drawer ↔ remote-
 
 0.26.2 shipped and installed; nothing in flight. Next candidates:
 
+- Observer extraction in V:\Code\Me\aidemd-observer: open /aide there, approve the brain wiring, review the task with the user.
 - The 0.27.0 task `keep-working-when-project-files-are-older-but-compatible` (Backlog p1).
 - Refresh `src/service/observer/brief.aide` commitments 49, 109, 111 (they still describe the removed kanban override).
 - The publish workflow's npm wait (5 min) was too short once — consider lengthening it.
 - aidemd.dev's committed `.mcp.json` still reports `mcp` behind in the Sync AIDE workflow — check it via /aide in the site.
+- After the user publishes brain-md-contract 0.1.0: delete node_modules/@aidemd-mcp/brain-md-contract, npm install, confirm the lock resolves from npm.
 
 ### What the next agent must do
 
@@ -826,7 +831,7 @@ Relations (user, 2026-11-27): observer-terminal-in-the-bottom-drawer ↔ remote-
 - 2026-12-07: Fix corrupted-telemetry-setting-file-never-turns-telemetry-on: spec reworded and approved; 4 plans built; QA found the observer route bypass, fixed; QA PASS 0 open; retro at brain process/retro/2026-12-07-corrupted-telemetry-setting-file-never-turns-telemetry-on.md; lesson promoted into the aide-architect agent (search single-member equality guards when a union or decision chain grows); ephemerals cleaned. Committed 326e180, In Review (local, not pushed; moved with the user's approval 2026-12-07).
 - 2026-12-07: a different session's stale observer presence (claude 00d4fd5c..., only a SessionStart on 2026-12-06 08:39, no transcript) was ended with the user's approval to clear a HALT; the computer restart stopped one build run, which was resumed.
 - 2026-12-07: the brain check's ntfy alert reached the user's phone (alert path confirmed).
-- 2026-12-07: brain-md (the new brain MCP) is not ready to wire in: it is not published. npm has neither @aidemd-mcp/brain-md nor @aidemd-mcp/kanban-contract; the package is private at 0.0.0. Its own session (V:/Code/Me/brain-md) is mid-rework on wikilinks and the indexer, with nothing committed since 0b9df21.
+- 2026-12-07: brain-md (the new brain MCP) is not ready to wire in: it is not published. npm has neither @aidemd-mcp/brain-md nor @aidemd-mcp/kanban-contract (since renamed @aidemd-mcp/brain-md-contract); the package is private at 0.0.0. Its own session (V:/Code/Me/brain-md) is mid-rework on wikilinks and the indexer, with nothing committed since 0b9df21.
 - 2026-12-07: brain snapshots run as the scheduled task 'Brain snapshot' (C:/Users/bestb/.brain-guard/snapshot.ps1, hidden, every 15 minutes) onto refs/snapshots/brain. The first-day baseline bc6cbe5 was moved off main onto that ref (main reset to 365e122, files untouched); the first new-style snapshot is 580b20b. The check found real pre-existing damage: stale [[kanban/...]] links left by task moves, 2 notes whose frontmatter does not parse, and [[tetsukod-ai]] linked from 14 notes but gone. The brain has 86 unpushed commits (2730 files); the next push of the brain will stop on about 80 findings, mostly that older damage. The brain-guard scripts live only on this machine, in no repository.
 - 2026-12-07: telemetry pings built from the published contract, QA passed, cleaned up, committed 40f800e (not pushed). Gate green: tsc, build, full vitest (12135 tests).
 - 2026-12-07: hook speed investigation: the session-guard QA fixes add no cost; module load is about 90–110 ms and the /clear readPresence scan takes 76–100 ms. Later candidates (not blocking): a pid→Claude-id index for /clear and a compile cache or bundling for the hook.
@@ -1094,5 +1099,5 @@ session.aide is rewritten, never deleted (decision 18).
 - Should this repo carry .aide/docs/changelog.md and .aide/versions.json at all? (task aide-info-judges-staleness-by-file-contents)
 - begin does not reopen a closed log itself (plan silent) — check against the spec at QA.
 - Settled 2026-12-01: brain.aide stays once the brain tools have their own MCP server (decision #143).
-- Brain-md wiring is 0.27.0 (decision above); it waits on brain-md finishing its rework and publishing @aidemd-mcp/kanban-contract and @aidemd-mcp/brain-md.
+- Brain-md wiring is 0.27.0 (decision above); it waits on brain-md finishing its rework and publishing @aidemd-mcp/brain-md-contract (brain-md's whole outward contract, today the kanban board format, imported from the `/kanban` subpath) and @aidemd-mcp/brain-md.
 - Brain monitor built (see decision #192). Still open: a kanban placement check (tasks outside column folders), skipped because projects use two board layouts.
