@@ -1,6 +1,6 @@
 ---
 intent: >
-  0.26.1 is released; next is the 0.27.0 work (brain-md and keep-working-when-project-files-are-older-but-compatible).
+  0.26.2 is released; next is the 0.27.0 work (brain-md and keep-working-when-project-files-are-older-but-compatible).
 ---
 
 # AIDE SESSION
@@ -10,9 +10,11 @@ snapshot of the current architectural intent and the anti-regression
 invariants every build phase must hold. It is NOT historical commentary —
 superseded design decisions are cut, not annotated.
 
-## State summary (set 2026-12-08, 0.26.1 released and installed)
+## State summary (set 2026-12-08, 0.26.2 released and installed)
 
-2026-12-08 (latest): 0.26.1 WORK COMPLETE, released 2026-12-08 (8d7489b, tag v0.26.1), installed globally, site synced (user approved: "Yes, ship it"). All three 0.26.1 bugs built, QA passed, ephemerals cleaned: fix-0-26-0-upgrade-note-bypass-and-false-missing-package (committed c29a181), upgraded-install-leaves-old-observer-serving-new-page and running-server-reports-the-installed-version-after-upgrade. Decisions #197–#200.
+2026-12-08 (latest): 0.26.2 released 2026-12-08. New release-check cases (section 15: unknown word, observer start --detach/again/scan/stop/reuse, a home-folder start, upgrade --in-place with no observer) found a bug: `observer start` (and `--detach`, so `upgrade --in-place`) refused to start, or stopped the observer it started, when run from a folder holding the user's AIDE folder (e.g. the home folder), because the project link's runtime-path guard threw. Fix: `src/cli/observer/start/buildLink` falls back to the observer's home link; serve no longer stops on a link failure (spec src/cli/observer/.aide revised and approved, plan built, QA passed, cleaned). Pre-release 47/47 on Windows and Linux. Published (npm, MCP Registry, GitHub release) with no timeout. Installed with `aidemd-mcp upgrade --to 0.26.2 --in-place` — the first real in-place upgrade: installed, stopped the 0.26.1 observer, started 0.26.2 on 24680 with the same token. aidemd.dev Sync AIDE applied docs and version metadata and deployed; it still reports `mcp` as needing a person.
+
+2026-12-08: 0.26.1 WORK COMPLETE, released 2026-12-08 (8d7489b, tag v0.26.1), installed globally, site synced (user approved: "Yes, ship it"). All three 0.26.1 bugs built, QA passed, ephemerals cleaned: fix-0-26-0-upgrade-note-bypass-and-false-missing-package (committed c29a181), upgraded-install-leaves-old-observer-serving-new-page and running-server-reports-the-installed-version-after-upgrade. Decisions #197–#200.
 
 2026-12-07: corrupted-telemetry-setting-file-never-turns-telemetry-on is fixed for 0.26.0 (decision #193; release-check 14.unreadable, #194). An unreadable telemetry.json reads as off until a human turns it on; a missing one still reads as never asked. Committed 326e180, In Review: commit 326e180 "fix(telemetry): an unreadable setting file keeps telemetry off" on main (local, not pushed); the task moved to In Review (sprint one-entry-point) with the user's approval on 2026-12-07.
 
@@ -783,12 +785,12 @@ Relations (user, 2026-11-27): observer-terminal-in-the-bottom-drawer ↔ remote-
 
 ## Where this cycle stopped (CRITICAL READING)
 
-0.26.1 shipped and installed; nothing in flight. Next candidates:
+0.26.2 shipped and installed; nothing in flight. Next candidates:
 
 - The 0.27.0 task `keep-working-when-project-files-are-older-but-compatible` (Backlog p1).
-- Release-check cases for `observer start --detach`, `observer stop`, `observer scan`, an unknown command word and `upgrade --in-place` (deferred from 0.26.1, decision #199).
 - Refresh `src/service/observer/brief.aide` commitments 49, 109, 111 (they still describe the removed kanban override).
 - The publish workflow's npm wait (5 min) was too short once — consider lengthening it.
+- aidemd.dev's committed `.mcp.json` still reports `mcp` behind in the Sync AIDE workflow — check it via /aide in the site.
 
 ### What the next agent must do
 
@@ -812,6 +814,7 @@ Relations (user, 2026-11-27): observer-terminal-in-the-bottom-drawer ↔ remote-
 
 ### What's already done and validated
 
+- 2026-12-08: 0.26.2 released 2026-12-08. New release-check cases (section 15: unknown word, observer start --detach/again/scan/stop/reuse, a home-folder start, upgrade --in-place with no observer) found a bug: `observer start` (and `--detach`, so `upgrade --in-place`) refused to start, or stopped the observer it started, when run from a folder holding the user's AIDE folder (e.g. the home folder), because the project link's runtime-path guard threw. Fix: `src/cli/observer/start/buildLink` falls back to the observer's home link; serve no longer stops on a link failure (spec src/cli/observer/.aide revised and approved, plan built, QA passed, cleaned). Pre-release 47/47 on Windows and Linux. Published (npm, MCP Registry, GitHub release) with no timeout. Installed with `aidemd-mcp upgrade --to 0.26.2 --in-place` — the first real in-place upgrade: installed, stopped the 0.26.1 observer, started 0.26.2 on 24680 with the same token. aidemd.dev Sync AIDE applied docs and version metadata and deployed; it still reports `mcp` as needing a person.
 - 2026-12-08: 0.26.1 released. Pre-release workflow passed 39/39 on Windows and Linux, headless included, after one harness fix: 11.former now runs the packed init through an npx-style install (commit 3c8b58a), because since 0.26.1 a server running from a global-style install proves itself installed without npm. Release commit 8d7489b, tag v0.26.1. The publish workflow's "wait for npm" step timed out 2 s before npm showed the version; a re-run with `gh workflow run publish.yml -f tag=v0.26.1` finished the MCP Registry and GitHub Release steps (decision #201). Installed globally (`npm i -g @aidemd-mcp/aidemd-mcp@0.26.1`); `observer stop` stopped the 0.26.0 observer and `observer start --detach` started 0.26.1 on 24680, whose page.js serves 200. A stray unrecorded 0.26.0 observer on 24681 was stopped by the user; this shell had AIDE_OBSERVER_PORT=24681 set. aidemd.dev: the Sync AIDE workflow applied docs/reference/agents/skills/hooks and deployed; the user ran the site's upgrade, and the site session is committing the brain config section update. The three 0.26.1 tasks moved to In Review.
 - 2026-12-08: fix-0-26-0-upgrade-note-bypass-and-false-missing-package: committed c29a181 (global-install check installed/missing/unchecked, shared once per call; 0.26.0 upgrade note sends projects through aide-upgrade).
 - 2026-12-08: upgraded-install-leaves-old-observer-serving-new-page: observer serves page files loaded once at start; never replaces/stops a running observer; record kept on stop (port and token reused); stop needs the `x-aide-observer-stop: 1` header, accepted from any version; GET / returns pid. New CLI: `observer start [--detach] [--port]`, `observer stop [--force]`, `observer scan`, `upgrade [--to <v>] [--in-place]` (in-place switches only when an observer was running). `view`, `--kanban`, `--brain` removed; unknown word exits 1. Kanban service override parameter removed. Retro: brain process/retro/2026-12-08-upgraded-install-leaves-old-observer-serving-new-page.md.
