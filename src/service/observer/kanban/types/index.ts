@@ -1,3 +1,8 @@
+import type { InvalidNote } from "@aidemd-mcp/brain-md-contract/kanban";
+
+/** One reason a note fails brain-md's board contract: the field and what is wrong with it. */
+export type ContractIssue = InvalidNote["issues"][number];
+
 /** The on-disk task folder names (brain kanban guide, `kanban/kanban.md`): the four columns, kept in `board/`, and `backlog`, which sits beside it. */
 export type BoardColumnId = "backlog" | "todo" | "in-progress" | "in-review" | "done";
 
@@ -48,8 +53,11 @@ export type SprintColumnId = Exclude<BoardColumnId, "backlog">;
 /** Every task folder a task note can sit in: the four columns, `backlog` and `archive`. */
 export type TaskFolderId = BoardColumnId | "archive";
 
-/** A flag the reader puts on a task it shows: why the task is out of the ordinary in the view it appears in. */
-export type TaskMark = "duplicated" | "unknown-sprint" | "unknown-epic";
+/**
+ * A flag the reader puts on a task it shows: why the task is out of the ordinary in the view it appears in.
+ * `off-format` means the note fails brain-md's board contract; its reasons are the task's `contractIssues`.
+ */
+export type TaskMark = "off-format" | "duplicated" | "unknown-sprint" | "unknown-epic";
 
 /** One task on the board: either parsed from its note, or marked unreadable. */
 export type BoardTask =
@@ -85,6 +93,8 @@ export type BoardTask =
 			target?: string;
 			/** Why the task is out of the ordinary in the view it appears in; absent when none. */
 			marks?: TaskMark[];
+			/** The board contract's reasons this note does not match brain-md's format, one per field; absent when it matches. */
+			contractIssues?: ContractIssue[];
 	  }
 	| {
 			state: "unreadable";
@@ -127,6 +137,8 @@ export type SprintNote =
 			end?: string;
 			/** The frontmatter `status`; `unknown` when absent or not a `SprintStatus`. */
 			status: SprintStatus | "unknown";
+			/** The board contract's reasons this note does not match brain-md's format, one per field; absent when it matches. */
+			contractIssues?: ContractIssue[];
 	  }
 	| {
 			state: "unreadable";
@@ -148,6 +160,8 @@ export interface SprintSummary {
 	goal?: string;
 	start?: string;
 	end?: string;
+	/** The board contract's reasons this note does not match brain-md's format, one per field; absent when it matches. */
+	contractIssues?: ContractIssue[];
 }
 
 /** The sprint a sprint board shows: the one active sprint, none (with the next planned one), or a conflict of several. */
@@ -203,6 +217,8 @@ export type EpicNote =
 			target?: string;
 			/** The frontmatter `status`; `unknown` when absent or not an `EpicStatus`. */
 			status: EpicStatus | "unknown";
+			/** The board contract's reasons this note does not match brain-md's format, one per field; absent when it matches. */
+			contractIssues?: ContractIssue[];
 	  }
 	| {
 			state: "unreadable";
@@ -286,6 +302,8 @@ export interface RoadmapSprint {
 	done: number;
 	/** Why the sprint note could not be read; absent for a readable note. */
 	unreadable?: string;
+	/** The board contract's reasons this note does not match brain-md's format, one per field; absent when it matches. */
+	contractIssues?: ContractIssue[];
 }
 
 /** One epic's row of the roadmap: its span and the sprints its tasks name. */
@@ -302,6 +320,8 @@ export interface RoadmapAxisSprint {
 	status: SprintStatus | "unknown";
 	start: string;
 	end: string;
+	/** The board contract's reasons this note does not match brain-md's format, one per field; absent when it matches. */
+	contractIssues?: ContractIssue[];
 }
 
 /** The roadmap, derived on request from the tasks' fields and the sprint and epic notes: no task, slug or blocker in it. */

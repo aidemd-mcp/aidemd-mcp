@@ -52,7 +52,35 @@ describe("readSprints", () => {
 	it("is unknown status and leaves out absent fields when the frontmatter has none of them", async () => {
 		await writeSprint({ file: "s1.md", lines: ["project: demo"] });
 
-		expect(await readSprints({ boardFolder: board })).toEqual([{ state: "readable", name: "s1", status: "unknown" }]);
+		expect(await readSprints({ boardFolder: board })).toEqual([
+			{
+				state: "readable",
+				name: "s1",
+				status: "unknown",
+				contractIssues: [
+					{ field: "goal", message: "Invalid input: expected string, received undefined" },
+					{ field: "start", message: "Invalid input: expected string, received undefined" },
+					{ field: "end", message: "Invalid input: expected string, received undefined" },
+					{ field: "status", message: 'Invalid option: expected one of "planned"|"active"|"closed"' },
+				],
+			},
+		]);
+	});
+
+	it("keeps the span and status of a sprint whose start is not a date-only string and carries the issues", async () => {
+		await writeSprint({ file: "s1.md", lines: ["goal: Ship it", 'start: "2026-11-01T00:00:00"', "end: 2026-11-14", "status: active"] });
+
+		expect(await readSprints({ boardFolder: board })).toEqual([
+			{
+				state: "readable",
+				name: "s1",
+				goal: "Ship it",
+				start: "2026-11-01T00:00:00",
+				end: "2026-11-14",
+				status: "active",
+				contractIssues: [{ field: "start", message: "Invalid ISO date" }],
+			},
+		]);
 	});
 
 	it("returns notes in name order", async () => {

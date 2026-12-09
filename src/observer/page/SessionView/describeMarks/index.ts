@@ -2,6 +2,7 @@ import type { TaskMark } from "@/types/index.js";
 
 /** The words of every mark the reader gives a task. */
 const MARK_WORDS: Record<TaskMark, string> = {
+	"off-format": "Not brain-md format",
 	duplicated: "Duplicate",
 	"unknown-sprint": "Unknown sprint",
 	"unknown-epic": "Unknown epic",

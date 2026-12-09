@@ -45,6 +45,15 @@ async function writeSprintExample(): Promise<void> {
 }
 
 describe("readSprint", () => {
+	it("opens a sprint note that fails the contract with its reasons beside its dates and status", async () => {
+		await writeNote({ folder: "sprints", name: "s4", frontmatter: "start: 2026-11-09\nend: 2026-12-06\nstatus: active" });
+
+		const sprint = await read("s4");
+
+		if (sprint.state !== "available") throw new Error("expected an available sprint");
+		expect(sprint.sprint).toEqual({ name: "s4", start: "2026-11-09", end: "2026-12-06", status: "active", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }] });
+	});
+
 	it("passes an unavailable board through before anything else", async () => {
 		expect(await read("../x", null)).toMatchObject({ state: "unavailable", reason: "no-kanban-tag" });
 	});

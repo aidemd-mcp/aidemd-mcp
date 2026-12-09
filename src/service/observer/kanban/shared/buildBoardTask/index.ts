@@ -1,9 +1,8 @@
+import { priority as prioritySchema, readPriority, readTitle } from "@aidemd-mcp/brain-md-contract/kanban";
+import checkNote from "@/service/observer/kanban/shared/checkNote/index.js";
 import type { BoardTask, TaskFolderId } from "@/service/observer/kanban/types/index.js";
 
-/** The priorities a task note may carry. */
-const PRIORITIES = ["p0", "p1", "p2", "p3"] as const;
-
-/** A task with no priority is treated as p2 (brain kanban guide). */
+/** The priority of a note that fails the contract and names none it accepts: the contract's `readPriority` default for a note that has no `Task` record. */
 const DEFAULT_PRIORITY = "p2";
 
 /** Coerces the frontmatter `tags` value to strings: a list keeps its strings, one string becomes one tag. */
@@ -39,9 +38,11 @@ function toTarget(value: unknown): string | undefined {
 }
 
 /**
- * Builds the readable task from a parsed frontmatter mapping and the note's body: the title is the
- * first `# ` heading of the body, else the slug; a missing or unknown priority falls back to p2; the
- * other fields take the coercions above and are left out when empty. Never throws.
+ * Builds the readable task from a parsed frontmatter mapping and the note's body. The board contract
+ * decides whether the note matches brain-md's format, its title (the body's first-line `# ` heading,
+ * else the slug) and its priority; a note that fails still shows, with a missing or unknown priority
+ * as p2 and the other fields taking the coercions above and left out when empty, and carries the
+ * `off-format` mark and the contract's reasons. Never throws.
  */
 export default function buildBoardTask({
 	slug,
@@ -56,8 +57,11 @@ export default function buildBoardTask({
 	body: string;
 	inSession: boolean;
 }): BoardTask {
-	const heading = body.split(/\r?\n/).find((line) => line.startsWith("# "));
-	const priority = PRIORITIES.find((candidate) => candidate === data.priority) ?? DEFAULT_PRIORITY;
+	const checked = checkNote({ address: { kind: "task", place: column, slug }, frontmatter: data, body });
+	const [record] = checked.tasks;
+	const issues = checked.invalid[0]?.issues;
+	const parsedPriority = prioritySchema.safeParse(data.priority);
+	const priority = record ? readPriority(record) : parsedPriority.success ? parsedPriority.data : DEFAULT_PRIORITY;
 	const updated = toTimestamp(data.updated);
 	const created = toTimestamp(data.created);
 	const sprint = toNonEmptyString(data.sprint);
@@ -70,7 +74,7 @@ export default function buildBoardTask({
 		state: "readable",
 		slug,
 		column,
-		title: heading ? heading.slice(2).trim() : slug,
+		title: readTitle(body) ?? slug,
 		priority,
 		...(typeof data.type === "string" && data.type !== "" ? { type: data.type } : {}),
 		tags: toTags(data.tags),
@@ -82,5 +86,6 @@ export default function buildBoardTask({
 		...(blockedBy !== undefined ? { blockedBy } : {}),
 		...(related !== undefined ? { related } : {}),
 		...(target !== undefined ? { target } : {}),
+		...(issues ? { marks: ["off-format" as const], contractIssues: issues } : {}),
 	};
 }

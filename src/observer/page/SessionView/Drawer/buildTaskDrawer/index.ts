@@ -1,11 +1,13 @@
 import FOLDER_LABELS from "@/service/observer/kanban/shared/folderLabels/index.js";
 import type { DrawerBlockModel, DrawerModel, TaskNote } from "@/observer/page/types/index.js";
+import buildFormatBlock from "./buildFormatBlock/index.js";
 import buildPlanningBlock from "./buildPlanningBlock/index.js";
 import buildTaskBlocks from "./buildTaskBlocks/index.js";
 
 /**
  * A kanban task's drawer: kind `Task`, its title, its slug as the meta line and its column, priority
- * and type as chips, a `Planning` block of its set planning fields, the note's sections as blocks, and a `Linked` block naming the session when this session
+ * and type as chips, a `Planning` block of its set planning fields, a `brain-md format` block of the board contract's reasons when the note does
+ * not match brain-md's format, the note's sections as blocks, and a `Linked` block naming the session when this session
  * picked or moved it (`sessionStart` is that session's `Today 14:02`; `This session` when unknown).
  * An unreadable note shows the observer's reason as its one block.
  */
@@ -16,7 +18,8 @@ export default function buildTaskDrawer({ task, linked, sessionStart }: { task: 
 			? [{ heading: "Message", icon: "error", badge: null, type: "pre", text: task.task.reason }]
 			: buildTaskBlocks({ markdown: task.markdown });
 	const planning = buildPlanningBlock({ task: task.task, missingRefs: task.missingRefs });
-	if (planning !== null) blocks.unshift(planning);
+	const format = buildFormatBlock({ task: task.task });
+	blocks.unshift(...[planning, format].filter((block): block is DrawerBlockModel => block !== null));
 	if (linked) {
 		blocks.push({
 			heading: "Linked",

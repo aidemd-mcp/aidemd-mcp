@@ -30,8 +30,16 @@ describe("readEpicNotes", () => {
 		await writeEpic("auth.md", "---\nstatus: done\n---\n");
 
 		expect(await readEpicNotes({ boardFolder: board })).toEqual([
-			{ state: "readable", slug: "auth", title: "auth", status: "done" },
+			{ state: "readable", slug: "auth", title: "auth", status: "done", contractIssues: [{ field: "title", message: "Invalid input: expected string, received undefined" }, { field: "goal", message: "Invalid input: expected string, received undefined" }] },
 			{ state: "readable", slug: "billing", title: "Billing", goal: "Get paid", target: "2026-12-31", status: "open" },
+		]);
+	});
+
+	it("keeps an epic note with no goal readable with its title and status and carries a goal issue", async () => {
+		await writeEpic("auth.md", "---\ntitle: Authentication\nstatus: open\n---\n");
+
+		expect(await readEpicNotes({ boardFolder: board })).toEqual([
+			{ state: "readable", slug: "auth", title: "Authentication", status: "open", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }] },
 		]);
 	});
 

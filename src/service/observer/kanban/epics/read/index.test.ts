@@ -44,6 +44,17 @@ function read(reported: { kanbanTag?: string } | null = { kanbanTag: TAG }) {
 }
 
 describe("readEpics", () => {
+	it("lists an epic note with no goal with its title and status and a goal issue", async () => {
+		await writeNote({ folder: "epics", name: "auth", frontmatter: "title: Authentication\nstatus: open" });
+
+		const epics = await read();
+
+		if (epics.state !== "available") throw new Error("expected available epics");
+		expect(epics.epics).toEqual([
+			{ state: "readable", slug: "auth", title: "Authentication", status: "open", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }], done: 0, total: 0, derived: "backlog", tasks: [] },
+		]);
+	});
+
 	it("passes an unavailable board through", async () => {
 		expect(await read(null)).toMatchObject({ state: "unavailable", reason: "no-kanban-tag" });
 	});
@@ -89,7 +100,7 @@ describe("readEpics", () => {
 		if (epics.state !== "available") throw new Error("expected available epics");
 		expect(epics.epics).toMatchObject([{ state: "unreadable", slug: "broken", reason: "no frontmatter", done: 0, total: 1, derived: "backlog" }]);
 		expect(epics.epics[0].tasks.map((task) => task.slug)).toEqual(["t0"]);
-		expect(epics.unknownEpic.map((task) => [task.slug, task.marks])).toEqual([["orphan0", ["unknown-epic"]]]);
+		expect(epics.unknownEpic.map((task) => [task.slug, task.marks])).toEqual([["orphan0", ["off-format", "unknown-epic"]]]);
 	});
 
 	it("lists undated epics in slug order and ignores a roadmap.md beside them", async () => {
@@ -167,7 +178,7 @@ describe("readEpics", () => {
 		const epics = await read();
 
 		if (epics.state !== "available") throw new Error("expected available epics");
-		expect(epics.epics[0].tasks).toMatchObject([{ slug: "lost", marks: ["unknown-sprint"] }]);
+		expect(epics.epics[0].tasks).toMatchObject([{ slug: "lost", marks: ["off-format", "unknown-sprint"] }]);
 	});
 
 	it("keeps the unreadable epic's reason, counts and tasks", async () => {

@@ -575,7 +575,7 @@ describe("scenarios as the observer reads them", () => {
 			);
 
 			expect(copies).toHaveLength(1);
-			expect(copies[0]).toMatchObject({ column: "todo", marks: ["duplicated"] });
+			expect(copies[0]).toMatchObject({ column: "todo", marks: ["off-format", "duplicated"] });
 			expect(await readTask({ reported, projectRoot: rootOf("planning"), slug: "twin-task" })).toMatchObject({ state: "found", column: "todo" });
 		});
 

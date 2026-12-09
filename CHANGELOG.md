@@ -6,6 +6,10 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Changed
+
+- The observer reads boards through brain-md's board contract (`@aidemd-mcp/brain-md-contract`). A task's title comes from the `# ` heading on its note's first line, and its priority is read the contract's way. A task, sprint or epic note that does not match brain-md's format still shows as before, marked "Not brain-md format", with the reasons in the task's details. Nothing is hidden.
+
 ## [0.26.2] - 2026-12-08
 
 ### Fixed

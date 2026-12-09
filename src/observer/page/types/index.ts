@@ -451,7 +451,7 @@ export type TaskCardModel = {
 	priority: "p0" | "p1" | "p2" | "p3";
 	type: string | null;
 	linked: boolean;
-	/** The reader's marks as words (`Duplicate`, `Unknown sprint`, `Unknown epic`); empty when the task has none. */
+	/** The reader's marks as words (`Not brain-md format`, `Duplicate`, `Unknown sprint`, `Unknown epic`); empty when the task has none. */
 	chips: string[];
 };
 
@@ -477,7 +477,7 @@ export type NoticeModel = { tone: "calm" | "err"; icon: IconName; heading: strin
 
 /**
  * One task as a planning list shows it: its title and slug, priority, the epic it names, the
- * reader's marks as words, and why the note was unreadable (null when it was read).
+ * reader's marks as words (`Not brain-md format`, `Duplicate`, `Unknown sprint`, `Unknown epic`), and why the note was unreadable (null when it was read).
  */
 export type PlanningTaskRow = {
 	slug: string;

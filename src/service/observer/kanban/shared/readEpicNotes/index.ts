@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { readFile, readdir } from "node:fs/promises";
+import checkNote from "@/service/observer/kanban/shared/checkNote/index.js";
 import isInsideFolder from "@/service/observer/kanban/shared/isInsideFolder/index.js";
 import { SEGMENT_PATTERN } from "@/service/observer/kanban/shared/locateBoard/index.js";
 import readFrontmatter from "@/service/observer/kanban/shared/readFrontmatter/index.js";
@@ -17,7 +18,10 @@ function toText(value: unknown): string | undefined {
 	return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/** Reads one epic note; a note that escapes the board, cannot be read or does not parse is unreadable, never dropped. */
+/**
+ * Reads one epic note; a note that escapes the board, cannot be read or does not parse is unreadable, never dropped.
+ * A readable note is also checked against the board contract: one that fails keeps every lenient field and carries the contract's issues.
+ */
 async function readNote({ boardFolder, slug }: { boardFolder: string; slug: string }): Promise<EpicNote> {
 	const path = join(boardFolder, "epics", `${slug}${NOTE_EXTENSION}`);
 	if (!(await isInsideFolder({ folder: boardFolder, path }))) {
@@ -34,6 +38,7 @@ async function readNote({ boardFolder, slug }: { boardFolder: string; slug: stri
 	const read = readFrontmatter(markdown);
 	if (read.state === "error") return { state: "unreadable", slug, reason: read.reason };
 
+	const issues = checkNote({ address: { kind: "epic", slug }, frontmatter: read.data, body: read.body }).invalid[0]?.issues;
 	const goal = toText(read.data.goal);
 	const target = toText(read.data.target);
 	return {
@@ -43,6 +48,7 @@ async function readNote({ boardFolder, slug }: { boardFolder: string; slug: stri
 		...(goal !== undefined ? { goal } : {}),
 		...(target !== undefined ? { target } : {}),
 		status: EPIC_STATUSES.find((candidate) => candidate === read.data.status) ?? "unknown",
+		...(issues ? { contractIssues: issues } : {}),
 	};
 }
 

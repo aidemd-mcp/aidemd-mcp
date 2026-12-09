@@ -132,8 +132,48 @@ describe("board read", () => {
 				tags: ["a", "b"],
 				inSession: false,
 				sprint: "s4",
+				marks: ["off-format"],
+				contractIssues: [
+					{ field: "created", message: "Invalid input: expected string, received undefined" },
+					{ field: "updated", message: "Invalid input: expected string, received undefined" },
+				],
 			},
 		]);
+	});
+
+	it("keeps a note that fails the contract in its column with the off-format mark and the reasons, and a valid one beside it carries neither", async () => {
+		await writeTask({
+			column: "todo",
+			slug: "fits",
+			frontmatter: 'priority: p1\nsprint: s4\ncreated: "2026-11-20T09:00:00"\nupdated: "2026-11-22T11:30:00"',
+		});
+		await writeTask({ column: "todo", slug: "off", frontmatter: 'priority: p1\nsprint: s4\nupdated: "2026-11-01"' });
+
+		const board = await readBoard();
+
+		if (board.state !== "available") throw new Error("expected an available board");
+		const [fits, off] = board.columns[0].tasks;
+		expect([fits.slug, off.slug]).toEqual(["fits", "off"]);
+		expect(fits).not.toHaveProperty("marks");
+		expect(fits).not.toHaveProperty("contractIssues");
+		expect(off.marks).toEqual(["off-format"]);
+		expect(off.contractIssues).toEqual([
+			{ field: "created", message: "Invalid input: expected string, received undefined" },
+			{ field: "updated", message: "Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/" },
+		]);
+	});
+
+	it("lets an active sprint note that fails the contract drive the board's sprint, its summary carrying the reasons", async () => {
+		const board = await readBoard();
+
+		if (board.state !== "available") throw new Error("expected an available board");
+		expect(board.sprint).toEqual({
+			state: "active",
+			sprint: {
+				name: "s4",
+				contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }, { field: "start", message: "Invalid input: expected string, received undefined" }, { field: "end", message: "Invalid input: expected string, received undefined" }],
+			},
+		});
 	});
 
 	it("keeps a column empty when its folder is missing and the board stays available", async () => {
@@ -289,7 +329,7 @@ describe("board read — sprint notes", () => {
 			state: "active",
 			sprint: { name: "s4", goal: "Ship the reader", start: "2026-11-23", end: "2026-12-06" },
 		});
-		expect(board.columns[0].tasks[0].marks).toBeUndefined();
+		expect(board.columns[0].tasks[0].marks).toEqual(["off-format"]);
 	});
 
 	it("answers none with the next planned sprint when no sprint is active", async () => {
@@ -299,7 +339,10 @@ describe("board read — sprint notes", () => {
 		const board = await readBoard();
 
 		if (board.state !== "available") throw new Error("expected a sprint board");
-		expect(board.sprint).toEqual({ state: "none", next: { name: "s5", start: "2026-12-07" } });
+		expect(board.sprint).toEqual({
+			state: "none",
+			next: { name: "s5", start: "2026-12-07", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }, { field: "end", message: "Invalid input: expected string, received undefined" }] },
+		});
 	});
 
 	it("answers none with no next sprint when nothing is planned", async () => {
@@ -320,7 +363,14 @@ describe("board read — sprint notes", () => {
 		const board = await readBoard();
 
 		if (board.state !== "available") throw new Error("expected a sprint board");
-		expect(board.sprint).toEqual({ state: "conflict", active: [{ name: "s4" }, { name: "s5" }] });
+		const issues = [{ field: "goal", message: "Invalid input: expected string, received undefined" }, { field: "start", message: "Invalid input: expected string, received undefined" }, { field: "end", message: "Invalid input: expected string, received undefined" }];
+		expect(board.sprint).toEqual({
+			state: "conflict",
+			active: [
+				{ name: "s4", contractIssues: issues },
+				{ name: "s5", contractIssues: issues },
+			],
+		});
 		expect(board.columns[0].tasks.map((task) => task.slug)).toEqual(["a"]);
 	});
 
@@ -381,7 +431,7 @@ describe("board read — sprint notes", () => {
 
 		if (board.state !== "available") throw new Error("expected a sprint board");
 		expect(board.columns.map((column) => column.tasks.map((task) => task.slug))).toEqual([[], [], [], ["twice"]]);
-		expect(board.columns[3].tasks[0]).toMatchObject({ state: "readable", column: "done", marks: ["duplicated"] });
+		expect(board.columns[3].tasks[0]).toMatchObject({ state: "readable", column: "done", marks: ["off-format", "duplicated"] });
 	});
 
 	it("shows only the column tasks on a half-done start: backlog stragglers tagged to the active sprint stay off the board", async () => {
@@ -398,7 +448,7 @@ describe("board read — sprint notes", () => {
 		if (board.state !== "available") throw new Error("expected an available board");
 		const tasks = board.columns.flatMap((column) => column.tasks);
 		expect(tasks.map((task) => task.slug).sort()).toEqual(["one", "three", "two"]);
-		expect(tasks.every((task) => task.marks === undefined)).toBe(true);
+		expect(tasks.every((task) => task.marks?.length === 1 && task.marks[0] === "off-format")).toBe(true);
 	});
 
 	it("shows a slug found in Todo and Done once, from Todo, marked duplicated", async () => {
@@ -410,7 +460,7 @@ describe("board read — sprint notes", () => {
 
 		if (board.state !== "available") throw new Error("expected an available board");
 		expect(board.columns.map((column) => column.tasks.map((task) => task.slug))).toEqual([["twice"], [], [], []]);
-		expect(board.columns[0].tasks[0]).toMatchObject({ column: "todo", marks: ["duplicated"] });
+		expect(board.columns[0].tasks[0]).toMatchObject({ column: "todo", marks: ["off-format", "duplicated"] });
 	});
 
 	it("never reads backlog or archive: a malformed note there changes nothing", async () => {
@@ -438,7 +488,7 @@ describe("board read — sprint notes", () => {
 		if (board.state !== "available") throw new Error("expected an available board");
 		const shown = board.columns.flatMap((column) => column.tasks);
 		expect(shown.map((task) => [task.slug, task.column])).toEqual([["twin", "todo"]]);
-		expect(shown[0].marks).toEqual(["duplicated"]);
+		expect(shown[0].marks).toEqual(["off-format", "duplicated"]);
 	});
 
 	it("is read-only on a sprint board too", async () => {

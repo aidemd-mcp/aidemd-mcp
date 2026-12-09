@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { readFile, readdir } from "node:fs/promises";
+import checkNote from "@/service/observer/kanban/shared/checkNote/index.js";
 import isInsideFolder from "@/service/observer/kanban/shared/isInsideFolder/index.js";
 import { SEGMENT_PATTERN } from "@/service/observer/kanban/shared/locateBoard/index.js";
 import readFrontmatter from "@/service/observer/kanban/shared/readFrontmatter/index.js";
@@ -17,7 +18,10 @@ function toText(value: unknown): string | undefined {
 	return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/** Reads one sprint note; a note that escapes the board, cannot be read or does not parse is unreadable, never dropped. */
+/**
+ * Reads one sprint note; a note that escapes the board, cannot be read or does not parse is unreadable, never dropped.
+ * A readable note is also checked against the board contract: one that fails keeps every lenient field and carries the contract's issues.
+ */
 async function readNote({ boardFolder, name }: { boardFolder: string; name: string }): Promise<SprintNote> {
 	const path = join(boardFolder, "sprints", `${name}${NOTE_EXTENSION}`);
 	if (!(await isInsideFolder({ folder: boardFolder, path }))) {
@@ -34,6 +38,7 @@ async function readNote({ boardFolder, name }: { boardFolder: string; name: stri
 	const read = readFrontmatter(markdown);
 	if (read.state === "error") return { state: "unreadable", name, reason: read.reason };
 
+	const issues = checkNote({ address: { kind: "sprint", name }, frontmatter: read.data, body: read.body }).invalid[0]?.issues;
 	const goal = toText(read.data.goal);
 	const start = toText(read.data.start);
 	const end = toText(read.data.end);
@@ -44,6 +49,7 @@ async function readNote({ boardFolder, name }: { boardFolder: string; name: stri
 		...(start !== undefined ? { start } : {}),
 		...(end !== undefined ? { end } : {}),
 		status: SPRINT_STATUSES.find((candidate) => candidate === read.data.status) ?? "unknown",
+		...(issues ? { contractIssues: issues } : {}),
 	};
 }
 

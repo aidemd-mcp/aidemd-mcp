@@ -94,6 +94,25 @@ describe("task/read", () => {
 		expect(result.task).toMatchObject({ state: "readable", title: "Title of fix-it", priority: "p1", type: "feature" });
 	});
 
+	it("opens a note that fails the contract as found with the full markdown and the task's reasons", async () => {
+		const content = "---\nproject: my-project\npriority: high\n---\n\n# Off format\n";
+		await writeTask({ column: "todo", slug: "off", content });
+		const result = await readTask({ reported: reportedFor(), projectRoot: project, slug: "off" });
+		if (result.state !== "found") throw new Error("expected found");
+		expect(result.markdown).toBe(content);
+		expect(result.task).toMatchObject({
+			state: "readable",
+			title: "Off format",
+			priority: "p2",
+			marks: ["off-format"],
+			contractIssues: [
+				{ field: "priority", message: 'Invalid option: expected one of "p0"|"p1"|"p2"|"p3"' },
+				{ field: "created", message: "Invalid input: expected string, received undefined" },
+				{ field: "updated", message: "Invalid input: expected string, received undefined" },
+			],
+		});
+	});
+
 	it("marks a task the session record names", async () => {
 		await writeTask({ column: "todo", slug: "fix-it" });
 		await mkdir(join(project, ".aide"), { recursive: true });

@@ -72,6 +72,38 @@ describe("readBacklog", () => {
 		expect(slugs((await readAvailable()).unassigned)).toEqual(["parked"]);
 	});
 
+	it("carries a failing sprint note's reasons on its group's sprint", async () => {
+		await writeNote({ folder: "sprints", name: "s5", frontmatter: "status: planned\nstart: 2026-12-01\nend: 2026-12-14" });
+
+		const backlog = await readAvailable();
+
+		expect(backlog.groups[0].sprint).toEqual({
+			name: "s5",
+			start: "2026-12-01",
+			end: "2026-12-14",
+			status: "planned",
+			contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }],
+		});
+	});
+
+	it("keeps a backlog note that fails the contract in its group, readable, with the mark and the reasons", async () => {
+		await writeNote({ folder: "sprints", name: "s5", frontmatter: "status: planned\nstart: 2026-12-01" });
+		await writeNote({ folder: "backlog", name: "off", frontmatter: "priority: p1\nsprint: s5" });
+
+		const backlog = await readAvailable();
+
+		expect(slugs(backlog.groups[0].tasks)).toEqual(["off"]);
+		expect(backlog.groups[0].tasks[0]).toMatchObject({
+			state: "readable",
+			marks: ["off-format"],
+			contractIssues: [
+				{ field: "created", message: "Invalid input: expected string, received undefined" },
+				{ field: "updated", message: "Invalid input: expected string, received undefined" },
+			],
+		});
+		expect(backlog.unassigned).toEqual([]);
+	});
+
 	it("holds an active sprint's column and backlog tasks together, each with its folder", async () => {
 		await writeNote({ folder: "sprints", name: "s4", frontmatter: "status: active\nstart: 2026-11-01" });
 		await writeNote({ folder: "todo", name: "on-board", frontmatter: "priority: p0\nsprint: s4\ncreated: 2026-11-03" });
@@ -106,8 +138,8 @@ describe("readBacklog", () => {
 			["s1", "closed", ["closed-one"]],
 			["s2", "unknown-status", ["unknown-one"]],
 		]);
-		expect(backlog.otherSprints[0].tasks[0].marks).toEqual(["unknown-sprint"]);
-		expect(backlog.otherSprints[1].tasks[0].marks).toBeUndefined();
+		expect(backlog.otherSprints[0].tasks[0].marks).toEqual(["off-format", "unknown-sprint"]);
+		expect(backlog.otherSprints[1].tasks[0].marks).toEqual(["off-format"]);
 		expect(slugs(backlog.unassigned)).toEqual(["loose-one"]);
 	});
 
@@ -157,7 +189,7 @@ describe("readBacklog", () => {
 
 		const backlog = await readAvailable();
 
-		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "everywhere", column: "todo", marks: ["duplicated"] })]);
+		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "everywhere", column: "todo", marks: ["off-format", "duplicated"] })]);
 	});
 
 	it("lists a backlog task that also sits in a column once, marked duplicated", async () => {
@@ -167,7 +199,7 @@ describe("readBacklog", () => {
 
 		const backlog = await readAvailable();
 
-		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "twin", column: "done", marks: ["duplicated"] })]);
+		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "twin", column: "done", marks: ["off-format", "duplicated"] })]);
 	});
 
 	it("keeps the readable copy when the column copy is broken", async () => {
@@ -177,7 +209,7 @@ describe("readBacklog", () => {
 
 		const backlog = await readAvailable();
 
-		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "twin", state: "readable", column: "backlog", marks: ["duplicated"] })]);
+		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "twin", state: "readable", column: "backlog", marks: ["off-format", "duplicated"] })]);
 		expect(backlog.unassigned).toEqual([]);
 	});
 
@@ -188,7 +220,7 @@ describe("readBacklog", () => {
 
 		const backlog = await readAvailable();
 
-		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "twin", marks: ["duplicated"] })]);
+		expect(backlog.groups[0].tasks).toEqual([expect.objectContaining({ slug: "twin", marks: ["off-format", "duplicated"] })]);
 	});
 
 	it("puts duplicated before unknown-sprint when both apply", async () => {
@@ -197,7 +229,7 @@ describe("readBacklog", () => {
 
 		const backlog = await readAvailable();
 
-		expect(backlog.otherSprints[0].tasks[0].marks).toEqual(["duplicated", "unknown-sprint"]);
+		expect(backlog.otherSprints[0].tasks[0].marks).toEqual(["off-format", "duplicated", "unknown-sprint"]);
 	});
 
 	it("never lists a task that only sits in archive, and never opens an archive note", async () => {
@@ -246,8 +278,8 @@ describe("readBacklog", () => {
 		const backlog = await readAvailable();
 
 		const byslug = new Map(backlog.unassigned.map((task) => [task.slug, task]));
-		expect(byslug.get("known")?.marks).toBeUndefined();
-		expect(byslug.get("stray")?.marks).toEqual(["unknown-epic"]);
+		expect(byslug.get("known")?.marks).toEqual(["off-format"]);
+		expect(byslug.get("stray")?.marks).toEqual(["off-format", "unknown-epic"]);
 		expect(backlog.epicOptions).toEqual([
 			{ slug: "auth", title: "Auth" },
 			{ slug: "billing", title: "Billing" },

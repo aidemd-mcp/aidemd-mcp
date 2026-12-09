@@ -8,7 +8,7 @@ const LINKED_BADGE_STYLE = { alignSelf: "flex-start" };
 /**
  * One kanban task as a button that opens its detail: the `This session` badge (outlined card) when
  * the session picked it, the title, the slug in mono, then the priority and type as words. The
- * reader's marks follow as text badges (`Duplicate`, `Unknown sprint`, `Unknown epic`).
+ * reader's marks follow as text badges (`Not brain-md format`, `Duplicate`, `Unknown sprint`, `Unknown epic`).
  */
 export default function TaskCard({ task, linkedLabel, onOpen }: { task: TaskCardModel; linkedLabel?: string; onOpen(): void }) {
 	return (

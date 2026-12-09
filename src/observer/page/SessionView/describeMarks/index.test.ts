@@ -4,6 +4,7 @@ import describeMarks from "./index.js";
 
 describe("describeMarks", () => {
 	it.each([
+		["off-format", "Not brain-md format"],
 		["duplicated", "Duplicate"],
 		["unknown-sprint", "Unknown sprint"],
 		["unknown-epic", "Unknown epic"],
@@ -17,7 +18,7 @@ describe("describeMarks", () => {
 	});
 
 	it("keeps the reader's order across marks", () => {
-		const marks: TaskMark[] = ["unknown-epic", "duplicated"];
-		expect(describeMarks(marks)).toEqual(["Unknown epic", "Duplicate"]);
+		const marks: TaskMark[] = ["off-format", "unknown-epic", "duplicated"];
+		expect(describeMarks(marks)).toEqual(["Not brain-md format", "Unknown epic", "Duplicate"]);
 	});
 });

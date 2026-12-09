@@ -88,9 +88,23 @@ describe("readRoadmap", () => {
 		]);
 		expect(roadmap.noEpic).toEqual([]);
 		expect(roadmap.sprints).toEqual([
-			{ name: "s3", status: "closed", start: "2026-03-01", end: "2026-03-14" },
-			{ name: "s4", status: "active", start: "2026-03-15", end: "2026-03-28" },
+			{ name: "s3", status: "closed", start: "2026-03-01", end: "2026-03-14", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }] },
+			{ name: "s4", status: "active", start: "2026-03-15", end: "2026-03-28", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }] },
 		]);
+	});
+
+	it("carries a failing sprint note's reasons on its row under an epic and on the axis", async () => {
+		await writeSprint({ name: "s4", status: "active", start: "2026-03-15", end: "2026-03-28" });
+		await writeNote({ folder: "epics", name: "auth", frontmatter: "title: Authentication\ngoal: Sign in\nstatus: open" });
+		await writeNote({ folder: "todo", name: "a", frontmatter: "epic: auth\nsprint: s4" });
+		await writeNote({ folder: "todo", name: "b", frontmatter: "sprint: s4" });
+
+		const roadmap = await readAvailable();
+
+		expect(roadmap.rows[0].epic).not.toHaveProperty("contractIssues");
+		expect(roadmap.rows[0].sprints[0].contractIssues).toEqual([{ field: "goal", message: "Invalid input: expected string, received undefined" }]);
+		expect(roadmap.noEpic[0].contractIssues).toEqual([{ field: "goal", message: "Invalid input: expected string, received undefined" }]);
+		expect(roadmap.sprints[0].contractIssues).toEqual([{ field: "goal", message: "Invalid input: expected string, received undefined" }]);
 	});
 
 	it("counts a sprint under two epics separately", async () => {
@@ -125,7 +139,9 @@ describe("readRoadmap", () => {
 
 		const roadmap = await readAvailable();
 
-		expect(roadmap.sprints).toEqual([{ name: "s9", status: "planned", start: "2026-09-01", end: "2026-09-14" }]);
+		expect(roadmap.sprints).toEqual([
+			{ name: "s9", status: "planned", start: "2026-09-01", end: "2026-09-14", contractIssues: [{ field: "goal", message: "Invalid input: expected string, received undefined" }] },
+		]);
 		expect(roadmap.rows[0].sprints).toEqual([]);
 		expect(roadmap.noEpic).toEqual([]);
 	});

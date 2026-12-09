@@ -2,13 +2,14 @@ import type { BoardSprint, SprintNote, SprintSummary } from "@/service/observer/
 
 type ReadableSprint = Extract<SprintNote, { state: "readable" }>;
 
-/** The summary a board shows for a sprint: its name, goal and dates. */
+/** The summary a board shows for a sprint: its name, goal and dates, and the contract's reasons when its note fails. */
 function summarize(sprint: ReadableSprint): SprintSummary {
 	return {
 		name: sprint.name,
 		...(sprint.goal !== undefined ? { goal: sprint.goal } : {}),
 		...(sprint.start !== undefined ? { start: sprint.start } : {}),
 		...(sprint.end !== undefined ? { end: sprint.end } : {}),
+		...(sprint.contractIssues ? { contractIssues: sprint.contractIssues } : {}),
 	};
 }
 

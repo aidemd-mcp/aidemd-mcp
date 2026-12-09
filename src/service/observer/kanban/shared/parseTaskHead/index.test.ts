@@ -51,6 +51,11 @@ describe("parseTaskHead", () => {
 			inSession: false,
 			epic: "auth",
 			blockedBy: ["x"],
+			marks: ["off-format"],
+			contractIssues: [
+				{ field: "created", message: "Invalid input: expected string, received undefined" },
+				{ field: "updated", message: "Invalid input: expected string, received undefined" },
+			],
 		});
 	});
 });

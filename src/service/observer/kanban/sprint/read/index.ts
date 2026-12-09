@@ -15,6 +15,7 @@ function detailOf(note: SprintNote): SprintDetail {
 		...(note.start !== undefined ? { start: note.start } : {}),
 		...(note.end !== undefined ? { end: note.end } : {}),
 		status: note.status,
+		...(note.contractIssues ? { contractIssues: note.contractIssues } : {}),
 	};
 }
 

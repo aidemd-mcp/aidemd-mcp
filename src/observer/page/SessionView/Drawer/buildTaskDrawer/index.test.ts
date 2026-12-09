@@ -37,6 +37,27 @@ describe("buildTaskDrawer", () => {
 		expect(buildTaskDrawer({ task: note, linked: false, sessionStart: null }).blocks.map((block) => block.heading)).toEqual(["Planning", "Description", "Acceptance"]);
 	});
 
+	it("places the brain-md format block after the Planning block and before the note's sections when the note has contract issues", () => {
+		const readable = NOTE.task as Extract<TaskNote["task"], { state: "readable" }>;
+		const note: TaskNote = {
+			...NOTE,
+			task: { ...readable, epic: "scoring", marks: ["off-format"], contractIssues: [{ field: "created", message: "Invalid input: expected string, received undefined" }] },
+		};
+		const blocks = buildTaskDrawer({ task: note, linked: true, sessionStart: null }).blocks;
+		expect(blocks.map((block) => block.heading)).toEqual(["Planning", "brain-md format", "Description", "Acceptance", "Linked"]);
+		expect(blocks[1]).toEqual({
+			heading: "brain-md format",
+			icon: "error",
+			badge: { text: "Not brain-md format", tone: "warn" },
+			type: "list",
+			items: ["created: Invalid input: expected string, received undefined"],
+		});
+	});
+
+	it("shows no brain-md format block for a note without contract issues", () => {
+		expect(buildTaskDrawer({ task: NOTE, linked: false, sessionStart: null }).blocks.map((block) => block.heading)).not.toContain("brain-md format");
+	});
+
 	it("has no type chip for a note with no type", () => {
 		const note: TaskNote = { ...NOTE, column: "todo", task: { state: "readable", slug: NOTE.slug, column: "todo", title: "T", priority: "p2", tags: [], inSession: false } };
 		const drawer = buildTaskDrawer({ task: note, linked: false, sessionStart: null });

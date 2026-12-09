@@ -16,7 +16,15 @@ function buildAxis(sprints: SprintNote[]): RoadmapAxisSprint[] {
 		.flatMap((note) => {
 			const span = resolveSpan(note);
 			return note.state === "readable" && span !== null
-				? [{ name: note.name, status: note.status, start: span.start, end: span.end }]
+				? [
+						{
+							name: note.name,
+							status: note.status,
+							start: span.start,
+							end: span.end,
+							...(note.contractIssues ? { contractIssues: note.contractIssues } : {}),
+						},
+					]
 				: [];
 		})
 		.sort((left, right) =>

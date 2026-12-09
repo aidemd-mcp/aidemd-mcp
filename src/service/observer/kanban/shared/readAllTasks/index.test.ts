@@ -52,7 +52,7 @@ describe("readAllTasks", () => {
 
 		expect(tasks).toHaveLength(1);
 		expect(tasks[0].column).toBe("todo");
-		expect(tasks[0].marks).toEqual(["duplicated"]);
+		expect(tasks[0].marks).toEqual(["off-format", "duplicated"]);
 	});
 
 	it("reads a missing folder as empty and a board without any folder as no tasks", async () => {

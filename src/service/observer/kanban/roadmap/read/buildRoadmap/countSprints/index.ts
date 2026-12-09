@@ -10,7 +10,14 @@ function describeSprint({ note, total, done }: { note: SprintNote; total: number
 	if (note.state === "unreadable") {
 		return { name: note.name, status: "unknown", span: null, total, done, unreadable: note.reason };
 	}
-	return { name: note.name, status: note.status, span: resolveSpan(note), total, done };
+	return {
+		name: note.name,
+		status: note.status,
+		span: resolveSpan(note),
+		total,
+		done,
+		...(note.contractIssues ? { contractIssues: note.contractIssues } : {}),
+	};
 }
 
 /**

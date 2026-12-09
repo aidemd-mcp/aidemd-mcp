@@ -61,6 +61,7 @@ export default function groupBacklog({
 			...(sprint.start !== undefined ? { start: sprint.start } : {}),
 			...(sprint.end !== undefined ? { end: sprint.end } : {}),
 			status: sprint.status,
+			...(sprint.contractIssues ? { contractIssues: sprint.contractIssues } : {}),
 		},
 		tasks: marked.filter((task) => task.state === "readable" && task.sprint === sprint.name),
 	}));
