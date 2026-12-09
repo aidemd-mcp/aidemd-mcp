@@ -39,7 +39,7 @@ New to the ideas behind it? Read about [intent-driven engineering](https://aidem
 Run the installer from your project's root:
 
 ```bash
-npx -y @aidemd-mcp/aidemd-mcp@0.26.2 init
+npx -y @aidemd-mcp/aidemd-mcp@0.27.0 init
 ```
 
 This command:
