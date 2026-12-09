@@ -26,6 +26,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer as createNetServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, parse as parsePath, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1583,6 +1584,107 @@ await check("14.nosend", "the test observer's usage checks sent nothing: no noti
 });
 
 // ---------------------------------------------------------------------------
+// Observer commands and upgrade (0.26.1): their own AIDE root and a free port,
+// apart from the observer the session-start hook started.
+// ---------------------------------------------------------------------------
+
+console.log("\n[15] observer commands and upgrade");
+const OBS_HOME = join(ROOT, "aidemd-home-observer");
+const OBS_FILE = join(OBS_HOME, "observer.json");
+mkdirSync(OBS_HOME, { recursive: true });
+const OBS_PORT = await new Promise((resolvePort) => {
+	const server = createNetServer();
+	server.listen(0, "127.0.0.1", () => {
+		const { port } = server.address();
+		server.close(() => resolvePort(port));
+	});
+});
+const OBS_ENV = { ...ISO_ENV, AIDEMD_HOME: OBS_HOME, AIDE_OBSERVER_PORT: String(OBS_PORT) };
+// The restart check runs without the port variable, so only the kept record can bring the port back.
+const { AIDE_OBSERVER_PORT: _unusedPort, ...OBS_ENV_NO_PORT } = OBS_ENV;
+const obsRecord = () => (existsSync(OBS_FILE) ? readJson(OBS_FILE) : null);
+
+await check("15.unknown", "an unknown command word prints the command list and exits 1, starting no server", ["2.resolve"], async () => {
+	for (const word of ["view", "restart"]) {
+		const r = await run("aidemd-mcp", [word], { env: OBS_ENV, timeout: 30_000, label: `unknown-${word}` });
+		assert(!r.timedOut, `aidemd-mcp ${word} did not exit within 30 s (did it start the MCP server?); see ${r.log}`);
+		assert(r.code === 1, `aidemd-mcp ${word} exited ${r.code}, expected 1; see ${r.log}`);
+		assert(r.stderr.includes(`Unknown command "${word}"`), `no "Unknown command" line for ${word}; see ${r.log}`);
+		for (const cmd of ["init", "observer", "upgrade"]) assert(r.stderr.includes(cmd), `the command list for ${word} does not name ${cmd}`);
+	}
+	return "view and restart: exit 1 with the command list, no server";
+});
+
+await check("15.start", "observer start --detach prints the link, exits 0 and leaves an observer answering", ["2.resolve"], async () => {
+	const r = await run("aidemd-mcp", ["observer", "start", "--detach"], { env: OBS_ENV, timeout: 60_000, label: "observer-start" });
+	assert(r.code === 0, `observer start --detach exited ${r.code}; see ${r.log}`);
+	assert(/Observer running at http:\/\/127\.0\.0\.1:\d+\//.test(r.stdout) && r.stdout.includes("in the background"), `no background link printed; see ${r.log}`);
+	const rec = obsRecord();
+	assert(rec && pidAlive(rec.pid), `no live observer recorded at ${OBS_FILE}`);
+	assert(Number(new URL(rec.address).port) === OBS_PORT, `the observer took ${rec.address}, not the port AIDE_OBSERVER_PORT named (${OBS_PORT})`);
+	assert(rec.version === packedVersion, `recorded version ${rec.version}, packed ${packedVersion}`);
+	const res = await fetch(new URL("/api/projects", rec.address), { headers: { "x-aide-observer-token": rec.token } }).catch((e) => ({ ok: false, status: e.message }));
+	assert(res.ok, `the observer did not answer its API (${res.status})`);
+	state.obs = { pid: rec.pid, address: rec.address, token: rec.token };
+	return `observer ${rec.version} pid ${rec.pid} at ${rec.address}`;
+});
+
+await check("15.again", "a second start starts nothing and prints the running observer's link", ["15.start"], async () => {
+	const r = await run("aidemd-mcp", ["observer", "start", "--detach"], { env: OBS_ENV, timeout: 60_000, label: "observer-start-again" });
+	assert(r.code === 0, `second start exited ${r.code}; see ${r.log}`);
+	assert(r.stdout.includes("already running"), `second start did not say the observer is already running; see ${r.log}`);
+	assert(obsRecord()?.pid === state.obs.pid, "the record names a different process after the second start");
+	return `kept pid ${state.obs.pid}`;
+});
+
+await check("15.scan", "observer scan reports the recorded observer on its port with its version and pid", ["15.start"], async () => {
+	const r = await run("aidemd-mcp", ["observer", "scan"], { env: OBS_ENV, timeout: 60_000, label: "observer-scan" });
+	assert(r.code === 0, `observer scan exited ${r.code}; see ${r.log}`);
+	const first = r.stdout.split(/\r?\n/).find((line) => line.trim() !== "") ?? "";
+	assert(first.startsWith(`${OBS_PORT}  observer ${packedVersion}, process ${state.obs.pid} (the recorded observer)`), `scan's first line is "${first}"; see ${r.log}`);
+	assert(obsRecord()?.pid === state.obs.pid, "scan changed the observer record");
+	return first.trim();
+});
+
+await check("15.stop", "observer stop stops it and keeps the record; a second stop says not running", ["15.start"], async () => {
+	const r = await run("aidemd-mcp", ["observer", "stop"], { env: OBS_ENV, timeout: 60_000, label: "observer-stop" });
+	assert(r.code === 0, `observer stop exited ${r.code}; see ${r.log}`);
+	assert(r.stdout.includes(`Observer stopped: version ${packedVersion} (process ${state.obs.pid})`), `no stopped line; see ${r.log}`);
+	for (let i = 0; i < 20 && pidAlive(state.obs.pid); i++) await sleep(250);
+	assert(!pidAlive(state.obs.pid), `process ${state.obs.pid} still runs after the stop`);
+	assert(existsSync(OBS_FILE), "stop removed the observer record; the next start could not reuse its port and token");
+	const again = await run("aidemd-mcp", ["observer", "stop"], { env: OBS_ENV, timeout: 60_000, label: "observer-stop-again" });
+	assert(again.stdout.includes("Observer not running."), `second stop printed: ${again.stdout.trim()}; see ${again.log}`);
+	return `stopped pid ${state.obs.pid}; record kept; second stop: not running`;
+});
+
+await check("15.reuse", "the next start reuses the stopped observer's port and token", ["15.stop"], async () => {
+	const r = await run("aidemd-mcp", ["observer", "start", "--detach"], { env: OBS_ENV_NO_PORT, timeout: 60_000, label: "observer-start-reuse" });
+	assert(r.code === 0, `restart exited ${r.code}; see ${r.log}`);
+	const rec = obsRecord();
+	assert(rec && pidAlive(rec.pid) && rec.pid !== state.obs.pid, "no new live observer after the restart");
+	assert(rec.address === state.obs.address, `the restart took ${rec.address}, not the last port ${state.obs.address}`);
+	assert(rec.token === state.obs.token, "the restart made a new token, so open links break");
+	const stop = await run("aidemd-mcp", ["observer", "stop"], { env: OBS_ENV, timeout: 60_000, label: "observer-stop-reuse" });
+	assert(stop.code === 0, `stopping the restarted observer exited ${stop.code}; see ${stop.log}`);
+	return `pid ${rec.pid} on ${rec.address} with the same token; stopped`;
+});
+
+await check("15.upgrade", "upgrade --to <previous> --in-place with no observer running installs and starts nothing", ["11.prev", "15.stop"], async () => {
+	const UPG_PREFIX = join(ROOT, "upgrade-prefix");
+	mkdirSync(UPG_PREFIX, { recursive: true });
+	const env = { ...OBS_ENV, npm_config_prefix: UPG_PREFIX, NPM_CONFIG_PREFIX: UPG_PREFIX };
+	const before = obsRecord();
+	const r = await run("node", [join(PKG_DIR, "dist", "index.js"), "upgrade", "--to", state.prevVersion, "--in-place"], { env, timeout: 600_000, label: "upgrade-in-place" });
+	assert(r.code === 0, `upgrade exited ${r.code}; see ${r.log}`);
+	assert(r.stdout.includes(`Installed ${PKG}@${state.prevVersion} globally`), `no installed line naming ${state.prevVersion}; see ${r.log}`);
+	const after = obsRecord();
+	assert(JSON.stringify(after) === JSON.stringify(before), "the upgrade changed the observer record with no observer running");
+	assert(!(after && pidAlive(after.pid)), `an observer runs after the upgrade (pid ${after?.pid})`);
+	return `installed ${state.prevVersion} into its own prefix; no observer started`;
+});
+
+// ---------------------------------------------------------------------------
 // Teardown, real-setup comparison, report
 // ---------------------------------------------------------------------------
 
@@ -1601,6 +1703,13 @@ if (existsSync(observerFile)) {
 	}
 }
 console.log(`  ${stoppedObserver}`);
+if (existsSync(OBS_FILE)) {
+	const rec = readJson(OBS_FILE);
+	if (pidAlive(rec.pid) && rec.pid !== realBefore.observer?.pid && rec.pid !== realBefore.listenPid) {
+		killTree(rec.pid);
+		console.log(`  stopped the observer-commands observer pid ${rec.pid}`);
+	}
+}
 
 const realAfter = realBaseline();
 writeFileSync(join(ROOT, "real-baseline-after.json"), JSON.stringify(realAfter, null, 2));
