@@ -6,6 +6,10 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Fixed
+
+- The `kanban` skill records a project's `Kanban project tag:` line outside AIDE's block in `CLAUDE.md`, never between the `<!-- aide-methodology -->` markers, where the next AIDE upgrade would delete it.
+
 ## [0.27.0] - 2026-12-08
 
 ### Changed
