@@ -139,7 +139,7 @@ Common patterns:
   - Append to `## Anti-regression invariants` — add a bullet
   - Rewrite `## Where this cycle stopped` — most updates touch this section; the orchestrator supplies the new content
   - Update `## State summary` — change the `(set <date>, <phase>)` parenthetical and the body paragraph
-  - Update `## Kanban` — add, re-column, or remove task links, one bullet per task in work order: `` `<slug>` (<column>) — <what it covers> ``. The section may stay empty when the work has no task. If the file has no `## Kanban` heading at all, add one after `## State summary`
+  - Update `## Kanban` — add, re-status, or remove task links, one bullet per task in work order: `` `<slug>` (<status>) — <what it covers> ``, the status one of backlog, todo, in-progress, in-review, done or archived. Several tasks can be in progress at once; change only the ones the orchestrator names. The section may stay empty when the work has no task. If the file has no `## Kanban` heading at all, add one after `## State summary`
   - Append/clear `## Open questions` — add new questions or strike resolved ones
 
 `session.aide` is the full session record. Transcribe everything the orchestrator supplies — what was done, every decision, what is validated, what comes next — in full. Do not cut detail because a task's stash may also hold it.

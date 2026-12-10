@@ -328,7 +328,7 @@ Every handoff is an UPDATE. Supply the change description (what happened) and se
 
 `session.aide` is the full session record. Give the handoff the whole picture — what was done, every decision, what is validated, what comes next — not just slugs. Stashing progress into the task through the kanban skill still happens alongside; it never replaces what goes into `session.aide`.
 
-**Link tasks when there are tasks.** Whenever a task is created, moved, finished, or newly tied to the work, include the matching `## Kanban` edit: its slug, its column, and one line on what it covers. The slug is the stable link; the kanban skill finds the task by slug in whatever column it sits. Items in `## Where this cycle stopped` that correspond to a task name its slug. Work with no task is still recorded — `## Kanban` stays empty until there is one.
+**Link tasks when there are tasks.** Whenever a task is created, moved, finished, or newly tied to the work, include the matching `## Kanban` edit: its slug, its status (backlog, todo, in-progress, in-review, done or archived), and one line on what it covers. Several tasks can be open at once; name every one whose status changed. The slug is the stable link; the kanban skill finds the task by slug in whatever column it sits. Items in `## Where this cycle stopped` that correspond to a task name its slug. Work with no task is still recorded — `## Kanban` stays empty until there is one.
 
 Never hold a handoff back for content you don't have yet. Write what you have now; an empty section stays empty until there is something true to put in it. The skill never refuses for missing content.
 

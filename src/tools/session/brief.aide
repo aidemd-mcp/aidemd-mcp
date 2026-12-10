@@ -1,0 +1,46 @@
+---
+status: proposed
+intent: >
+  Task warnings in the aide_session_event reply, read from the project's kanban board through the
+  observer's board reader: no task in progress on a phase start, pipeline finish or commit, and the
+  tasks still in progress listed at a pipeline finish; nothing when the board cannot be read.
+---
+
+## Commitments
+
+1. **Task statuses.** A task move names exactly one of six statuses, spelled as the records schema owns them: `backlog`, `todo`, `in-progress`, `in-review`, `done`, `archived`. Status is independent of any sprint. Task reports are recorded for history only; no status or action decides a warning.
+
+2. **Task actions.** A task report is one of four actions: `begin`, `plan` (plan written or approved), `move` (status required), `archive`. None of them is read back by this module; legacy `picked` / `moved` reading is the records module's job.
+
+6. **Trigger kinds and conditions.** Only reports of kind `phase_started`, `pipeline_finished` and `commit` are judged (`pipeline_started` pending the open question below). The board's In Progress column empty on any of the three gets the no-task warning. `pipeline_finished` with one or more tasks in that column gets the in-progress warning listing every one of them (slug and title). The two warnings are exclusive: a finish gets one or the other. Task reports and every other kind get no task warning.
+
+7. **Order of work in the event tool.** Record, then the one-open-session check, then the page probe (all unchanged), then the board read and judgement, then the reply. The board read never runs before the record and never alters the record outcome, the verdict or the page part.
+
+8. **Reading the board.** The board is read through the observer's own board reader, `src/service/observer/kanban/board/read` (default export, `{ projectRoot, reported }` → `BoardResult`), with `projectRoot` = the tool's `root`. The tool takes the column with id `in-progress` from `columns` when `state` is `available`. The board folder comes from the kanban field of `.aide/config/brain.aide` (the reader's `locateBoard` → `readKanbanFolder`); the project folder is `<kanbanFolder>/<kanbanTag>`. The tag is `reported.kanbanTag` (source: commitment 13). Today the reader checks notes against brain-md's published board contract (`@aidemd-mcp/brain-md-contract`); when brain-md ships its frontmatter state query, the reader switches underneath and this module does not change. No other source (the session's own task reports, pipeline names, page state, `.aide/session.aide`) feeds the judgement.
+
+9. **Never fatal, never a false alarm.** A `BoardResult` with `state: "unavailable"` (any reason: no brain config, unreadable config, no kanban field, unreadable source, missing folder, no tag), or any throw from the read, yields no task warning and no note of any kind (no "task check skipped" part). The reply is then exactly what it would be without the board step; the recorded outcome and verdict stand.
+
+10. **Only for accepted reports.** The board is read only when the input was a judged kind and `logged` is `written` or `write-failed`. `invalid`, `start-refused` and `move-refused` outcomes neither read the board nor get a task warning.
+
+11. **Reply placement.** The reply stays one line. Parts in order: record part, `reopened this closed session` (when it applies), delivery part, verdict, page, then the task warning part, then the session tag last. The session tag must remain the final token because the hook parses it from the reply (`formatSessionTag` / `parseSessionTag`). The warning is appended whatever the verdict, HALT included.
+
+12. **No new input fields.** No report kind other than `task` gains a task slug or task list field.
+
+13. **Where the tag comes from.** The tag the reader gets is the one in the caller's own `/aide`-run mark: the `kanbanTag` on the `orchestration_began` line of the caller's log (`logId` = the record outcome's `sessionId`, read with `records/shared/readSessionLog`). A log with no such line, or a line with no tag, passes `reported: null`, which the reader answers `unavailable` (`no-kanban-tag`) and commitment 9 turns into no warning. (Architect may instead apply `records/shared/findNewestStart` across the project's logs, the page's own rule; see open questions.)
+
+14. **What counts as in progress.** Exactly the tasks the reader returns in its `in-progress` column, as the page shows them: readable task notes in the board's `in-progress` folder whose own sprint is the active sprint (both sprints' tasks when two are active, none when no sprint is active), each slug once. Unreadable notes and tasks of another sprint or none are not counted (see open questions).
+
+## Cross-module contracts
+
+- **Consumes from `src/service/observer/kanban`:** the board read, read-only and never throwing by contract (the tool still guards a throw, as `src/observer/rebuildStatus` does), its `BoardResult` shape, the `in-progress` column id and each `ReadableTask`'s `slug` and `title`. The tool shares the page's reader rather than a copy, so the warning and the page never disagree about the board. The reader also reads `.aide/session.aide`'s Kanban section for page marks; the tool ignores the marks.
+- **Consumes from `src/service/session/records`:** the caller's own log (`readSessionLog`) for the `orchestration_began` line's `kanbanTag` (commitment 13); the task event shape only as an input the recorder stores. **Stale contract there:** the records brief's commitment 9 and its contract to `src/tools/session` ("so it can judge open tasks", "the tools compute open tasks") describe the superseded log-derived design. The records spec owner should drop that consumer; normalized task lines are now read only by history and the page.
+- **Exposes nothing new to the hook:** the reply's session tag stays last and unchanged.
+- **Prose outside this module:** the observer skill (`.claude/skills/aide-observer`) and orchestrator prose must tell the agent to obey both warnings (move a task to In Progress or ask the user to create one; ask the user whether each listed task is done). `.aide/reference/tools/aide_session_event.md` must describe the warnings and that they come from the board; regenerate the README after.
+
+## Open questions
+
+- **Warning wording.** Drafts: no-task — `no task is in progress on the board: move an existing task to In Progress, or ask the user to create one`; in-progress at a finish — `tasks still in progress on the board: <slug> (<title>), <slug> (<title>); ask the user whether each one's work is done and move it`. Pending user/architect decision.
+- **Does `pipeline_started` count as a phase start?** It carries its starting phase and is often the first report of new work. Recommendation: yes, judge it like `phase_started`; otherwise a new pipeline's first warning waits for its second phase.
+- **Tag source.** Commitment 13 reads the caller's own `/aide`-run mark: one log read, and the caller is the one open session. The page uses the newest session's mark (`findNewestStart`); the two differ only when a resumed older session reports while a newer, closed one carries another tag. Recommendation: the caller's own mark; the architect confirms or switches to the page's rule.
+- **Active-sprint filter.** Read exactly as the page reads it, a project with no active sprint, or a task in the `in-progress` folder tagged with another sprint or none, shows nothing in progress, so every phase start warns although the folder holds a task. The frontmatter requires the page's reading, so commitment 14 follows it. Should the tool instead count the whole `in-progress` folder? That needs a user decision and a frontmatter change; flag to the user.
+- **Speed.** The board read (four column folders plus the contract checks of their notes, two `lstat`s per shown task) now runs inside the event reply on every judged report. Measure it against the event tool's reply budget; the read is already bounded to the active sprint's folders.

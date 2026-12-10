@@ -6,6 +6,10 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Changed
+
+- `session.aide` tracks several open tasks at once: the state summary names every task in progress, each `## Kanban` line carries the task's status (backlog, todo, in-progress, in-review, done or archived) instead of a board column, and the record is rewritten whenever a task closes, not only when a feature does. A line still written with a column name reads as that status, so existing files need no change.
+
 ### Fixed
 
 - The `kanban` skill records a project's `Kanban project tag:` line outside AIDE's block in `CLAUDE.md`, never between the `<!-- aide-methodology -->` markers, where the next AIDE upgrade would delete it.

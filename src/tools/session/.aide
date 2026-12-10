@@ -1,32 +1,31 @@
 ---
 scope: src/tools/session
 alignment: unreviewed
-approval: approved
-description: "Agent-facing session tools: mark a session's one /aide run and record each report, both running the one-open-session check, and mark a gone session closed on the user's yes."
+approval: proposed
+description: "Agent-facing session tools: mark a session's /aide run, record reports with the one-open-session check and board task warnings, and close a gone session on the user's yes."
 intent: >
-  The agent's only ways into the session guard. /aide calls
-  aide_orchestration_begin once per session: it runs the
-  one-open-session check, which alone gates work, and marks the
-  session's log as an /aide run, creating the log only where no hook
-  did. aide_session_event records the caller's report and runs the same
-  check, so a HALT clears on the first report once one of two open
-  sessions closes. aide_session_end marks another session closed on the
-  user's yes, once its close failed to register and it is really gone.
-  No tool starts a process; each returns the observer link and whether
-  the page runs.
+  The agent's only ways into the session guard. /aide's one begin call per
+  session runs the one-open-session check, which alone gates work, and marks
+  the session's log as an /aide run. Each report is recorded and reruns the
+  check, so a HALT clears on the first report after either session closes.
+  With one open session per project, its kanban board is the truth on tasks:
+  reports warn when none is in progress or a pipeline finishes with some in
+  progress, so tracking survives compaction. Ending another session needs the
+  user's yes and a gone session. No tool starts a process.
 outcomes:
   desired:
     - Orchestration begin runs the check, which answers HALT while another session of the project is open, naming that session, its state as working, waiting or quiet N min and maybe stuck, its last activity, and its pipeline and phase, and otherwise lets the session proceed. It marks in the session's log, once, that the session ran /aide, with the project root and kanban tag reported, creating the log only where no hook did and otherwise continuing the log the conversation's session-start hook created.
     - A HALT reply says this session is started and open and that one of the two must be closed before work continues in either, so the agent never calls orchestration begin again. The first report after one closes comes back clean.
-    - Recording an event names the calling session, returns promptly whatever fails, tells the agent whether the page received it and runs the check. A report from a closed session is recorded and reopens it; a report of a session's start, its /aide run or a move is refused, since only the hooks, orchestration begin or the move itself record one.
+    - Recording an event names the calling session, returns promptly whatever fails, tells the agent whether the page received it and runs the check. A report from a closed session is recorded and reopens it; a report of a session's start, its /aide run or a folder move is refused, since only the hooks, orchestration begin or the move itself record one.
     - Ending another session happens only on the user's yes, after the agent has checked it is really gone, marks it closed and deletes nothing, and it refuses to end the caller's own session.
     - Orchestration begin and report replies give the observer link and whether the page runs, and no tool starts a process. A check that cannot read the records answers with its own error naming the cause.
+    - A task report names a task begun, its plan written or approved, a move to a status it must name (backlog, todo, in progress, in review, done or archived) whatever its sprint, or its archiving, and is recorded for the session's history without deciding any warning. A phase start, pipeline finish or commit reported while the project's board shows no task in progress tells the agent to move an existing task to in progress or ask the user to create one, a pipeline finish lists every task still in progress on the board and asks whether its work is done, and a board that cannot be read gives no warning.
   undesired:
     - Work that proceeds while another session of the project is open, or a verdict judged by any rule but the check's, such as from a running page's state or from which session started or worked later.
-    - A halt that hides who holds the project, such as one missing the other session's state, last activity, pipeline or phase, or one worded as if this session did not start, so the agent calls orchestration begin again.
+    - A halt that hides who holds the project, such as one missing the other session's state, last activity, pipeline or phase, or one worded as if this session did not start, so the agent calls orchestration begin again. An orchestration begin that opens a second log, records a second started line or marks a second /aide run for one conversation.
     - A session marked closed without the user's yes, while it still runs or because it went quiet, the caller ending its own session, or an end that deletes any record or project file.
-    - A report that waits on, fails or changes the pipeline because recording failed or no page was reachable, or a report recorded under a session other than the caller's.
-    - A report from a closed session refused, or recorded while its session is left closed. An orchestration begin that opens a second log, records a second started line or marks a second /aide run for one conversation.
+    - A report that waits on, fails, is refused or changes the pipeline because recording failed, no page was reachable, the board could not be read, its session was closed or a task warning applied, a closed session's report that leaves it closed, or a report recorded under a session other than the caller's.
+    - Work reported while the board shows no task in progress, or a pipeline finished while tasks are in progress, whose reply carries no warning or omits a task in progress. A warning judged from anything but the project's board as the observer page reads it, such as the session's own task reports, a warning given when the board could not be read, or other reports made to carry task slugs.
     - A session tool that starts or restarts the observer or any other process, or a reply that says the page runs when it does not.
 ---
 
@@ -35,6 +34,8 @@ outcomes:
 These tools are the agent's only way into the session guard, and the agent is the party least able to keep a rule: it forgets, retries, and reads a warning as a suggestion or a refusal as a failure. So every rule the session depends on is enforced in a tool reply the agent cannot misread, and the one decision that needs the user, marking another session closed, goes to the user through the agent.
 
 Each tool runs inside the calling session's own server, which knows the conversation it serves but sees other sessions only through the records on disk. A conversation the user resumes after exiting or archiving arrives in a fresh server, yet it is the same session: it already started, and the records show it closed until it acts again. Where AIDE's hooks run, the conversation's log already exists before the agent's first call, opened by its session-start hook whether or not /aide is typed.
+
+Board tracking is the rule the agent loses first. One long session ran five pipelines across six compactions and recorded two board moves, both at its start; finished tasks stayed in Backlog or Todo and some work never had a task. The rule lived only in prose that compaction dropped. One pipeline can serve several tasks, so its end does not say which is done. The board outlives it all: with one open session per project, each task in progress there is this work's, whoever moved it, and a new session finds it as left.
 
 ## Strategy
 
@@ -50,13 +51,15 @@ Each tool runs inside the calling session's own server, which knows the conversa
 
 **The tools look at the page and never start it.** Begin and report replies give the link and whether the page answers, probed briefly, never claiming it runs when it does not. Starting and restarting the page belongs to the hooks, so no reply ever waits on a launch and a page that cannot start gates nothing. A check that cannot read the records answers with its own error, never as a page problem.
 
+**Task warnings ride the report reply, read from the project's board.** Read as the observer page reads it, a move counts however it was made. A phase start, pipeline finish or commit with no task in progress tells the agent to move one there or ask the user for one; a finish lists each task in progress and asks whether its work is done. A reply outlives compaction; prose did not. The warning never refuses or delays, an unreadable board warns of nothing, and task reports are history only.
+
 ## Good examples
 
 **Held, then clean, with one begin.** A new session's orchestration begin replies HALT naming a session quiet for 40 minutes, maybe stuck, in the Build phase, and says this session is started. The user checks it is gone and says yes; the agent ends it, and its next report comes back clean.
 
-**A resumed session's first report.** A conversation archived on Monday is resumed on Thursday; its first prompt reopens it, its first report is recorded, and the check finds a Tuesday session still open, so the reply is HALT naming it. Nothing about Thursday being later decides anything; the user closes one of the two.
-
 **No page, no problem.** Every observer port is taken. The begin reply gives the verdict and says the page is not running; each report says it was not received; work goes on.
+
+**Two tasks, one pipeline, after a compaction.** Late in a long session the agent starts a phase while the board shows nothing in progress; the phase is recorded and checked as usual, and the reply tells it to move an existing task to In Progress or ask the user to create one. The user drags two tasks there by hand. At the pipeline's finish the reply lists both and asks whether each is done; the user says one is, and the agent moves it.
 
 ## Bad examples
 
@@ -64,7 +67,7 @@ Each tool runs inside the calling session's own server, which knows the conversa
 
 **A soft halt.** Orchestration begin answers with a warning that another session may be active and no state; the agent reads it as advisory and starts planning in a project another session is building in.
 
-**A report that launches the page.** A report finds no page, launches one and waits for it, so every report stalls while the port is held and the page becomes a gate.
+**The pipeline as the task, the session's reports as the board.** The tool treats a pipeline's finish as its task done, so a pipeline that served three tasks moves one and the other two sit in progress unwarned; or it judges from the session's own task reports, so a task the user dragged to In Progress is missing from the finish's list, and a project with no board configured is told at every phase that no task is in progress.
 
 ## References
 
@@ -72,6 +75,7 @@ Each tool runs inside the calling session's own server, which knows the conversa
 - User answers that any open Claude session in the project halts, reported or not, relayed by the orchestrator (2026-11-25) -- the halt names a host id for an unreported session
 - Verified behaviour that a resumed conversation keeps its host conversation id but arrives in a fresh server, relayed by the orchestrator (2026-11-26) -- the second Context paragraph and decision 4
 - User decision that the server reads its caller's conversation from its own environment, relayed by the orchestrator (2026-12-05) -- decision 4
-- User decision on the session model (start called once, HALT only informs and is re-checked on every report, any activity reopens, closing on the user's yes only after checking the session is gone, the hooks start the page, no stop and no newer rule), relayed by the orchestrator (2026-12-05) -- decisions 1, 3, 5 and 6, all three good examples and the first and third bad examples
-- User decision that every conversation gets a log from its hooks, /aide or not, the start call continuing that log and every report repairing a lost reopening, relayed by the orchestrator (2026-12-06, #174) -- decisions 1 and 3, the second Context paragraph and the second good example
-- User decisions of 2026-12-06 (#177, #178, #179, with #175 and the 2026-12-06 hook probe): /aide calls orchestration begin once per session, writing one /aide-run mark with project root and kanban tag only; the server finds its Claude process from its parent chain and /clear joins the same log by that process id, relayed by the orchestrator -- decisions 1, 3, 4 and 6, the first and third good examples and the first two bad examples
+- User decision on the session model (start called once, HALT only informs and is re-checked on every report, any activity reopens, closing on the user's yes only after checking the session is gone, the hooks start the page, no stop and no newer rule), relayed by the orchestrator (2026-12-05) -- decisions 1, 3, 5 and 6, the first two good examples and the first bad example
+- User decision that every conversation gets a log from its hooks, /aide or not, the start call continuing that log and every report repairing a lost reopening, relayed by the orchestrator (2026-12-06, #174) -- decisions 1 and 3 and the second Context paragraph
+- User decisions of 2026-12-06 (#177, #178, #179, with #175 and the 2026-12-06 hook probe): /aide calls orchestration begin once per session, writing one /aide-run mark with project root and kanban tag only; the server finds its Claude process from its parent chain and /clear joins the same log by that process id, relayed by the orchestrator -- decisions 1, 3, 4 and 6, the first two good examples and the first two bad examples
+- User decision of 2026-12-10 on task tracking (the streamdeck-spotify session of five pipelines, six compactions and two board moves; one open session per project makes its kanban board, read as the observer page reads it, the truth on task state; warnings when no task is in progress and at a pipeline finish with tasks in progress; none on an unreadable board; task reports kept as history only), relayed by the orchestrator -- the third Context paragraph, decision 7, the third good example and the third bad example

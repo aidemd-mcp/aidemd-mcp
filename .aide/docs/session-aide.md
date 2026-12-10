@@ -44,15 +44,19 @@ Where the work is right now. What was just done, what was paused, what is
 blocking forward motion, and the commit/publish state. One short paragraph
 per pipeline stage if multiple are in flight (e.g. Stage 1 frontmatter
 complete; Stage 3 body synthesis complete; Stage 4 plan paused mid-review).
-Name the task in progress by slug.
+Name every task in progress by slug: several can be open at once, and one
+pipeline can serve more than one task.
 
 ## Kanban
 
 The tasks on the project's kanban board that this work touches, in work
 order. One line per task, linked by slug (the stable link; the kanban skill
-finds the task in whatever column it sits):
+finds the task wherever it sits), with its status: backlog, todo,
+in-progress, in-review, done or archived. A status is the task's own,
+whatever its sprint. Each task moves on its own, when its own work lands,
+not when a pipeline ends:
 
-- `<task-slug>` (<column>) — <what the task covers>
+- `<task-slug>` (<status>) — <what the task covers>
 
 ## The architectural intent (what the specs say after the rewrite)
 
@@ -153,7 +157,7 @@ An empty section is valid at any time. A section stays empty until there is some
 
 - **Always present.** The file exists in every AIDE project from install on. Nothing waits on a task, a feature or a pipeline stage before writing it; the first piece of work recorded goes straight into it.
 - **One file per project, not per module.** `session.aide` lives at `.aide/session.aide` and ONLY there. Per-module pipeline state lives in `brief.aide`, `plan.aide`, and `todo.aide`. This file is the project-wide tracker.
-- **Links the board when there is a task.** Every task tied to the work appears in `## Kanban` by slug with its column, and every item in `## Where this cycle stopped` that has a task names its slug. `## Kanban` may be empty: work with no task is still recorded, never held back until a task exists. The `/aide` orchestrator checks the board at boot and reads these links.
+- **Links the board when there is a task.** Every task tied to the work appears in `## Kanban` by slug with its status (a line written with a column name, such as "In Review", reads as that status), and every item in `## Where this cycle stopped` that has a task names its slug. `## Kanban` may be empty: work with no task is still recorded, never held back until a task exists. The `/aide` orchestrator checks the board at boot and reads these links.
 - **The full session record, not just an index.** What was done, every decision, what is validated and what comes next live here, in full. Stashing progress into the task through the kanban skill still happens alongside, but `session.aide` never defers to a stash — a fresh agent reading only this file knows where everything stands.
 - **Replaces `handoff.aide`.** Pre-doctrine projects may still have a `.aide/handoff.aide` file — under the new doctrine that file is renamed to `.aide/session.aide` and integrated into the pipeline's resume protocol. Do not maintain both.
 - **Numbered architectural decisions are stable references.** When a plan or brief says "see session decision #21," that number must keep meaning the same thing across edits. Removing a decision leaves a gap; new decisions append.
@@ -170,7 +174,7 @@ An empty section is valid at any time. A section stays empty until there is some
 1. **Created empty** by `aide_scaffold type=session`, which writes the [placeholder](#placeholder) and never overwrites. `aide_init` directs the agent to call it when AIDE is installed; in a project that lacks the file, the `/aide` boot calls it before any other work. Nothing else creates it, and nothing waits for it to be filled.
 2. **Read at boot** by the `/aide` orchestrator on every invocation if the file exists. The orchestrator's resume protocol consults `## Where this cycle stopped` first, then `## The architectural intent` for the settled-decisions list. The file alone is enough to resume.
 3. **Kept up to date as the agent works.** Every write after the placeholder is an update, the first one included. The `aide-spec-writer` agent updates it on orchestrator demand whenever anything changes what it says, not only at pipeline milestones: a stage starts, completes or pauses for review; a decision is settled or an invariant added; a task is created, moved or finished; a release ships; or work outside the pipeline (a direct prose edit, a fix, a config or environment change) changes the state or the next step. The orchestrator never ends a turn or a session with the file behind. The orchestrator's delegation prompt names what changed and supplies the new content; the spec-writer applies the update — appending decisions at the next stable number, rewriting the `## Where this cycle stopped` section and the `## Kanban` links, moving finished work into `### What's already done and validated`, cutting superseded prose. The spec-writer never invents content and never refuses for missing content; it transcribes what the orchestrator describes and leaves the rest as it is.
-4. **Rewritten, never deleted,** when a feature closes. The closing handoff records the finished tasks in `## Kanban` and rewrites `## State summary` and `## Where this cycle stopped` around the next task on the board; decisions and invariants that no longer span live work are cut.
+4. **Rewritten, never deleted,** whenever a task closes. The handoff records the finished task's status in `## Kanban` and rewrites `## State summary` and `## Where this cycle stopped` around the tasks still open, or the next task on the board when none is; decisions and invariants that no longer span live work are cut.
 
 ## Placement
 
