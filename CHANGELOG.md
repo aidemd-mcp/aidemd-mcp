@@ -6,6 +6,8 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-11
+
 ### Changed
 
 - Kanban boards follow brain-md's board contract (`@aidemd-mcp/brain-md-contract` 0.2.0). Each project keeps its tasks in one `tasks/` folder, and a task's `status` (`backlog`, `todo`, `in-progress`, `in-review`, `done` or `archived`) is its state, so no change of state moves a file. A task's status is independent of its sprint, any number of sprints may be active, and sprints move planned → active → closed (`closedAt`) → archived (`archivedAt`), with a planned sprint that never ran archived directly. The `blocked-by` key is now `blockedBy`. The two-active-sprints and outside-sprint cleanup rules are gone. The bundled kanban index and guides, the `kanban` skill and the `kanban-maintainer` agent teach the new form, and Close Sprint can archive a sprint. The observer's Board, Backlog, Epics and Roadmap tabs still read the old folders, so they show a converted board as empty; the board views move to aidemd-supervisor.
