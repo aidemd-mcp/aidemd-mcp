@@ -8,6 +8,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ### Changed
 
+- `aide_session_event`'s `task` report takes the actions `begin`, `plan`, `move` and `archive`. A `move` must name the task's status (`backlog`, `todo`, `in-progress`, `in-review`, `done` or `archived`), whatever its sprint; no other action carries one, and the free-text `column` is gone. The `aide-observer` skill reports each task as its own work changes, and the orchestrator tracks tasks rather than pipelines: one pipeline can serve several tasks, and each moves when its own work lands. Session history reads "Began task", "Planned task", "Moved task … → In Review" and "Archived task". Task lines recorded by earlier versions (`picked`, `moved`) no longer show in history: they are skipped like any line the reader does not know, and nothing else in the log is affected.
 - `session.aide` tracks several open tasks at once: the state summary names every task in progress, each `## Kanban` line carries the task's status (backlog, todo, in-progress, in-review, done or archived) instead of a board column, and the record is rewritten whenever a task closes, not only when a feature does. A line still written with a column name reads as that status, so existing files need no change.
 
 ### Fixed

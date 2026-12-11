@@ -6,7 +6,7 @@
  * (brief commitment #95).
  */
 
-/** Longest accepted label: names, slugs, agent, module, gate, column, result, version. */
+/** Longest accepted label: names, slugs, agent, module, gate, result, version. */
 export const LABEL_MAX = 200;
 /** Longest accepted path. */
 export const PATH_MAX = 1024;

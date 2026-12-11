@@ -23,7 +23,9 @@ import { SESSION_ID_PATTERN } from "@/util/runtimePaths/shared/isSessionId/index
  *
  * A new kind does not bump the version: an older reader skips a kind it does
  * not know on its own, and every other line must stay readable to it. Only a
- * changed shape of an existing kind bumps `SCHEMA_VERSION`. `folder_moved` is
+ * changed shape of an existing kind bumps `SCHEMA_VERSION`; the one exception
+ * is the task kind's rename, explained at `SCHEMA_VERSION` (brief commitment 7).
+ * `folder_moved` is
  * such a kind, and it is stored only: a finished move records it through
  * `movedInputSchema`, and `inputSchema` never accepts it. The guard's eight
  * stored-only kinds (`orchestration_began`, `started`, `closed`, `reopened`,
@@ -36,8 +38,29 @@ import { SESSION_ID_PATTERN } from "@/util/runtimePaths/shared/isSessionId/index
  * can use them without loading this file.
  */
 
-/** Version stamped on every new event; bump when the stored shape changes. */
+/**
+ * Version stamped on every new event; bump when the stored shape changes. The
+ * task kind's rename (`picked` / `moved` with a `column` became `begin` /
+ * `plan` / `move` / `archive` with a `status`) is the one exception and does
+ * not bump it: an envelope at 3 would fail the `v` literal in both directions
+ * and hide whole sessions, while at 2 an older reader skips only the new-action
+ * task lines and this reader skips only the old ones, each alone, like any line
+ * it does not know. Old task lines are never converted and the log is never
+ * rewritten.
+ */
 export const SCHEMA_VERSION = 2;
+
+/** The actions a task report names: taking a task up, writing its plan, moving it, archiving it. */
+export const TASK_ACTIONS = ["begin", "plan", "move", "archive"] as const;
+
+/** The places a task move can name, in board order. */
+export const TASK_STATUSES = ["backlog", "todo", "in-progress", "in-review", "done", "archived"] as const;
+
+/** One action of a task report. */
+export type TaskAction = (typeof TASK_ACTIONS)[number];
+
+/** One status a task move names. */
+export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 const label = z.string().min(1).max(LABEL_MAX);
 const path = z.string().min(1).max(PATH_MAX);
@@ -76,8 +99,8 @@ const task = {
 	kind: z.literal("task"),
 	slug: label,
 	title: label.optional(),
-	action: z.enum(["picked", "moved"]),
-	column: label.optional(),
+	action: z.enum(TASK_ACTIONS),
+	status: z.enum(TASK_STATUSES).optional(),
 };
 const pipelineStarted = {
 	kind: z.literal("pipeline_started"),
@@ -262,10 +285,24 @@ const envelope = {
 	pid: z.number().int().min(1),
 };
 
+/** A task move must name where the task went. */
+function movesWithStatus(event: { action: TaskAction; status?: TaskStatus }): boolean {
+	return event.action !== "move" || event.status !== undefined;
+}
+
+/** Only a task move carries a status. */
+function statusOnlyOnMove(event: { action: TaskAction; status?: TaskStatus }): boolean {
+	return event.action === "move" || event.status === undefined;
+}
+
 /** Agent-supplied input: one strict object per kind, no envelope field accepted. */
 export const inputSchema = z.discriminatedUnion("kind", [
 	z.object(prompt).strict(),
-	z.object(task).strict(),
+	z
+		.object(task)
+		.strict()
+		.refine(movesWithStatus, { message: "a task move must name its status" })
+		.refine(statusOnlyOnMove, { message: "only a task move names a status" }),
 	z.object(pipelineStarted).strict(),
 	z.object(pipelineFinished).strict(),
 	z.object(phaseSkipped).strict(),
@@ -297,7 +334,11 @@ export const movedInputSchema = z.object(folderMoved).strict();
 export const schema = z
 	.discriminatedUnion("kind", [
 		z.object({ ...envelope, ...prompt }).strict(),
-		z.object({ ...envelope, ...task }).strict(),
+		z
+			.object({ ...envelope, ...task })
+			.strict()
+			.refine(movesWithStatus, { message: "a task move must name its status" })
+			.refine(statusOnlyOnMove, { message: "only a task move names a status" }),
 		z.object({ ...envelope, ...pipelineStarted }).strict(),
 		z.object({ ...envelope, ...pipelineFinished }).strict(),
 		z.object({ ...envelope, ...phaseSkipped }).strict(),

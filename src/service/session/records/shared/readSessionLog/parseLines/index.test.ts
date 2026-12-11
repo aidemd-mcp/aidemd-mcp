@@ -64,6 +64,64 @@ describe("parseLines", () => {
 		expect(result.skippedLines).toBe(1);
 	});
 
+	describe("old task lines", () => {
+		/** An old task line, written as raw JSON on purpose: no typed fixture can build one any more. */
+		function rawOldTask(seq: number, v: 1 | 2, action: "picked" | "moved", column: string): string {
+			return JSON.stringify({
+				v,
+				ts: "2026-11-22T09:00:00.000Z",
+				sessionId: SESSION_ID,
+				seq,
+				pid: 4242,
+				kind: "task",
+				slug: "a-task",
+				action,
+				column,
+			});
+		}
+
+		const prompt = (seq: number) => makeEvent({ v: 2, seq, kind: "prompt", text: "go", version: undefined });
+		const begin = (seq: number) => makeEvent({ v: 2, seq, kind: "task", slug: "a-task", action: "begin", version: undefined });
+		const move = (seq: number) =>
+			makeEvent({ v: 2, seq, kind: "task", slug: "a-task", action: "move", status: "done", version: undefined });
+
+		it("skips a picked and a moved line alone, keeping the prompt, the begin and the move in seq order", () => {
+			const content = [
+				JSON.stringify(prompt(1)),
+				rawOldTask(2, 2, "picked", "In Progress"),
+				JSON.stringify(begin(3)),
+				rawOldTask(4, 1, "moved", "In Review"),
+				JSON.stringify(move(5)),
+			].join("\n");
+
+			const result = parseLines({ content, sessionId: SESSION_ID });
+
+			expect(result.events).toEqual([prompt(1), begin(3), move(5)]);
+			expect(result.events.map((event) => event.seq)).toEqual([1, 3, 5]);
+			expect(result.skippedLines).toBe(2);
+		});
+
+		it("yields every later line when the first line of the file is a picked line", () => {
+			const content = [rawOldTask(1, 2, "picked", "In Progress"), JSON.stringify(prompt(2)), JSON.stringify(begin(3))].join("\n");
+
+			const result = parseLines({ content, sessionId: SESSION_ID });
+
+			expect(result.events).toEqual([prompt(2), begin(3)]);
+			expect(result.skippedLines).toBe(1);
+		});
+
+		it("skips a task line that breaks the new rules alone, keeping the lines around it", () => {
+			const badMove = { ...move(2), status: undefined };
+			const badBegin = { ...begin(3), status: "done" };
+			const content = [JSON.stringify(prompt(1)), JSON.stringify(badMove), JSON.stringify(badBegin), JSON.stringify(move(4))].join("\n");
+
+			const result = parseLines({ content, sessionId: SESSION_ID });
+
+			expect(result.events).toEqual([prompt(1), move(4)]);
+			expect(result.skippedLines).toBe(2);
+		});
+	});
+
 	it("ignores blank lines and a trailing newline without counting them", () => {
 		const events = [makeEvent({ seq: 1 }), makeEvent({ seq: 2 })];
 		const content = `\n${JSON.stringify(events[0])}\n   \n\t\n${JSON.stringify(events[1])}\n\n`;

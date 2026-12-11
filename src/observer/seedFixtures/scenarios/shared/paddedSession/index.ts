@@ -3,9 +3,9 @@ import type { FixtureEvent, FixturePresence, FixtureSession } from "@/observer/s
 
 /**
  * One session of the handoff's session lists (`mk(...)`): it starts `startAgoMin` minutes ago, holds
- * `events` events and picked `task`. Without `workEvents` it ends `durationSec` seconds after it started (required then); with
+ * `events` events and began `task`. Without `workEvents` it ends `durationSec` seconds after it started (required then); with
  * them, its padding stops at the first of them and they close the session. Real events are the session start,
- * the task it picked, then `workEvents` (offsets already in minutes before now, in time order); the rest are
+ * the task it began, then `workEvents` (offsets already in minutes before now, in time order); the rest are
  * `prompt` events spread evenly between the task and the end of the padding, to meet the count, the last of
  * them at the end of that span. When there are `workEvents`, a `pipeline_started` for the task's slug follows the
  * task (it counts toward `events`), so the work events' pipeline has a start; `workEvents` name that pipeline.
@@ -44,7 +44,7 @@ export default function paddedSession({
 		...(pid === "dead" ? { closedHow: "end_hook" as const } : {}),
 		events: [
 			{ offsetMin: at(0), kind: "orchestration_began" },
-			{ offsetMin: at(taskAt), kind: "task", slug: task.slug, title: task.title, action: "picked", column: "In Progress" },
+			{ offsetMin: at(taskAt), kind: "task", slug: task.slug, title: task.title, action: "begin" },
 			...(firstPhase !== undefined && "phase" in firstPhase
 				? [{ offsetMin: at(taskAt + step / 4), kind: "pipeline_started" as const, pipeline: task.slug, phase: firstPhase.phase }]
 				: []),

@@ -18,7 +18,7 @@ As each action happens: every user message, task changes, pipeline phases, appro
 | Kind | Fields |
 |---|---|
 | `prompt` | `text`: the user's message in full. |
-| `task` | `slug`, `action` (`picked` or `moved`), `title?`, `column?` |
+| `task` | `slug`, `action` (`begin`, `plan`, `move` or `archive`), `title?`, `status` (on a `move` only, and required there: `backlog`, `todo`, `in-progress`, `in-review`, `done` or `archived`) |
 | `pipeline_started` | `pipeline`, `phase` it starts or resumes at |
 | `pipeline_finished` | `pipeline`, `result` (`completed` or `abandoned`) |
 | `phase_skipped` | `pipeline`, `phase`, `reason` |
@@ -32,6 +32,8 @@ As each action happens: every user message, task changes, pipeline phases, appro
 | `commit` | `sha`, `message?` |
 | `release` | `version` |
 | `error` | `message`, `agent?`, `module?` |
+
+A task report records what the session did with one task: `begin` when work on it starts (also one already In Progress), `plan` when its plan is written or approved, `move` for every status change whatever the task's sprint, `archive` when it is archived. One pipeline can serve several tasks, so each task is reported on its own, when its own work changes. Task reports are the session's history; they decide nothing else. A `move` without a status, a status on any other action, or any other action is refused as invalid.
 
 A pipeline is one feature flow, named by its kanban task's slug. Phases are spec, research, synthesize, structure, plan, build, qa, fix, align, refactor and cleanup.
 

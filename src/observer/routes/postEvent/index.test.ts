@@ -152,6 +152,35 @@ describe("postEvent", () => {
 	});
 
 	it.each([
+		["a begin", { action: "begin" }],
+		["a move to in-review", { action: "move", status: "in-review" }],
+	])("accepts a posted task %s and hands it on unchanged", async (_label, fields) => {
+		const task = { v: 2, ts: "2026-01-01T00:00:03.000Z", sessionId: "s1", seq: 3, pid: 4242, kind: "task", slug: "fix-login", title: "Fix login", ...fields };
+		const { ctx, order } = makeContext({ outcome: "added" });
+		const result = await post({ ctx, order, body: JSON.stringify(task) });
+		expect(result).toEqual({ status: 200, body: { data: { outcome: "accepted" } } });
+		expect(ctx.hub.broadcast).toHaveBeenCalledTimes(1);
+		expect(ctx.hub.broadcast).toHaveBeenCalledWith({ name: "aide-event", data: { projectKey: KEY, event: task }, projectKey: KEY });
+		expect(ctx.store.accept).toHaveBeenCalledWith({ event: task, projectKey: KEY });
+	});
+
+	it.each([
+		["an old picked post", { action: "picked", column: "In Progress" }],
+		["an old moved post", { action: "moved", column: "In Review" }],
+		["a move with no status", { action: "move" }],
+		["a begin with a status", { action: "begin", status: "in-progress" }],
+	])("answers 400 for %s and streams nothing", async (_label, fields) => {
+		const task = { v: 2, ts: "2026-01-01T00:00:03.000Z", sessionId: "s1", seq: 3, pid: 4242, kind: "task", slug: "fix-login", title: "Fix login", ...fields };
+		const { ctx, order } = makeContext({ outcome: "added" });
+		const result = await post({ ctx, order, body: JSON.stringify(task) });
+		expect(result.status).toBe(400);
+		expect(typeof (result.body.error as { details: string }).details).toBe("string");
+		expect(ctx.store.accept).not.toHaveBeenCalled();
+		expect(ctx.hub.broadcast).not.toHaveBeenCalled();
+		expect(ctx.statusPusher.push).not.toHaveBeenCalled();
+	});
+
+	it.each([
 		["a missing project header", null],
 		["a path-like project key", "../x"],
 		["a key without the hash suffix", "project"],

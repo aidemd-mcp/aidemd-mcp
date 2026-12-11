@@ -62,8 +62,10 @@ Report each action through `aide_session_event` as it happens. Every reply carri
 | When | Report |
 |---|---|
 | The user sends a message | `prompt` with the message in full |
-| The session takes up a task — at boot or later, including one already In Progress that nothing moves | `task` with its slug, `picked`, and the column it is in |
-| A task is moved on the board | `task` with its slug, `moved`, and the column it moved to |
+| Work on a task starts — at boot or later, including one already In Progress that nothing moves | `task` with its slug and `begin` |
+| A task's plan is written or approved | `task` with its slug and `plan` |
+| A task changes status on the board, whatever its sprint | `task` with its slug, `move`, and the status it moved to: `backlog`, `todo`, `in-progress`, `in-review`, `done` or `archived` |
+| A task is archived | `task` with its slug and `archive` |
 | A feature pipeline starts or resumes | `pipeline_started` with the pipeline and the phase it starts at |
 | A phase is passed over — the flow starts later than spec ("just plan it"), research or synthesize is skipped by routing, QA passes with no fix loop, or any other stage is not run | `phase_skipped` with the pipeline, the phase and a short reason |
 | Before you delegate to a pipeline agent | `phase_started` with the pipeline, the phase, the agent's name and the module |

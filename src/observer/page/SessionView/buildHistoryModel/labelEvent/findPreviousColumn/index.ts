@@ -1,3 +1,4 @@
+import TASK_STATUS_LABELS from "@/service/observer/status/shared/taskStatusLabels/index.js";
 import type { ObserverEvent } from "@/types/index.js";
 
 type TaskEvent = Extract<ObserverEvent, { kind: "task" }>;
@@ -9,16 +10,15 @@ function isEarlier({ candidate, event }: { candidate: ObserverEvent; event: Obse
 }
 
 /**
- * The column an earlier `task` event of the project reported for the same slug: the column the
- * task was in before this event. Null when no earlier event named one, so the row then shows only
- * where the task went.
+ * The status an earlier move of the same task named, as its label: where the task was before this
+ * event. Null when no earlier event named one, so the row then shows only where the task went.
  */
 export default function findPreviousColumn({ event, events }: { event: TaskEvent; events: ObserverEvent[] }): string | null {
 	let newest: TaskEvent | null = null;
 	for (const candidate of events) {
-		if (candidate.kind !== "task" || candidate.slug !== event.slug || candidate.column === undefined) continue;
+		if (candidate.kind !== "task" || candidate.slug !== event.slug || candidate.status === undefined) continue;
 		if (!isEarlier({ candidate, event })) continue;
 		if (newest === null || isEarlier({ candidate: newest, event: candidate })) newest = candidate;
 	}
-	return newest?.column ?? null;
+	return newest?.status === undefined ? null : TASK_STATUS_LABELS[newest.status];
 }

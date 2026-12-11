@@ -2,6 +2,7 @@ import type { ObserverEvent } from "@/types/index.js";
 import type { SessionRef } from "@/service/session/types/index.js";
 import type { HistoryRow } from "../../types/index.js";
 import PHASE_LABELS from "../../shared/phaseLabels/index.js";
+import TASK_STATUS_LABELS from "../../shared/taskStatusLabels/index.js";
 import baseName from "@/util/baseName/index.js";
 import firstLine from "@/util/firstLine/index.js";
 import formatDuration from "../formatDuration/index.js";
@@ -70,9 +71,12 @@ export default function labelEvent({
 			return { label: `You: "${firstLine({ text: event.text, ellipsis: true })}"`, detail: { text: event.text } };
 		case "task": {
 			const name = event.title ?? event.slug;
-			if (event.action === "picked") return { label: `Task picked: ${name}`, detail: { slug: event.slug } };
-			const column = event.column ? ` → ${event.column}` : "";
-			return { label: `Task: ${name}${column}`, detail: { slug: event.slug } };
+			const detail = { slug: event.slug };
+			if (event.action === "begin") return { label: `Began task: ${name}`, detail };
+			if (event.action === "plan") return { label: `Planned task: ${name}`, detail };
+			if (event.action === "archive") return { label: `Archived task: ${name}`, detail };
+			if (event.status === undefined) return { label: `Moved task: ${name}`, detail };
+			return { label: `Moved task: ${name} → ${TASK_STATUS_LABELS[event.status]}`, detail };
 		}
 		case "pipeline_started":
 			return { label: `Pipeline ${event.pipeline} started at ${PHASE_LABELS[event.phase]}` };

@@ -156,7 +156,7 @@ describe("buildEventDrawer", () => {
 	});
 
 	it("is null for events the history opens as something else", () => {
-		const events = [makeEvent({ seq: 1, ts: T("55"), kind: "task", slug: "s", action: "picked" })];
+		const events = [makeEvent({ seq: 1, ts: T("55"), kind: "task", slug: "s", action: "begin" })];
 		expect(drawerOf({ events, seq: 1 })).toBeNull();
 	});
 

@@ -10,11 +10,11 @@ function moduleOf(path: string): FixtureModule {
 	return { path, desc: "The module this project's current work is on", alignment: "aligned" };
 }
 
-/** One board task per task a session picked: In Progress while its session's process is alive, else Done, in the active sprint. */
+/** One board task per task a session began: In Progress while its session's process is alive, else Done, in the active sprint. */
 function sessionTasks(sessions: FixtureSession[]): FixtureTask[] {
 	return sessions.flatMap(({ pid, events }) =>
 		events.flatMap((event) =>
-			event.kind === "task" && event.action === "picked"
+			event.kind === "task" && event.action === "begin"
 				? [task({ column: pid === "live" ? "in-progress" : "done", slug: event.slug, title: event.title ?? event.slug, priority: "p2", type: "feature", sprint: SPRINT_NAMES.current })]
 				: [],
 		),
@@ -24,7 +24,7 @@ function sessionTasks(sessions: FixtureSession[]): FixtureTask[] {
 /**
  * A minimal installed project for a Home scenario set: the root intent spec, the one module its work names
  * (when `module` is given; with `waiting` its `plan.aide` is `proposed`, the file the open approval gate
- * names), a board under its kanban tag holding the task each session picked, and the given sessions.
+ * names), a board under its kanban tag holding the task each session began, and the given sessions.
  */
 export default function homeProject({
 	folderName,

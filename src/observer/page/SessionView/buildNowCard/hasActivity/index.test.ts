@@ -20,7 +20,7 @@ function event(kind: "orchestration_began" | "started" | "closed" | "halted" | "
 		case "phase_started":
 			return { ...base, kind, pipeline: "p", phase: "spec", agent: "a", module: "m" };
 		case "task":
-			return { ...base, kind, slug: "t", action: "picked" };
+			return { ...base, kind, slug: "t", action: "begin" };
 		case "file_written":
 			return { ...base, kind, path: "a.ts", action: "created" };
 		case "commit":

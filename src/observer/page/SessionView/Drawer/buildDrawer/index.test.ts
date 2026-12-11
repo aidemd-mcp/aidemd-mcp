@@ -81,7 +81,7 @@ describe("buildDrawer", () => {
 		it("is linked by a task event of the followed session, with the session's start worded as `<day> HH:MM`", () => {
 			const events = [
 				makeEvent({ seq: 1, ts: EARLIER, kind: "orchestration_began" }),
-				makeEvent({ seq: 2, ts: EARLIER, kind: "task", slug: "fix-it", action: "picked" }),
+				makeEvent({ seq: 2, ts: EARLIER, kind: "task", slug: "fix-it", action: "begin" }),
 			];
 			const drawer = buildDrawer({ item: { kind: "task", slug: "fix-it" }, source, context: makeContext({ events }) });
 			expect(drawer.blocks.at(-1)).toMatchObject({ heading: "Linked", rows: [{ key: "Session", value: expect.stringMatching(/^.+ \d\d:\d\d \(this session\)$/) }] });
@@ -107,7 +107,7 @@ describe("buildDrawer", () => {
 	});
 
 	it("tells in the drawer that an event is no longer held, and likewise one the history never opens as an event", () => {
-		const events = [makeEvent({ seq: 1, ts: "2026-11-23T14:00:00.000Z", kind: "task", slug: "s", action: "picked" })];
+		const events = [makeEvent({ seq: 1, ts: "2026-11-23T14:00:00.000Z", kind: "task", slug: "s", action: "begin" })];
 		const context = makeContext({ events });
 		for (const seq of [1, 99]) {
 			expect(buildDrawer({ item: { kind: "event", sessionId: "s1", seq }, source: NONE, context })).toMatchObject({

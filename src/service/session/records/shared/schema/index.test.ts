@@ -6,6 +6,7 @@ import {
 	movedInputSchema,
 	schema,
 	SCHEMA_VERSION,
+	TASK_STATUSES,
 	type ObserverEvent,
 } from "@/service/session/records/shared/schema/index.js";
 
@@ -20,7 +21,7 @@ const ENVELOPE = {
 /** Minimal valid agent input per kind. */
 const MINIMAL: Record<string, Record<string, unknown>> = {
 	prompt: { kind: "prompt", text: "do the thing" },
-	task: { kind: "task", slug: "a-task", action: "picked" },
+	task: { kind: "task", slug: "a-task", action: "begin" },
 	pipeline_started: { kind: "pipeline_started", pipeline: "a-task", phase: "spec" },
 	pipeline_finished: { kind: "pipeline_finished", pipeline: "a-task", result: "completed" },
 	phase_skipped: { kind: "phase_skipped", pipeline: "a-task", phase: "research", reason: "routing" },
@@ -402,6 +403,93 @@ describe("shared/schema: the guard's stored-only kinds", () => {
 
 		it("adds no key the agent did not send", () => {
 			expect(Object.keys(beginInputSchema.parse({ kanbanTag: "t" }))).toEqual(["kanbanTag"]);
+		});
+	});
+});
+
+describe("shared/schema: the task kind", () => {
+	const MOVE = { kind: "task", slug: "a-task", action: "move", status: "done" };
+
+	/** The messages of every issue a failed parse reports. */
+	function issueMessages(result: { success: boolean; error?: { issues: Array<{ message: string }> } }): string[] {
+		return result.error?.issues.map((issue) => issue.message) ?? [];
+	}
+
+	describe("inputSchema", () => {
+		it.each(["begin", "plan", "archive"])("accepts %s with and without a title", (action) => {
+			expect(inputSchema.safeParse({ kind: "task", slug: "a-task", action }).success).toBe(true);
+			expect(inputSchema.safeParse({ kind: "task", slug: "a-task", action, title: "A task" }).success).toBe(true);
+		});
+
+		it.each([...TASK_STATUSES])("accepts a move to %s", (status) => {
+			expect(inputSchema.safeParse({ ...MOVE, status }).success).toBe(true);
+		});
+
+		it("refuses a move with no status, naming the rule", () => {
+			const { status: _status, ...bare } = MOVE;
+			const result = inputSchema.safeParse(bare);
+			expect(result.success).toBe(false);
+			expect(issueMessages(result)).toContain("a task move must name its status");
+		});
+
+		it.each(["begin", "plan", "archive"])("refuses a status on %s, naming the rule", (action) => {
+			const result = inputSchema.safeParse({ kind: "task", slug: "a-task", action, status: "done" });
+			expect(result.success).toBe(false);
+			expect(issueMessages(result)).toContain("only a task move names a status");
+		});
+
+		it.each([
+			["a column on a begin", { kind: "task", slug: "a-task", action: "begin", column: "In Progress" }],
+			["a column on a move", { ...MOVE, column: "In Progress" }],
+			["the old action picked", { kind: "task", slug: "a-task", action: "picked" }],
+			["the old action moved", { kind: "task", slug: "a-task", action: "moved", column: "In Review" }],
+			["a status outside the six", { ...MOVE, status: "blocked" }],
+		])("refuses %s", (_name, input) => {
+			expect(inputSchema.safeParse(input).success).toBe(false);
+		});
+
+		it("keeps a kind on every option, so the registered kind enum can be built from them", () => {
+			for (const option of inputSchema.options) expect(option.shape.kind.value).toEqual(expect.any(String));
+			expect(inputSchema.options.map((option) => option.shape.kind.value)).toContain("task");
+		});
+	});
+
+	describe("schema", () => {
+		it.each([1, 2])("accepts a v%i move with a status", (v) => {
+			expect(schema.safeParse({ ...ENVELOPE, v, ...MOVE }).success).toBe(true);
+		});
+
+		it("accepts a v2 begin", () => {
+			expect(schema.safeParse({ ...ENVELOPE, v: 2, kind: "task", slug: "a-task", action: "begin" }).success).toBe(true);
+		});
+
+		it("refuses a stored move with no status", () => {
+			const { status: _status, ...bare } = MOVE;
+			expect(schema.safeParse({ ...ENVELOPE, ...bare }).success).toBe(false);
+		});
+
+		it("refuses a stored begin with a status", () => {
+			expect(schema.safeParse({ ...ENVELOPE, kind: "task", slug: "a-task", action: "begin", status: "done" }).success).toBe(
+				false,
+			);
+		});
+
+		it("refuses a stored task with a column", () => {
+			expect(schema.safeParse({ ...ENVELOPE, kind: "task", slug: "a-task", action: "begin", column: "Todo" }).success).toBe(
+				false,
+			);
+		});
+
+		it.each([
+			["picked", "picked", undefined],
+			["picked with a column", "picked", "In Progress"],
+			["moved", "moved", undefined],
+			["moved with a column", "moved", "In Review"],
+		])("refuses a stored %s line on v1 and v2", (_name, action, column) => {
+			for (const v of [1, 2]) {
+				const line = { ...ENVELOPE, v, kind: "task", slug: "a-task", action, ...(column ? { column } : {}) };
+				expect(schema.safeParse(line).success).toBe(false);
+			}
 		});
 	});
 });

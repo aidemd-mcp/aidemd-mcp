@@ -10,7 +10,7 @@ import readSprint from "@/service/observer/kanban/sprint/read/index.js";
 import readTask from "@/service/observer/kanban/task/read/index.js";
 import { DAY_MS } from "@/util/timeUnits/index.js";
 import type { BoardTask, DerivedEpicStatus, EpicWithTasks } from "@/service/observer/kanban/types/index.js";
-import { beginInputSchema, inputSchema, movedInputSchema } from "@/service/session/records/shared/schema/index.js";
+import { beginInputSchema, inputSchema, movedInputSchema, TASK_ACTIONS } from "@/service/session/records/shared/schema/index.js";
 import rebuildStatus from "@/observer/rebuildStatus/index.js";
 import resolveRoot from "@/util/runtimePaths/resolveRoot/index.js";
 import seedFixtures from "@/observer/seedFixtures/index.js";
@@ -152,6 +152,19 @@ describe("scenarios catalog", () => {
 				}
 			}
 		}
+	});
+
+	it("reports task events in the current actions only, with no column, and ends the handoff's task on a move to In Review", () => {
+		for (const { id, project } of (["sessions", "home", "home-many"] as const).flatMap((set) => scenarios({ set }))) {
+			for (const event of project.sessions.flatMap((session) => session.events)) {
+				if (event.kind !== "task") continue;
+				expect(TASK_ACTIONS as readonly string[], `${id} ${event.slug}`).toContain(event.action);
+				expect(event, `${id} ${event.slug}`).not.toHaveProperty("column");
+			}
+		}
+
+		const handoffTaskEvents = scenarioOf("idle").project.sessions[0]!.events.filter((event) => event.kind === "task");
+		expect(handoffTaskEvents).toMatchObject([{ action: "begin" }, { action: "move", status: "in-review" }]);
 	});
 
 	it("gives the large scenario the handoff's 47 modules and its column totals, and the others its 14 modules", () => {

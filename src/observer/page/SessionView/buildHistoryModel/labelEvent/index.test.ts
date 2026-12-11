@@ -32,22 +32,34 @@ const HISTORY: { name: string; events: ObserverEvent[]; at: number; expected: { 
 		expected: { label: "Prompt: “Pick up the next p1 from the board and run the pipeline on it”", mono: null, meta: null },
 	},
 	{
-		name: "task picked, with the column it came from",
+		name: "task begun, after a move",
 		events: [
-			event({ kind: "task", seq: 3, slug: "aide-score-misaligned-rank", action: "moved", column: "Todo", ts: at("13:00:00") }),
-			event({ kind: "task", seq: 4, slug: "aide-score-misaligned-rank", action: "picked", column: "In Progress" }),
+			event({ kind: "task", seq: 3, slug: "aide-score-misaligned-rank", action: "move", status: "todo", ts: at("13:00:00") }),
+			event({ kind: "task", seq: 4, slug: "aide-score-misaligned-rank", action: "begin" }),
 		],
 		at: 1,
-		expected: { label: "Picked task", mono: "aide-score-misaligned-rank", meta: "Todo → In Progress" },
+		expected: { label: "Began task", mono: "aide-score-misaligned-rank", meta: null },
 	},
 	{
 		name: "task moved",
 		events: [
-			event({ kind: "task", seq: 5, slug: "aide-score-misaligned-rank", action: "picked", column: "In Progress", ts: at("13:00:00") }),
-			event({ kind: "task", seq: 6, slug: "aide-score-misaligned-rank", action: "moved", column: "In Review" }),
+			event({ kind: "task", seq: 5, slug: "aide-score-misaligned-rank", action: "move", status: "in-progress", ts: at("13:00:00") }),
+			event({ kind: "task", seq: 6, slug: "aide-score-misaligned-rank", action: "move", status: "in-review" }),
 		],
 		at: 1,
 		expected: { label: "Moved task", mono: "aide-score-misaligned-rank", meta: "In Progress → In Review" },
+	},
+	{
+		name: "task planned",
+		events: [event({ kind: "task", seq: 7, slug: "aide-score-misaligned-rank", action: "plan" })],
+		at: 0,
+		expected: { label: "Planned task", mono: "aide-score-misaligned-rank", meta: null },
+	},
+	{
+		name: "task archived",
+		events: [event({ kind: "task", seq: 8, slug: "aide-score-misaligned-rank", action: "archive" })],
+		at: 0,
+		expected: { label: "Archived task", mono: "aide-score-misaligned-rank", meta: null },
 	},
 	{
 		name: "spec started",
@@ -263,7 +275,7 @@ describe("labelEvent: kind and drawer item", () => {
 		["cleared", { kind: "cleared", seq: 25, fromClaudeSessionId: "a", toClaudeSessionId: "b" }, "status", { kind: "event", sessionId: "s1", seq: 25 }],
 		["compacted", { kind: "compacted", seq: 26 }, "status", { kind: "event", sessionId: "s1", seq: 26 }],
 		["prompt", { kind: "prompt", seq: 2, text: "go" }, "prompt", { kind: "event", sessionId: "s1", seq: 2 }],
-		["task", { kind: "task", seq: 3, slug: "t-1", action: "picked" }, "task", { kind: "task", slug: "t-1" }],
+		["task", { kind: "task", seq: 3, slug: "t-1", action: "begin" }, "task", { kind: "task", slug: "t-1" }],
 		["phase_started", { kind: "phase_started", seq: 4, phase: "plan", agent: "a", module: `${ROOT}/src/x` }, "phase", { kind: "module", folder: "src/x" }],
 		["phase_finished", { kind: "phase_finished", seq: 5, phase: "plan", agent: "a", module: "m" }, "done", { kind: "event", sessionId: "s1", seq: 5 }],
 		["gate_waiting", { kind: "gate_waiting", seq: 6, gate: "approve", file: `${ROOT}/m/plan.aide` }, "wait", { kind: "file", path: "m/plan.aide" }],
@@ -304,19 +316,19 @@ describe("labelEvent: folder_moved", () => {
 });
 
 describe("labelEvent: what no event reported stays out", () => {
-	it("prints a move with no known from-column as `→ <to>`, and with no column at all as no meta", () => {
-		const withColumn = event({ kind: "task", seq: 1, slug: "t", action: "moved", column: "Done" });
-		const withoutColumn = event({ kind: "task", seq: 2, slug: "t", action: "moved" });
-		expect(labelEvent({ event: withColumn, events: [withColumn], projectRoot: ROOT }).meta).toBe("→ Done");
-		expect(labelEvent({ event: withoutColumn, events: [withoutColumn], projectRoot: ROOT }).meta).toBeNull();
+	it("prints a move with no known from-status as `→ <to>`, and a begin as no meta", () => {
+		const moved = event({ kind: "task", seq: 1, slug: "t", action: "move", status: "done" });
+		const begun = event({ kind: "task", seq: 2, slug: "t", action: "begin" });
+		expect(labelEvent({ event: moved, events: [moved], projectRoot: ROOT }).meta).toBe("→ Done");
+		expect(labelEvent({ event: begun, events: [begun], projectRoot: ROOT }).meta).toBeNull();
 	});
 
-	it("takes the from-column from the newest earlier event of the slug, across sessions, and not from a later one", () => {
+	it("takes the from-status from the newest earlier event of the slug, across sessions, and not from a later one", () => {
 		const events = [
-			event({ kind: "task", seq: 1, slug: "t", action: "picked", column: "Todo", ts: at("10:00:00"), sessionId: "s2" }),
-			event({ kind: "task", seq: 2, slug: "t", action: "moved", column: "In Progress", ts: at("11:00:00") }),
-			event({ kind: "task", seq: 3, slug: "t", action: "moved", column: "In Review", ts: at("12:00:00") }),
-			event({ kind: "task", seq: 4, slug: "other", action: "moved", column: "Backlog", ts: at("11:30:00") }),
+			event({ kind: "task", seq: 1, slug: "t", action: "move", status: "todo", ts: at("10:00:00"), sessionId: "s2" }),
+			event({ kind: "task", seq: 2, slug: "t", action: "move", status: "in-progress", ts: at("11:00:00") }),
+			event({ kind: "task", seq: 3, slug: "t", action: "move", status: "in-review", ts: at("12:00:00") }),
+			event({ kind: "task", seq: 4, slug: "other", action: "move", status: "backlog", ts: at("11:30:00") }),
 		];
 		expect(labelEvent({ event: events[1]!, events, projectRoot: ROOT }).meta).toBe("Todo → In Progress");
 		expect(labelEvent({ event: events[2]!, events, projectRoot: ROOT }).meta).toBe("In Progress → In Review");

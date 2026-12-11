@@ -39,7 +39,7 @@ function fourColumns({ done = [], todo = [] }: { done?: ReadableTask[]; todo?: R
 }
 
 function taskEvent({ slug, sessionId }: { slug: string; sessionId: string }): ObserverEvent {
-	return { v: 1, ts: "2026-11-23T10:00:00.000Z", sessionId, pid: 1, seq: 1, kind: "task", slug, action: "picked" } as ObserverEvent;
+	return { v: 1, ts: "2026-11-23T10:00:00.000Z", sessionId, pid: 1, seq: 1, kind: "task", slug, action: "begin" } as ObserverEvent;
 }
 
 function unavailableView({ reason, detail, hint }: { reason: Extract<Status["board"], { state: "unavailable" }>["reason"]; detail: string; hint: string }): ProjectView {

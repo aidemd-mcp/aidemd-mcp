@@ -24,10 +24,13 @@ describe("labelEvent — one label per kind", () => {
 		["cleared", { kind: "cleared", fromClaudeSessionId: "a", toClaudeSessionId: "b" }, "Conversation cleared (/clear)"],
 		["compacted", { kind: "compacted" }, "Conversation compacted"],
 		["prompt", { kind: "prompt", text: "Fix the tree" }, 'You: "Fix the tree"'],
-		["task picked", { kind: "task", slug: "fix-tree", title: "Fix the tree", action: "picked" }, "Task picked: Fix the tree"],
-		["task picked without title", { kind: "task", slug: "fix-tree", action: "picked" }, "Task picked: fix-tree"],
-		["task moved", { kind: "task", slug: "fix-tree", title: "Fix the tree", action: "moved", column: "Done" }, "Task: Fix the tree → Done"],
-		["task moved without column", { kind: "task", slug: "fix-tree", action: "moved" }, "Task: fix-tree"],
+		["task begin", { kind: "task", slug: "fix-tree", title: "Fix the tree", action: "begin" }, "Began task: Fix the tree"],
+		["task begin without title", { kind: "task", slug: "fix-tree", action: "begin" }, "Began task: fix-tree"],
+		["task plan", { kind: "task", slug: "fix-tree", title: "Fix the tree", action: "plan" }, "Planned task: Fix the tree"],
+		["task move to done", { kind: "task", slug: "fix-tree", title: "Fix the tree", action: "move", status: "done" }, "Moved task: Fix the tree → Done"],
+		["task move to in-review without title", { kind: "task", slug: "fix-tree", action: "move", status: "in-review" }, "Moved task: fix-tree → In Review"],
+		["task move without status", { kind: "task", slug: "fix-tree", action: "move" }, "Moved task: fix-tree"],
+		["task archive", { kind: "task", slug: "fix-tree", action: "archive" }, "Archived task: fix-tree"],
 		["pipeline_started", { kind: "pipeline_started", pipeline: "observer-v3", phase: "build" }, "Pipeline observer-v3 started at Build"],
 		["pipeline_finished completed", { kind: "pipeline_finished", pipeline: "observer-v3", result: "completed" }, "Pipeline observer-v3 completed"],
 		["pipeline_finished abandoned", { kind: "pipeline_finished", pipeline: "observer-v3", result: "abandoned" }, "Pipeline observer-v3 abandoned"],
@@ -174,7 +177,7 @@ describe("labelEvent — detail", () => {
 	});
 
 	it("carries the task slug, the file and the message as detail", () => {
-		expect(labelEvent({ event: makeEvent({ kind: "task", slug: "s", action: "picked" }) }).detail).toEqual({ slug: "s" });
+		expect(labelEvent({ event: makeEvent({ kind: "task", slug: "s", action: "begin" }) }).detail).toEqual({ slug: "s" });
 		expect(
 			labelEvent({ event: makeEvent({ kind: "gate_waiting", gate: "g", file: "src/a/plan.aide" }) }).detail,
 		).toEqual({ file: "src/a/plan.aide" });

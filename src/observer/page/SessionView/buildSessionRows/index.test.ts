@@ -9,7 +9,7 @@ function summary({ sessionId, startedAt, liveness }: { sessionId: string; starte
 }
 
 function taskEvent({ sessionId, seq, slug, title }: { sessionId: string; seq: number; slug: string; title?: string }): ObserverEvent {
-	return { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId, seq, pid: 1, kind: "task", slug, title, action: "picked" } as ObserverEvent;
+	return { v: 1, ts: "2026-01-01T00:00:00.000Z", sessionId, seq, pid: 1, kind: "task", slug, title, action: "begin" } as ObserverEvent;
 }
 
 describe("buildSessionRows", () => {

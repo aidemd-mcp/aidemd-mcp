@@ -12,7 +12,7 @@ const COLUMN_CAP = 8;
 /**
  * One column as the board draws it: every task as a card, in the observer's order except Done,
  * which is newest `updated` first, with the cap that decides how many show before `Show all`.
- * A task is linked when the session record names it or the focused session picked or moved it.
+ * A task is linked when the session record names it or the focused session reported it.
  */
 export default function buildColumn({ column, linkedSlugs }: { column: BoardColumn; linkedSlugs: ReadonlySet<string> }): BoardColumnModel {
 	const done = column.id === "done";

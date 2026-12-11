@@ -239,7 +239,7 @@ describe("composePing", () => {
 		await writeLive(KEY_A, S1, [
 			{ seq: 1, ts: "2026-12-03T10:00:00.000Z", kind: "orchestration_began", projectRoot: secrets[0] },
 			{ seq: 2, ts: "2026-12-03T10:01:00.000Z", kind: "prompt", text: secrets[3] },
-			{ seq: 3, ts: "2026-12-03T10:02:00.000Z", kind: "task", slug: secrets[1], action: "picked" },
+			{ seq: 3, ts: "2026-12-03T10:02:00.000Z", kind: "task", slug: secrets[1], action: "begin" },
 			{ seq: 4, ts: "2026-12-03T10:03:00.000Z", kind: "phase_started", phase: "build", pipeline: "p", agent: "a", module: secrets[2] },
 			{
 				seq: 5,

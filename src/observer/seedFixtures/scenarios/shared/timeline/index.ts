@@ -33,7 +33,7 @@ const FIRST_PROMPT =
 
 const TASK = handoffTasks.rank;
 
-/** The pipeline every event of the handoff's session belongs to: the task it picked, as the orchestrator names it. */
+/** The pipeline every event of the handoff's session belongs to: the task it began, as the orchestrator names it. */
 const PIPELINE = TASK.slug;
 
 /** The handoff's drawer text for commit 414776f. */
@@ -54,7 +54,7 @@ const TIMEOUT_ERROR =
 const COMMON: Entry[] = [
 	{ at: "14:02:00", event: { kind: "orchestration_began" } },
 	{ at: "14:02:10", event: { kind: "prompt", text: FIRST_PROMPT } },
-	{ at: "14:03:11", event: { kind: "task", slug: TASK.slug, title: TASK.title, action: "picked", column: "In Progress" } },
+	{ at: "14:03:11", event: { kind: "task", slug: TASK.slug, title: TASK.title, action: "begin" } },
 	{ at: "14:03:12", event: { kind: "pipeline_started", pipeline: PIPELINE, phase: "spec" } },
 	{ at: "14:03:26", event: { kind: "phase_started", pipeline: PIPELINE, phase: "spec", agent: "aide-spec-writer", module: MODULE } },
 	{ at: "14:05:36", event: { kind: "phase_finished", pipeline: PIPELINE, phase: "spec", agent: "aide-spec-writer", module: MODULE } },
@@ -98,7 +98,7 @@ const IDLE_TAIL: Entry[] = [
 	{ at: "14:44:53", event: { kind: "qa_verdict", pipeline: PIPELINE, module: MODULE, verdict: "passed", open: 0 } },
 	{ at: "14:44:54", event: { kind: "phase_finished", pipeline: PIPELINE, phase: "qa", agent: "aide-qa", module: MODULE } },
 	{ at: "14:45:20", event: { kind: "commit", sha: "9c1e2ab", message: "score: rank misaligned below unreviewed" } },
-	{ at: "14:50:20", event: { kind: "task", slug: TASK.slug, title: TASK.title, action: "moved", column: "In Review" } },
+	{ at: "14:50:20", event: { kind: "task", slug: TASK.slug, title: TASK.title, action: "move", status: "in-review" } },
 	{ at: "14:51:20", event: { kind: "release", version: "v0.9.2" } },
 ];
 

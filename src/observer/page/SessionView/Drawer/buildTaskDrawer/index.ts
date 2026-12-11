@@ -8,7 +8,7 @@ import buildTaskBlocks from "./buildTaskBlocks/index.js";
  * A kanban task's drawer: kind `Task`, its title, its slug as the meta line and its column, priority
  * and type as chips, a `Planning` block of its set planning fields, a `brain-md format` block of the board contract's reasons when the note does
  * not match brain-md's format, the note's sections as blocks, and a `Linked` block naming the session when this session
- * picked or moved it (`sessionStart` is that session's `Today 14:02`; `This session` when unknown).
+ * reported it (`sessionStart` is that session's `Today 14:02`; `This session` when unknown).
  * An unreadable note shows the observer's reason as its one block.
  */
 export default function buildTaskDrawer({ task, linked, sessionStart }: { task: TaskNote; linked: boolean; sessionStart: string | null }): DrawerModel {

@@ -1,7 +1,7 @@
 ---
 scope: src/tools/session
 alignment: unreviewed
-approval: proposed
+approval: approved
 description: "Agent-facing session tools: mark a session's /aide run, record reports with the one-open-session check and board task warnings, and close a gone session on the user's yes."
 intent: >
   The agent's only ways into the session guard. /aide's one begin call per

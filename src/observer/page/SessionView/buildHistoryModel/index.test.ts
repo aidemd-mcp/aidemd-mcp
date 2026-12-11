@@ -97,8 +97,8 @@ describe("buildHistoryModel", () => {
 
 	it("reads the project's whole event list for earlier task events, whichever session they are in", () => {
 		const events = [
-			event({ kind: "task", seq: 1, slug: "t", action: "picked", column: "Todo", sessionId: "old", ts: local({ hour: 9, minute: 0 }) }),
-			event({ kind: "task", seq: 1, slug: "t", action: "moved", column: "Done", ts: local({ hour: 14, minute: 0 }) }),
+			event({ kind: "task", seq: 1, slug: "t", action: "move", status: "todo", sessionId: "old", ts: local({ hour: 9, minute: 0 }) }),
+			event({ kind: "task", seq: 1, slug: "t", action: "move", status: "done", ts: local({ hour: 14, minute: 0 }) }),
 		];
 		const sessions = [session({ sessionId: "s1", startedAt: local({ hour: 14, minute: 0 }), liveness: makeLiveness() })];
 		expect(modelOf({ events, sessions }).rows[0]?.meta).toBe("Todo → Done");

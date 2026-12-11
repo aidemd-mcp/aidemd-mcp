@@ -1,4 +1,5 @@
 import PHASE_LABELS from "@/service/observer/status/shared/phaseLabels/index.js";
+import TASK_STATUS_LABELS from "@/service/observer/status/shared/taskStatusLabels/index.js";
 import type { ObserverEvent } from "@/types/index.js";
 import baseName from "@/util/baseName/index.js";
 import formatSpan from "@/observer/page/shared/formatSpan/index.js";
@@ -15,6 +16,9 @@ import shortRefs from "./shortRefs/index.js";
 
 /** What brought a closed session back, as the `reopened` row's meta words it. */
 const REOPENED_BY = { prompt: "prompt", tool_call: "tool call", report: "report", session_start: "session start" } as const;
+
+/** The history row label of each action a task report can carry. */
+const TASK_LABELS = { begin: "Began task", plan: "Planned task", move: "Moved task", archive: "Archived task" } as const;
 
 type Label = { kind: HistoryKind; label: string; mono: string | null; meta: string | null; target: DrawerItem | null };
 
@@ -85,11 +89,12 @@ export default function labelEvent({
 		case "prompt":
 			return { kind: "prompt", label: `Prompt: “${firstLine({ text: event.text })}”`, mono: null, meta: null, target: eventItem };
 		case "task": {
+			const to = event.status === undefined ? null : TASK_STATUS_LABELS[event.status];
 			const from = findPreviousColumn({ event, events });
-			const meta = event.column === undefined ? null : from === null ? `→ ${event.column}` : `${from} → ${event.column}`;
+			const meta = to === null ? null : from === null ? `→ ${to}` : `${from} → ${to}`;
 			return {
 				kind: "task",
-				label: event.action === "picked" ? "Picked task" : "Moved task",
+				label: TASK_LABELS[event.action],
 				mono: event.slug,
 				meta,
 				target: { kind: "task", slug: event.slug },

@@ -156,6 +156,43 @@ describe("record", () => {
 		await expect(readdir(paths.eventsFolder)).rejects.toThrow();
 	});
 
+	it("writes a task move with its status, and no column, to the log", async () => {
+		const outcome = await record({
+			projectRoot: project,
+			input: { kind: "task", slug: "a-task", action: "move", status: "in-review" },
+		});
+
+		expect(outcome.logged).toBe("written");
+		const [line] = await readLines();
+		expect(JSON.parse(line!)).toMatchObject({ kind: "task", slug: "a-task", action: "move", status: "in-review" });
+		expect(JSON.parse(line!)).not.toHaveProperty("column");
+	});
+
+	it("writes a begin that carries only a slug", async () => {
+		const outcome = await record({ projectRoot: project, input: { kind: "task", slug: "a-task", action: "begin" } });
+
+		expect(outcome.logged).toBe("written");
+		expect(await readLines()).toHaveLength(1);
+	});
+
+	it.each([
+		["a move without a status", { kind: "task", slug: "a-task", action: "move" }],
+		["a begin with a status", { kind: "task", slug: "a-task", action: "begin", status: "done" }],
+		["a task with a column", { kind: "task", slug: "a-task", action: "begin", column: "In Progress" }],
+		["the old action picked", { kind: "task", slug: "a-task", action: "picked" }],
+		["the old action moved", { kind: "task", slug: "a-task", action: "moved", column: "In Review" }],
+	])("rejects %s as invalid without writing or posting", async (_label, input) => {
+		await writeObserverRecord();
+
+		const outcome = await record({ projectRoot: project, input });
+
+		expect(outcome.logged).toBe("invalid");
+		expect(outcome.detail).toBeTruthy();
+		expect(received).toEqual([]);
+		const paths = resolve({ projectRoot: project });
+		await expect(readdir(paths.eventsFolder)).rejects.toThrow();
+	});
+
 	it.each([
 		["a complete folder_moved", { kind: "folder_moved", from: "a", to: "b" }],
 		["a malformed folder_moved", { kind: "folder_moved", from: "a" }],
