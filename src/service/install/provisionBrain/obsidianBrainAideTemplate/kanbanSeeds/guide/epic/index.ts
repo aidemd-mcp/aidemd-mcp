@@ -32,7 +32,7 @@ Get the project tag (see Project in [[kanban/kanban|Kanban]]). List \`kanban/<pr
 ## Step 3 — Propose the change
 
 - A new epic: show its title, goal, target and slug.
-- Each task added or removed: name it with its folder or column, its sprint and the epic it leaves or joins.
+- Each task added or removed: name it with its status, its sprint and the epic it leaves or joins.
 
 Get a clear yes.
 

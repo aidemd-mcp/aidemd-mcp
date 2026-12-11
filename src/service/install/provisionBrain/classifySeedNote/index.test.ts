@@ -5,6 +5,7 @@ import parseBundledTemplate from "../parseBundledTemplate/index.js";
 import classifySeedNote from "./index.js";
 import kanbanIndexOldest from "./__fixtures__/kanbanIndexOldest/index.js";
 import kanbanIndexPreSprint from "./__fixtures__/kanbanIndexPreSprint/index.js";
+import kanbanIndexFolderBoard from "./__fixtures__/kanbanIndexFolderBoard/index.js";
 
 const seedEntries = brainContract.filter((entry) => entry.role === "seed");
 const seedMarkers: SeedSectionMarker[] = seedEntries.map((entry) => entry.marker);
@@ -56,6 +57,13 @@ describe("classifySeedNote", () => {
 		expect(classifySeedNote({ marker: "kanban-index", text: kanbanIndexPreSprint })).toBe("outdated");
 		expect(classifySeedNote({ marker: "kanban-index", text: bodyOf(kanbanIndexPreSprint) })).toBe("outdated");
 		const crlf = kanbanIndexPreSprint.replace(/\n/g, "\r\n");
+		expect(classifySeedNote({ marker: "kanban-index", text: crlf })).toBe("outdated");
+	});
+
+	it("calls the kanban index of v0.27.0 (folder board) outdated, with or without its frontmatter and with CRLF", () => {
+		expect(classifySeedNote({ marker: "kanban-index", text: kanbanIndexFolderBoard })).toBe("outdated");
+		expect(classifySeedNote({ marker: "kanban-index", text: bodyOf(kanbanIndexFolderBoard) })).toBe("outdated");
+		const crlf = kanbanIndexFolderBoard.replace(/\n/g, "\r\n");
 		expect(classifySeedNote({ marker: "kanban-index", text: crlf })).toBe("outdated");
 	});
 

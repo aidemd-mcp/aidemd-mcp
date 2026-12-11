@@ -77,7 +77,7 @@ const brainContract = [
 		marker: "kanban-index",
 		field: "kanbanIndex",
 		purpose:
-			"Kanban index the kanban skill sends agents to first: the per-project folders (the active sprint's board columns, backlog, archive, sprints and epics), the task format, priorities, project linking, the cleanup rules, how to reach the tasks, and a link to each operation's guide.",
+			"Kanban index the kanban skill sends agents to first: the per-project folders (one tasks folder, each task carrying its status, beside sprints and epics), the task format, priorities, project linking, the cleanup rules, how to reach the tasks, and a link to each operation's guide.",
 		role: "seed",
 		seedPath: "kanban/kanban.md",
 	},
@@ -85,7 +85,7 @@ const brainContract = [
 		marker: "kanban-create",
 		field: "kanbanCreate",
 		purpose:
-			"Kanban guide for creating a task: gather its details, propose where it lands, then write it with its sprint and epic.",
+			"Kanban guide for creating a task: gather its details, propose its status, sprint and epic, then write it.",
 		role: "seed",
 		seedPath: "kanban/guide/create.md",
 	},
@@ -101,7 +101,7 @@ const brainContract = [
 		marker: "kanban-manage",
 		field: "kanbanManage",
 		purpose:
-			"Kanban guide for viewing the active sprint's board and the backlog, applying the cleanup rules, and moving tasks.",
+			"Kanban guide for viewing the project's tasks by status and sprint, applying the cleanup rules, and changing tasks.",
 		role: "seed",
 		seedPath: "kanban/guide/manage.md",
 	},
@@ -109,7 +109,7 @@ const brainContract = [
 		marker: "kanban-move",
 		field: "kanbanMove",
 		purpose:
-			"Kanban guide for moving the current session's task to a named board column or to the backlog.",
+			"Kanban guide for setting the current session's task to a named status.",
 		role: "seed",
 		seedPath: "kanban/guide/move.md",
 	},
@@ -117,7 +117,7 @@ const brainContract = [
 		marker: "kanban-complete",
 		field: "kanbanComplete",
 		purpose:
-			"Kanban guide for moving the current session's task to In Review, or to Done, in the active sprint.",
+			"Kanban guide for setting the current session's task to In Review, or to Done.",
 		role: "seed",
 		seedPath: "kanban/guide/complete.md",
 	},
@@ -141,7 +141,7 @@ const brainContract = [
 		marker: "kanban-plan-sprint",
 		field: "kanbanPlanSprint",
 		purpose:
-			"Kanban guide for planning a sprint: name it with its goal and dates, and tag the backlog tasks it will hold.",
+			"Kanban guide for planning a sprint: name it with its goal and dates, and tag the tasks it will hold.",
 		role: "seed",
 		seedPath: "kanban/guide/plan-sprint.md",
 	},
@@ -149,7 +149,7 @@ const brainContract = [
 		marker: "kanban-start-sprint",
 		field: "kanbanStartSprint",
 		purpose:
-			"Kanban guide for starting a planned sprint: refused while another is active, it marks the sprint active, then moves its tasks onto the board.",
+			"Kanban guide for starting a planned sprint: it marks the sprint active, then sets its Backlog tasks to Todo; other active sprints don't block it.",
 		role: "seed",
 		seedPath: "kanban/guide/start-sprint.md",
 	},
@@ -157,7 +157,7 @@ const brainContract = [
 		marker: "kanban-close-sprint",
 		field: "kanbanCloseSprint",
 		purpose:
-			"Kanban guide for closing the active sprint: unfinished tasks return to the backlog for the sprint the user names, done tasks are archived, and the sprint is marked closed last.",
+			"Kanban guide for closing an active sprint or archiving one: unfinished tasks go to the sprint the user names or none, keeping their status, done tasks are archived, and the sprint is marked closed last; a closed or never-run planned sprint can be archived.",
 		role: "seed",
 		seedPath: "kanban/guide/close-sprint.md",
 	},

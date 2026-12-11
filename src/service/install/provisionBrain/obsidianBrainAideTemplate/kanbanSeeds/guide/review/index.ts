@@ -18,7 +18,7 @@ tags:
 ---
 # Review
 
-Part of [[kanban/kanban|Kanban]]. Read it first: its project, column, task and brain tool rules apply to every step below.
+Part of [[kanban/kanban|Kanban]]. Read it first: its project, status, task and brain tool rules apply to every step below.
 
 Spin up a subagent to do a comprehensive code review of the changes made for the current session's task. If changes are requested, run the full investigate, plan, approve, implement cycle through subagents.
 

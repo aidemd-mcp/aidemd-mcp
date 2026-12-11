@@ -41,6 +41,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "4928cebf581bd94c5f49ddfbceae88eda1eec4fc323060e5da094af88c7b0ab7",
 			seenIn: "v0.21.1 and earlier (7ca7d03, before the sprint layout)",
 		},
+		{
+			fingerprint: "e1e128ce621c715b61ec80f78f323d57bf8e563d85ef35fabceac6656d787e6c",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	config: [
 		{
@@ -111,6 +115,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "39f055c16d7afbbc1c57c7dc91a960c585ef63e6f2507a3868423b2f1c55c532",
 			seenIn: "v0.23.0 (ad37132, sprints named after dates)",
 		},
+		{
+			fingerprint: "3bda6a7e58f93001d1ae8909a308ec8c739abb5d4118893bfac63b1bffd3c3c5",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	"kanban-create": [
 		{
@@ -125,6 +133,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "158625ff36d4a3d92e00952aa9b10ffbc92f11be1bf00e81aa5d5de12406f6b2",
 			seenIn: "v0.21.1 and earlier (7ca7d03, before the sprint layout)",
 		},
+		{
+			fingerprint: "165f9c03b395ae7cd5b9e9941655430b410ef65337eb5829bc35813f5350a44a",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	"kanban-work": [
 		{
@@ -138,6 +150,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 		{
 			fingerprint: "71ae9f8ffed17fc9ab9e81ea8978dbf14d003c21ad8c114ea3596fd9d90bc9a7",
 			seenIn: "v0.21.1 and earlier (7ca7d03, before the sprint layout)",
+		},
+		{
+			fingerprint: "3940e0eeebe77e49dec49671d4057142d247b3719693648e82618c711b53e930",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
 		},
 	],
 	"kanban-manage": [
@@ -157,6 +173,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "c9496c29aa4745c462cdf199d9dd9e8907f82c5eb1c57c38490c24908792f842",
 			seenIn: "v0.23.0 (ad37132, sprints named after dates)",
 		},
+		{
+			fingerprint: "a318b5f0de942777e80c476e9207dce148726470ed448beabb48e9f7d60a1eb3",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	"kanban-move": [
 		{
@@ -170,6 +190,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 		{
 			fingerprint: "e9aa047c93f20738e261442c6943193baae8f577ff2eec43321f3d06d4b28486",
 			seenIn: "v0.21.1 and earlier (7ca7d03, before the sprint layout)",
+		},
+		{
+			fingerprint: "4cec2e9326572ef91c012019ea7bf8762273c7940906e703759044e9568446c3",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
 		},
 	],
 	"kanban-complete": [
@@ -185,6 +209,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "de2be00bba725286a08dd6cc2810375bf643ef156a8bc2cf2e4302acae77e220",
 			seenIn: "v0.21.1 and earlier (7ca7d03, before the sprint layout)",
 		},
+		{
+			fingerprint: "6c783aa8a8de3b0362f88638873a637cf6252a475a1bdfabf5ab4725722f9694",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	"kanban-stash": [
 		{
@@ -199,6 +227,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "59ad3428ca531123e3459859e7905b7481858bd9407a670c8fa6709fa56c5727",
 			seenIn: "v0.21.1 and earlier (7ca7d03, before the sprint layout)",
 		},
+		{
+			fingerprint: "38354a5ec0f1264aa8fe8b82a6a5b78f7ac3779b79e29ba38a6745f5d3e91dca",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	"kanban-review": [
 		{
@@ -209,11 +241,37 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "53a94eba8d2e50396b1f621bcf332119e78425bed7ea28bc3f1bc6a247f5af5b",
 			seenIn: "unreleased 24826d4 (\"card\" wording)",
 		},
+		{
+			fingerprint: "c531a55e6a768ac7e176045e6c012669811a5b0f6e117bd70daf47e315c7f978",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
 	],
 	"kanban-plan-sprint": [
 		{
 			fingerprint: "2187901fb7c4702d52f9e08eaac496788b92f8febf01bf533397557a86c8402c",
 			seenIn: "v0.23.0 (ad37132, sprints named after dates)",
+		},
+		{
+			fingerprint: "2ce55648e3e5b73c2a15ce7e2f757cf929317371c773980fca19d96bf55c678c",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
+	],
+	"kanban-start-sprint": [
+		{
+			fingerprint: "32c2b7155b23e0061d0489ceed0502f9cb3af2b7d96fc601080ca1a82b69dc8a",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
+	],
+	"kanban-close-sprint": [
+		{
+			fingerprint: "b593eb2548d978fd6c6a264bb8db449f76db535b382e166e40cf9751d02f678a",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
+		},
+	],
+	"kanban-epic": [
+		{
+			fingerprint: "45ed8e8e421a3e5e378486866697047a46b05cec02ce6b7aeea3dfe24f6d0d68",
+			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
 		},
 	],
 };

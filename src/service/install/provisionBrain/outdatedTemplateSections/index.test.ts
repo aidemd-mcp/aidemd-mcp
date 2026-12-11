@@ -6,26 +6,26 @@ import obsidianBrainAideTemplate from "../obsidianBrainAideTemplate/index.js";
 import fingerprintSection from "../fingerprintSection/index.js";
 import outdatedTemplateSections from "./index.js";
 
-/** Brief #35: the current template's fingerprint for every contract marker (the derived-roadmap text). */
+/** The current template's fingerprint for every contract marker (status-based kanban seeds). */
 const CURRENT_FINGERPRINTS: Record<BrainSectionMarker, string> = {
-	orientation: "e1e128ce621c715b61ec80f78f323d57bf8e563d85ef35fabceac6656d787e6c",
+	orientation: "8c2a14b0998eb4d1ca86d627a09f88a13dfcceec5ab01892cc02461479c5db2c",
 	config: "0cdc9822ab66fee0c019ec6c0c6131cf047e89d158d0d13b1e196c49f0c24c13",
 	"playbook-index": "078d3c940dac5d2f7766de53eab609c3873c67def757c7fec345418cffff6c75",
 	"study-playbook": "884ac5fa4ab21bb9e6ab221eee6f0bf6f01d81da40d7e4c51315e62e2948c7d9",
 	"update-playbook": "06d4b538fb870eec652fec875b62856b1cee6bab0056f635d9525a69f4ac60b3",
 	"research-index": "6162c299a13af5fc55d9ec96a97f9051df3865e652f9085cdd1c5bf2d70da3c0",
-	"kanban-index": "3bda6a7e58f93001d1ae8909a308ec8c739abb5d4118893bfac63b1bffd3c3c5",
-	"kanban-create": "165f9c03b395ae7cd5b9e9941655430b410ef65337eb5829bc35813f5350a44a",
-	"kanban-work": "3940e0eeebe77e49dec49671d4057142d247b3719693648e82618c711b53e930",
-	"kanban-manage": "a318b5f0de942777e80c476e9207dce148726470ed448beabb48e9f7d60a1eb3",
-	"kanban-move": "4cec2e9326572ef91c012019ea7bf8762273c7940906e703759044e9568446c3",
-	"kanban-complete": "6c783aa8a8de3b0362f88638873a637cf6252a475a1bdfabf5ab4725722f9694",
-	"kanban-stash": "38354a5ec0f1264aa8fe8b82a6a5b78f7ac3779b79e29ba38a6745f5d3e91dca",
-	"kanban-review": "c531a55e6a768ac7e176045e6c012669811a5b0f6e117bd70daf47e315c7f978",
-	"kanban-plan-sprint": "2ce55648e3e5b73c2a15ce7e2f757cf929317371c773980fca19d96bf55c678c",
-	"kanban-start-sprint": "32c2b7155b23e0061d0489ceed0502f9cb3af2b7d96fc601080ca1a82b69dc8a",
-	"kanban-close-sprint": "b593eb2548d978fd6c6a264bb8db449f76db535b382e166e40cf9751d02f678a",
-	"kanban-epic": "45ed8e8e421a3e5e378486866697047a46b05cec02ce6b7aeea3dfe24f6d0d68",
+	"kanban-index": "e0449d0623be03561cf9b66b75333f379e3b9e348b2f3d70fdc5cde3e88beb48",
+	"kanban-create": "71f482649a65a8b2f710ad322ec8539ee4686f2c7d953eff8169c8945cbbbb01",
+	"kanban-work": "13ed26436610560c0834291cefec58ec88606d826c38e09bcf45fe4a50f0c564",
+	"kanban-manage": "76ab85801ebb11932dad5f06ca131a6496d717e6e78d65d702c2a7c003e458d5",
+	"kanban-move": "45a79e0ba250cc25d1d6241d5bea91220f654d6160233e43fe552cbf63fbf178",
+	"kanban-complete": "7b8d8eeb5edec147a1eac285cc565ba16e8368e29320008585822fadcda74da0",
+	"kanban-stash": "627d09595fffe608edd98a5caf4feeeb8db51b7ee67860247346d68170653268",
+	"kanban-review": "8381437b9d98c8b49dd773210a50970fd602a7610cbc5f7ef674e390f969ff3b",
+	"kanban-plan-sprint": "e6f370a24a7b74742ab41f855f8a12f889cbc87162067a5492ef5fa3203c923f",
+	"kanban-start-sprint": "ec78aa6acbba0280da186512a4324d2bbbef1e15a6df00bee434a1abc7d896b2",
+	"kanban-close-sprint": "97124fcd9e93d71a423f2c12e3e7a0bb4b32a2e3ce6ab0507dd5dfd9d31159b5",
+	"kanban-epic": "6570c2bafb0cd19a6b7da1af214ba17cc92151a9ea9fb1ce281312e590f1c409",
 };
 
 const parsed = parseBrainAideFromString(obsidianBrainAideTemplate());

@@ -110,7 +110,7 @@ export default function obsidianBrainAideTemplate(): string {
 		`your task, follow the references it lists to deepen context, and check those\n` +
 		`files' references too. Stay in scope; don't follow references into unrelated topics.\n` +
 		`\n` +
-		`Project work is tracked as kanban tasks in per-project folders under \`kanban/<project>/\`: the active sprint's board columns, the backlog, the archive, and the project's sprint and epic notes. Before any task operation, read the kanban index at \`kanban/kanban.md\`, then read only the guide it links for the operation you are performing.\n` +
+		`Project work is tracked as kanban tasks in per-project folders under \`kanban/<project>/\`: one note per task in \`tasks/\`, whose \`status\` field is its state, and the project's sprint and epic notes. Before any task operation, read the kanban index at \`kanban/kanban.md\`, then read only the guide it links for the operation you are performing.\n` +
 		`\n` +
 		`<!-- aide-orientation-end -->\n` +
 		`\n` +

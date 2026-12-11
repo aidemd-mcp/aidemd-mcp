@@ -30,7 +30,7 @@ function templateWithout(markers: BrainSectionMarker[]): string {
 	return content;
 }
 
-/** Apply a prescription per provisionBrain brief commitment #6. */
+/** Apply each repair prescription to the note, inserting its block after its anchor, or after the frontmatter when it has none. */
 function applyRepair(content: string, repairs: BrainSectionRepair[]): string {
 	let result = content;
 	for (const repair of repairs) {
