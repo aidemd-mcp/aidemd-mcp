@@ -49,11 +49,44 @@ describe("labelEvent — one label per kind", () => {
 		["file_written", { kind: "file_written", path: "src/a/plan.aide", action: "created" }, "plan.aide created"],
 		["commit", { kind: "commit", sha: "abcdef0123456789" }, "Committed abcdef0"],
 		["folder_moved", { kind: "folder_moved", from: "src/old", to: "src/new" }, "Moved src/old → src/new"],
+		[
+			"folder_allowed",
+			{ kind: "folder_allowed", path: "/work/aidemd-suite", label: "aidemd-suite", reason: "system-root" },
+			"Folder allowed for reading: aidemd-suite (system root)",
+		],
 		["release", { kind: "release", version: "0.16.0" }, "Released 0.16.0"],
 		["error with agent", { kind: "error", message: "boom", agent: "aide-implementor" }, "aide-implementor failed"],
 		["error without agent", { kind: "error", message: "boom" }, "Error"],
 	] as const)("%s", (_name, fields, label) => {
 		expect(labelEvent({ event: makeEvent({ ...fields }) }).label).toBe(label);
+	});
+});
+
+describe("labelEvent — folder_allowed", () => {
+	it.each([
+		["system-root", " (system root)"],
+		["system-component", " (system component)"],
+		["contract", " (contract)"],
+		["user-request", " (user request)"],
+	])("words the %s reason in the label", (reason, ending) => {
+		const row = labelEvent({
+			event: makeEvent({ kind: "folder_allowed", path: "/work/aidemd-suite", label: "aidemd-suite", reason }),
+		});
+
+		expect(row.label.endsWith(ending)).toBe(true);
+	});
+
+	it.each([
+		["without details", undefined, "Path: /work/aidemd-suite"],
+		["with details", "the user asked to compare the suite", "Path: /work/aidemd-suite\nDetails: the user asked to compare the suite"],
+		["with empty details", "", "Path: /work/aidemd-suite"],
+	])("shows the path, and the details only when present (%s)", (_name, details, text) => {
+		const row = labelEvent({
+			event: makeEvent({ kind: "folder_allowed", path: "/work/aidemd-suite", label: "aidemd-suite", reason: "user-request", details }),
+		});
+
+		expect(row.detail).toEqual({ text });
+		expect(row.detail).not.toHaveProperty("file");
 	});
 });
 

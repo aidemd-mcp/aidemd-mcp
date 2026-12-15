@@ -13,9 +13,10 @@ import resolve from "@/util/runtimePaths/resolve/index.js";
  * `reopened` so the tool can tell the agent (brief commitments 7, 22). Every outcome names the
  * session id, so the tool can tag its reply (brief commitment 90).
  *
- * Two kinds are refused here: `orchestration_began` as `start-refused` (only `begin` records
- * one) and `folder_moved` as `move-refused` (only a finished move does, through `move`). Every
- * other stored-only kind is `invalid`: the agent's intake does not know it.
+ * Three kinds are refused here: `orchestration_began` as `start-refused` (only `begin` records
+ * one), `folder_moved` as `move-refused` (only a finished move does, through `move`) and
+ * `folder_allowed` as `allow-refused` (only a kept allow does, through `allow`). Every other
+ * stored-only kind is `invalid`: the agent's intake does not know it.
  *
  * It never throws: recording must never fail or slow the pipeline, so every outcome is a value.
  * The reopening is best effort and never stops the recording. The log comes first: the line is on
@@ -39,6 +40,7 @@ export default async function record({
 	const parsed = inputSchema.safeParse(input);
 	if (!parsed.success) {
 		if (isKindInput(input, "folder_moved")) return { logged: "move-refused", delivered: false, reopened: false, sessionId };
+		if (isKindInput(input, "folder_allowed")) return { logged: "allow-refused", delivered: false, reopened: false, sessionId };
 		const detail = parsed.error.issues
 			.map((issue) => `${issue.path.join(".")}: ${issue.message}`)
 			.join("; ");

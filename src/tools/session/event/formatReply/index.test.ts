@@ -8,7 +8,8 @@ const TAG = `[observer-session ${SESSION_ID}]`;
 const CLEAN = "clean: no other session of this project is open";
 const NO_PAGE = "page: not running";
 const MOVE = "refused: a move is recorded by aide_move itself, never reported; nothing recorded";
-const START = "refused: aide_orchestration_begin records that this session ran /aide; nothing recorded";
+const ALLOW = "refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded";
+const START ="refused: aide_orchestration_begin records that this session ran /aide; nothing recorded";
 
 const clean = { verdict: { verdict: "clean" as const }, holders: [], page: { running: false as const } };
 
@@ -32,6 +33,7 @@ describe("formatReply", () => {
 		[outcome({ logged: "invalid" }), `not recorded: invalid event; ${CLEAN}; ${NO_PAGE} ${TAG}`],
 		[outcome({ logged: "start-refused" }), `${START}; ${CLEAN}; ${NO_PAGE} ${TAG}`],
 		[outcome({ logged: "move-refused" }), `${MOVE}; ${CLEAN}; ${NO_PAGE} ${TAG}`],
+		[outcome({ logged: "allow-refused" }), `${ALLOW}; ${CLEAN}; ${NO_PAGE} ${TAG}`],
 	])("renders the exact line for %j", (given, expected) => {
 		expect(formatReply({ outcome: given, ...clean })).toBe(expected);
 	});
@@ -55,7 +57,7 @@ describe("formatReply", () => {
 		);
 	});
 
-	it.each(["written", "write-failed", "invalid", "start-refused", "move-refused"] as const)(
+	it.each(["written", "write-failed", "invalid", "start-refused", "move-refused", "allow-refused"] as const)(
 		"%s reply ends with a tag the hook reads back",
 		(logged) => {
 			const reply = formatReply({ outcome: outcome({ logged, reopened: true }), ...clean });

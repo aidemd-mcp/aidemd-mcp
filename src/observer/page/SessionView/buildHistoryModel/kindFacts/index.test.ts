@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import KIND_FACTS from "./index.js";
 
-/** The handoff's `cat`, `iconOf` and `wordOf` maps (Viewer.dc.html, renderVals), with `wordOf` given its `: ` suffix as the row prints it. */
+/** The handoff's `cat`, `iconOf` and `wordOf` maps (Viewer.dc.html, renderVals), with `wordOf` given its `: ` suffix as the row prints it. The `allow` row is this page's own addition, not the handoff's. */
 const HANDOFF = {
 	start: ["sessions", "power", "session started: "],
 	status: ["sessions", "power", "session: "],
@@ -20,6 +20,7 @@ const HANDOFF = {
 	commit: ["commits", "commit", "commit: "],
 	release: ["commits", "tag", "release: "],
 	move: ["moves", "folder", "folder moved: "],
+	allow: ["moves", "folder", "folder allowed: "],
 	error: ["errors", "error", "error: "],
 	files: ["files", "files", "files written: "],
 	sub: ["files", "file", "file: "],

@@ -290,6 +290,7 @@ describe("labelEvent: kind and drawer item", () => {
 		["pipeline_finished", { kind: "pipeline_finished", seq: 16, pipeline: "p1", result: "completed" }, "pipeline", { kind: "event", sessionId: "s1", seq: 16 }],
 		["phase_skipped", { kind: "phase_skipped", seq: 17, pipeline: "p1", phase: "research", reason: "r" }, "skip", { kind: "event", sessionId: "s1", seq: 17 }],
 		["folder_moved", { kind: "folder_moved", seq: 18, from: "src/a", to: "src/b" }, "move", { kind: "module", folder: "src/b" }],
+		["folder_allowed", { kind: "folder_allowed", seq: 19, path: "/work/aidemd-suite", label: "aidemd-suite", reason: "system-root" }, "allow", null],
 		["error", { kind: "error", seq: 14, message: "boom" }, "error", { kind: "event", sessionId: "s1", seq: 14 }],
 	] as const)("gives %s its kind and what a click opens", (_name, fields, kind, target) => {
 		const subject = event({ ...fields });
@@ -312,6 +313,43 @@ describe("labelEvent: folder_moved", () => {
 	it("leaves already-relative paths as they are", () => {
 		const subject = event({ kind: "folder_moved", seq: 2, from: "src/old", to: "src/new" });
 		expect(labelEvent({ event: subject, events: [subject], projectRoot: ROOT }).mono).toBe("src/old → src/new");
+	});
+});
+
+describe("labelEvent: folder_allowed", () => {
+	const allowed = (fields: Record<string, unknown> = {}) =>
+		event({ kind: "folder_allowed", seq: 1, path: "/work/aidemd-suite", label: "aidemd-suite", reason: "system-root", ...fields });
+	const labelOf = (subject: ObserverEvent) => labelEvent({ event: subject, events: [subject], projectRoot: ROOT });
+
+	it("words an allow as Folder allowed for reading with the label in mono, the reason and the path in meta, and opens nothing", () => {
+		expect(labelOf(allowed())).toEqual({
+			kind: "allow",
+			label: "Folder allowed for reading",
+			mono: "aidemd-suite",
+			meta: "system root · /work/aidemd-suite",
+			target: null,
+		});
+	});
+
+	it.each([
+		["system-root", "system root"],
+		["system-component", "system component"],
+		["contract", "contract"],
+		["user-request", "user request"],
+	])("words the reason %s as %s", (reason, words) => {
+		expect(labelOf(allowed({ reason })).meta?.startsWith(words)).toBe(true);
+	});
+
+	it("ends the meta with the first line of the details", () => {
+		expect(labelOf(allowed({ details: "compare the suite\nsecond line" })).meta).toBe("system root · /work/aidemd-suite · compare the suite");
+	});
+
+	it("leaves empty details out of the meta", () => {
+		expect(labelOf(allowed({ details: "" })).meta).toBe("system root · /work/aidemd-suite");
+	});
+
+	it("prints a path under the project root whole, never made relative", () => {
+		expect(labelOf(allowed({ path: `${ROOT}/src/x` })).meta).toBe(`system root · ${ROOT}/src/x`);
 	});
 });
 

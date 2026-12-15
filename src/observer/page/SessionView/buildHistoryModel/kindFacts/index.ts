@@ -23,6 +23,7 @@ const KIND_FACTS = {
 	commit: { icon: "commit", kindWord: "commit: ", category: "commits" },
 	release: { icon: "tag", kindWord: "release: ", category: "commits" },
 	move: { icon: "folder", kindWord: "folder moved: ", category: "moves" },
+	allow: { icon: "folder", kindWord: "folder allowed: ", category: "moves" },
 	error: { icon: "error", kindWord: "error: ", category: "errors" },
 	files: { icon: "files", kindWord: "files written: ", category: "files" },
 	sub: { icon: "file", kindWord: "file: ", category: "files" },

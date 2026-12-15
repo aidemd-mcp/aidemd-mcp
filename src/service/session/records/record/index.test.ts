@@ -213,6 +213,26 @@ describe("record", () => {
 		await expect(readdir(paths.eventsFolder)).rejects.toThrow();
 	});
 
+	it.each([
+		["a complete folder_allowed", { kind: "folder_allowed", path: "/x/y", label: "y", reason: "contract" }],
+		["a malformed folder_allowed", { kind: "folder_allowed", path: "/x/y", reason: "contract" }],
+		["a folder_allowed with an unknown field", { kind: "folder_allowed", path: "/x/y", label: "y", reason: "contract", extra: 1 }],
+	])("refuses %s as allow-refused without writing or posting", async (_label, input) => {
+		await writeObserverRecord();
+
+		const outcome = await record({ projectRoot: project, input });
+
+		expect(outcome).toEqual({
+			logged: "allow-refused",
+			delivered: false,
+			sessionId: getSession().sessionId,
+			reopened: false,
+		});
+		expect(received).toEqual([]);
+		const paths = resolve({ projectRoot: project });
+		await expect(readdir(paths.eventsFolder)).rejects.toThrow();
+	});
+
 	it("leaves no seq gap after a refused move", async () => {
 		await record({ projectRoot: project, input: { kind: "release", version: "1.0.0" } });
 		await record({ projectRoot: project, input: { kind: "folder_moved", from: "a", to: "b" } });
@@ -346,6 +366,22 @@ describe("record", () => {
 			expect(outcome.logged).toBe("invalid");
 			expect(outcome.reopened).toBe(false);
 			expect((await readStatus({ projectKey, logId: getSession().sessionId })).state).toBe("closed");
+		});
+
+		it("does not reopen for a refused folder_allowed", async () => {
+			const projectKey = await closeSessionLog();
+			const logId = getSession().sessionId;
+			const before = await readFile(resolveEventLog({ projectRoot: project, sessionId: logId }), "utf8");
+
+			const outcome = await record({
+				projectRoot: project,
+				input: { kind: "folder_allowed", path: "/x/y", label: "y", reason: "contract" },
+			});
+
+			expect(outcome.logged).toBe("allow-refused");
+			expect(outcome.reopened).toBe(false);
+			expect(await readFile(resolveEventLog({ projectRoot: project, sessionId: logId }), "utf8")).toBe(before);
+			expect((await readStatus({ projectKey, logId })).state).toBe("closed");
 		});
 
 		it("reports reopened false when the log never read closed", async () => {

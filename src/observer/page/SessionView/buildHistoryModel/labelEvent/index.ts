@@ -1,3 +1,4 @@
+import ALLOW_REASON_LABELS from "@/service/observer/status/shared/allowReasonLabels/index.js";
 import PHASE_LABELS from "@/service/observer/status/shared/phaseLabels/index.js";
 import TASK_STATUS_LABELS from "@/service/observer/status/shared/taskStatusLabels/index.js";
 import type { ObserverEvent } from "@/types/index.js";
@@ -196,6 +197,14 @@ export default function labelEvent({
 			const to = relative(event.to);
 			return { kind: "move", label: "Moved", mono: `${relative(event.from)} → ${to}`, meta: null, target: { kind: "module", folder: to } };
 		}
+		case "folder_allowed":
+			return {
+				kind: "allow",
+				label: "Folder allowed for reading",
+				mono: event.label,
+				meta: joinMeta([ALLOW_REASON_LABELS[event.reason], event.path, event.details === undefined ? null : firstLine({ text: event.details })]),
+				target: null,
+			};
 		case "error":
 			return {
 				kind: "error",

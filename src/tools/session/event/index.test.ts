@@ -151,6 +151,25 @@ describe("event", () => {
 		expect((await readLines(CALLER)).map(({ kind }) => kind)).toEqual(["started"]);
 	});
 
+	it("refuses a reported folder allow and records nothing", async () => {
+		await openLog(CALLER);
+		const outside = path.resolve(tmpdir(), "aide-allow-outside");
+
+		const reply = await event({
+			root: project,
+			input: { kind: "folder_allowed", path: outside, label: "suite", reason: "system-root" },
+		});
+
+		expect(
+			reply.startsWith(
+				"refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded; clean:",
+			),
+		).toBe(true);
+		expect(reply).not.toContain("page received it");
+		expect(reply).not.toContain("page did not receive it");
+		expect((await readLines(CALLER)).map(({ kind }) => kind)).toEqual(["started"]);
+	});
+
 	it("ends every reply with a tag the hook reads back", async () => {
 		await openLog(CALLER);
 

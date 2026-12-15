@@ -1,8 +1,7 @@
 import { movedInputSchema } from "@/service/session/records/shared/schema/index.js";
 import type { MoveOutcome } from "@/service/session/records/types/index.js";
 import resolveConversation from "@/service/session/records/record/session/resolveConversation/index.js";
-import holdsOrchestrationBegan from "@/service/session/records/shared/holdsOrchestrationBegan/index.js";
-import resolve from "@/util/runtimePaths/resolve/index.js";
+import hasBegun from "../shared/hasBegun/index.js";
 import store from "@/service/session/records/record/store/index.js";
 
 /**
@@ -25,7 +24,7 @@ export default async function move({
 }): Promise<MoveOutcome> {
 	// 1. Only a session that ran /aide records.
 	const session = await resolveConversation();
-	if (!session.beganRecorded && !(await hasBegun({ projectRoot, logId: session.sessionId }))) {
+	if (!(await hasBegun({ projectRoot, session }))) {
 		return { logged: "not-started", delivered: false };
 	}
 	session.beganRecorded = true;
@@ -37,13 +36,4 @@ export default async function move({
 	// 3. Stamp, append, post.
 	const stored = await store({ projectRoot, event: parsed.data });
 	return { logged: stored.written ? "written" : "write-failed", delivered: stored.delivered };
-}
-
-/** True when the session's log holds an `orchestration_began`; an unresolvable project holds none. */
-async function hasBegun({ projectRoot, logId }: { projectRoot: string; logId: string }): Promise<boolean> {
-	try {
-		return await holdsOrchestrationBegan({ projectKey: resolve({ projectRoot }).projectKey, logId });
-	} catch {
-		return false;
-	}
 }

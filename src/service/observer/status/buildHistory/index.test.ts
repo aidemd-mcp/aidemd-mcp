@@ -71,6 +71,25 @@ describe("buildHistory", () => {
 		]);
 	});
 
+	it("gives a recorded folder allow one row at its own place in the session's order", () => {
+		const events = [
+			makeRelease(1, "2026-11-22T10:01:00.000Z"),
+			makeEvent(
+				{ kind: "folder_allowed", path: "/work/aidemd-suite", label: "aidemd-suite", reason: "system-root" },
+				{ seq: 2, ts: "2026-11-22T10:02:00.000Z" },
+			),
+			makeRelease(3, "2026-11-22T10:03:00.000Z"),
+		];
+
+		const rows = buildHistory({ events });
+
+		expect(rows.map((row) => row.seq)).toEqual([1, 2, 3]);
+		expect(rows[1]).toMatchObject({
+			kind: "folder_allowed",
+			label: "Folder allowed for reading: aidemd-suite (system root)",
+		});
+	});
+
 	it("shows no move row when none was recorded", () => {
 		const rows = buildHistory({ events: [makeRelease(1, "2026-11-22T10:01:00.000Z")] });
 

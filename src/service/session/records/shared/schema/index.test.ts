@@ -1,12 +1,17 @@
 import { describe, it, expect, expectTypeOf } from "vitest";
 import parseLines from "@/service/session/records/shared/readSessionLog/parseLines/index.js";
+import { LABEL_MAX, PATH_MAX, TEXT_MAX } from "@/service/session/records/shared/limits/index.js";
+import type { AllowReason } from "@/types/readAccess/index.js";
 import {
+	allowedInputSchema,
 	beginInputSchema,
 	inputSchema,
 	movedInputSchema,
 	schema,
 	SCHEMA_VERSION,
 	TASK_STATUSES,
+	type AllowedEventInput,
+	type FolderAllowedEvent,
 	type ObserverEvent,
 } from "@/service/session/records/shared/schema/index.js";
 
@@ -258,6 +263,68 @@ describe("shared/schema", () => {
 
 		it("SCHEMA_VERSION is still 2", () => {
 			expect(SCHEMA_VERSION).toBe(2);
+		});
+	});
+
+	describe("folder_allowed (stored only)", () => {
+		const ALLOWED = { kind: "folder_allowed", path: "/opt/shared/docs", label: "Shared docs", reason: "contract", details: "the contract names it" };
+		const { details: _details, ...WITHOUT_DETAILS } = ALLOWED;
+
+		it("a stored v2 folder_allowed parses with and without details", () => {
+			expect(schema.safeParse({ ...ENVELOPE, v: 2, ...ALLOWED }).success).toBe(true);
+			expect(schema.safeParse({ ...ENVELOPE, v: 2, ...WITHOUT_DETAILS }).success).toBe(true);
+		});
+
+		it.each(["system-root", "system-component", "contract", "user-request"])(
+			"a stored folder_allowed with reason %s parses",
+			(reason) => {
+				expect(schema.safeParse({ ...ENVELOPE, v: 2, ...ALLOWED, reason }).success).toBe(true);
+				expect(allowedInputSchema.safeParse({ ...ALLOWED, reason }).success).toBe(true);
+			},
+		);
+
+		it("a v1 folder_allowed is rejected", () => {
+			expect(schema.safeParse({ ...ENVELOPE, v: 1, ...ALLOWED }).success).toBe(false);
+		});
+
+		it("allowedInputSchema accepts the four fields and the three without details", () => {
+			expect(allowedInputSchema.safeParse(ALLOWED).success).toBe(true);
+			expect(allowedInputSchema.safeParse(WITHOUT_DETAILS).success).toBe(true);
+		});
+
+		it("an empty details is accepted in schema and allowedInputSchema", () => {
+			const empty = { ...ALLOWED, details: "" };
+			expect(allowedInputSchema.safeParse(empty).success).toBe(true);
+			expect(schema.safeParse({ ...ENVELOPE, ...empty }).success).toBe(true);
+		});
+
+		it.each([
+			["an unknown reason", { reason: "because" }],
+			["a missing path", { path: undefined }],
+			["an empty path", { path: "" }],
+			["a missing label", { label: undefined }],
+			["an empty label", { label: "" }],
+			["a missing reason", { reason: undefined }],
+			["an over-long path", { path: "x".repeat(PATH_MAX + 1) }],
+			["an over-long label", { label: "x".repeat(LABEL_MAX + 1) }],
+			["an over-long details", { details: "x".repeat(TEXT_MAX + 1) }],
+			["an unknown field", { extra: 1 }],
+		])("%s is rejected in schema and allowedInputSchema", (_name, overrides) => {
+			const bad = { ...ALLOWED, ...overrides };
+			expect(allowedInputSchema.safeParse(bad).success).toBe(false);
+			expect(schema.safeParse({ ...ENVELOPE, ...bad }).success).toBe(false);
+		});
+
+		it("inputSchema rejects it and does not list it among its kinds", () => {
+			const kinds = inputSchema.options.map((option) => option.shape.kind.value);
+
+			expect(inputSchema.safeParse(ALLOWED).success).toBe(false);
+			expect(kinds).not.toContain("folder_allowed");
+		});
+
+		it("the stored type is the event with exactly the allow's reasons", () => {
+			expectTypeOf<FolderAllowedEvent["reason"]>().toEqualTypeOf<AllowReason>();
+			expectTypeOf<AllowedEventInput["reason"]>().toEqualTypeOf<AllowReason>();
 		});
 	});
 });

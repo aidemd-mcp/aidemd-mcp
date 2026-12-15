@@ -825,11 +825,12 @@ export type HistoryKind =
 	| "commit"
 	| "release"
 	| "move"
+	| "allow"
 	| "error"
 	| "files"
 	| "sub";
 
-/** The groups the history's type filters count and keep; `sessions` and `moves` are counted but have no filter. */
+/** The groups the history's type filters count and keep; `sessions` and `moves` are counted but have no filter, and `moves` counts folder moves and folder allows. */
 export type HistoryCategory = "phases" | "gates" | "qa" | "tasks" | "files" | "commits" | "prompts" | "errors" | "sessions" | "moves";
 
 /** One history row as drawn, every field already worded; `files` holds the group of file writes folded under it (a `files` row holds its `sub` rows). */

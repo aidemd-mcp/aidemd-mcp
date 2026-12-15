@@ -142,6 +142,21 @@ describe("buildHistoryModel", () => {
 		expect(buildTypeChips({ counts }).map((chip) => chip.id)).toEqual(["all", "phases", "files"]);
 	});
 
+	it("stands a folder allow at its place between two rows, counts it under moves, adds no type chip and opens nothing", () => {
+		const events = [
+			event({ kind: "phase_started", seq: 1, phase: "build", agent: "a", module: "src/a", ts: local({ hour: 14, minute: 1 }) }),
+			event({ kind: "file_written", seq: 2, path: "src/a/x.ts", action: "created", ts: local({ hour: 14, minute: 2 }) }),
+			event({ kind: "folder_allowed", seq: 3, path: "/work/aidemd-suite", label: "aidemd-suite", reason: "system-root", ts: local({ hour: 14, minute: 3 }) }),
+			event({ kind: "plan_step_checked", seq: 4, module: "src/a", step: "1", ts: local({ hour: 14, minute: 4 }) }),
+		];
+		const { rows, counts } = modelOf({ events });
+
+		expect(rows.map((row) => row.kind)).toEqual(["phase", "allow", "step"]);
+		expect(rows[1]).toMatchObject({ category: "moves", icon: "folder", kindWord: "folder allowed: ", mono: "aidemd-suite", item: null, files: [] });
+		expect(counts).toEqual({ phases: 2, files: 1, moves: 1 });
+		expect(buildTypeChips({ counts }).map((chip) => chip.id)).toEqual(["all", "phases", "files"]);
+	});
+
 	it("is empty with no event", () => {
 		expect(modelOf({ events: [] })).toEqual({ rows: [], total: 0, sessions: [], counts: {} });
 	});

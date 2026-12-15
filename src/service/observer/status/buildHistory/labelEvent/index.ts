@@ -1,6 +1,7 @@
 import type { ObserverEvent } from "@/types/index.js";
 import type { SessionRef } from "@/service/session/types/index.js";
 import type { HistoryRow } from "../../types/index.js";
+import ALLOW_REASON_LABELS from "../../shared/allowReasonLabels/index.js";
 import PHASE_LABELS from "../../shared/phaseLabels/index.js";
 import TASK_STATUS_LABELS from "../../shared/taskStatusLabels/index.js";
 import baseName from "@/util/baseName/index.js";
@@ -119,6 +120,15 @@ export default function labelEvent({
 		}
 		case "folder_moved":
 			return { label: `Moved ${event.from} → ${event.to}` };
+		case "folder_allowed": {
+			// The path is an absolute folder outside the project, so it stays as recorded and out of `detail.file`, which the page opens as a project file.
+			const lines = [`Path: ${event.path}`];
+			if (event.details) lines.push(`Details: ${event.details}`);
+			return {
+				label: `Folder allowed for reading: ${event.label} (${ALLOW_REASON_LABELS[event.reason]})`,
+				detail: { text: lines.join("\n") },
+			};
+		}
 		case "release":
 			return { label: `Released ${event.version}` };
 		case "error":

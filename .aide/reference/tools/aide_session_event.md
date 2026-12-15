@@ -43,7 +43,7 @@ One line, in this order, joined by `; `: what the call recorded, `reopened this 
 
 | Part | Replies |
 |---|---|
-| Recorded | `recorded` · `not recorded (<reason>)` · `not recorded: invalid event (<issues>)` · `refused: aide_orchestration_begin records that this session ran /aide; nothing recorded` · the move refusal |
+| Recorded | `recorded` · `not recorded (<reason>)` · `not recorded: invalid event (<issues>)` · `refused: aide_orchestration_begin records that this session ran /aide; nothing recorded` · the move refusal · `refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded` |
 | Reopened | `reopened this closed session`, only when the report brought a closed session back |
 | Delivery | `page received it` · `page did not receive it` |
 | Verdict | `clean: no other session of this project is open` · `HALT: …` · `ERROR: …`, worded as for [aide_orchestration_begin](./aide_orchestration_begin.md) |
@@ -54,5 +54,5 @@ One line, in this order, joined by `; `: what the call recorded, `reopened this 
 - The check runs on every report, whatever was recorded, so a session learns of a second open session on its next action.
 - A report from a closed session is still recorded, and it reopens that session.
 - A report never fails or stalls the session: never retry one and never wait on one.
-- A folder's move is not a report: `aide_move` records it itself, and a report of one is refused. So is `orchestration_began`.
+- A folder's move is not a report: `aide_move` records it itself, and a report of one is refused. So is `orchestration_began`. So is `folder_allowed`: a folder allowed for reading is recorded by `aide_allow_path_read` itself.
 - The log lives in per-user storage outside the project.

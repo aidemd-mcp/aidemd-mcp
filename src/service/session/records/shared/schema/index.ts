@@ -5,6 +5,7 @@ import {
 	PROMPT_MAX,
 	TEXT_MAX,
 } from "@/service/session/records/shared/limits/index.js";
+import type { AllowReason } from "@/types/readAccess/index.js";
 import { SESSION_ID_PATTERN } from "@/util/runtimePaths/shared/isSessionId/index.js";
 
 /**
@@ -27,7 +28,10 @@ import { SESSION_ID_PATTERN } from "@/util/runtimePaths/shared/isSessionId/index
  * is the task kind's rename, explained at `SCHEMA_VERSION` (brief commitment 7).
  * `folder_moved` is
  * such a kind, and it is stored only: a finished move records it through
- * `movedInputSchema`, and `inputSchema` never accepts it. The guard's eight
+ * `movedInputSchema`, and `inputSchema` never accepts it. `folder_allowed` is
+ * stored only the same way, a new kind with no version bump: a kept folder
+ * allow records it through `allowedInputSchema`, and `inputSchema` never
+ * accepts it. The guard's eight
  * stored-only kinds (`orchestration_began`, `started`, `closed`, `reopened`,
  * `halted`, `halt_cleared`, `cleared`, `compacted`) are such kinds too, with no
  * bump (brief commitment 13). `session_started` is no kind any more: an old
@@ -188,6 +192,23 @@ const folderMoved = {
 	to: path,
 };
 
+/** The reasons a folder allow can name; compile-checked both ways against `AllowReason`. */
+const ALLOW_REASONS = ["system-root", "system-component", "contract", "user-request"] as const satisfies readonly AllowReason[];
+
+/** Fails to compile when `AllowReason` has a member `ALLOW_REASONS` lacks (never otherwise). */
+type MissingAllowReason = Exclude<AllowReason, (typeof ALLOW_REASONS)[number]>;
+const ALLOW_REASONS_COVER_ALLOW_REASON: [MissingAllowReason] extends [never] ? true : never = true;
+void ALLOW_REASONS_COVER_ALLOW_REASON;
+
+const folderAllowed = {
+	kind: z.literal("folder_allowed"),
+	path,
+	label,
+	reason: z.enum(ALLOW_REASONS),
+	// Empty is allowed: the record keeps details exactly as the allow gave them.
+	details: z.string().max(TEXT_MAX).optional(),
+};
+
 /**
  * The stored-only kinds the session guard writes (brief commitments 31, 45):
  * `orchestration_began` (only the records `begin` operation writes it, with
@@ -265,6 +286,7 @@ const V2_ONLY_KINDS: ReadonlySet<string> = new Set([
 	"pipeline_finished",
 	"phase_skipped",
 	"folder_moved",
+	"folder_allowed",
 	"orchestration_began",
 	"started",
 	"closed",
@@ -326,6 +348,13 @@ export const inputSchema = z.discriminatedUnion("kind", [
 export const movedInputSchema = z.object(folderMoved).strict();
 
 /**
+ * What a kept folder allow records: `folder_allowed` with the real folder
+ * path, its label, the reason and the details when given. Only the allow
+ * recorder builds one; an agent's report of it is refused before any schema.
+ */
+export const allowedInputSchema = z.object(folderAllowed).strict();
+
+/**
  * A stored or posted event: the envelope plus the same per-kind shapes. The
  * two refinements carry the version rules: a v2 event of the six pipeline
  * kinds must name its pipeline, and a v1 event cannot be one of the three
@@ -353,6 +382,7 @@ export const schema = z
 		z.object({ ...envelope, ...release }).strict(),
 		z.object({ ...envelope, ...error }).strict(),
 		z.object({ ...envelope, ...folderMoved }).strict(),
+		z.object({ ...envelope, ...folderAllowed }).strict(),
 		z.object({ ...envelope, ...orchestrationBegan }).strict(),
 		z.object({ ...envelope, ...started }).strict(),
 		z.object({ ...envelope, ...closed }).strict(),
@@ -386,8 +416,14 @@ export type ObserverEventInput = z.infer<typeof inputSchema>;
 /** What a finished move records, before the server stamps it. */
 export type MovedEventInput = z.infer<typeof movedInputSchema>;
 
+/** What a kept folder allow records, before the server stamps it. */
+export type AllowedEventInput = z.infer<typeof allowedInputSchema>;
+
 /** One stored event: the server-stamped envelope plus the kind's fields. */
 export type ObserverEvent = z.infer<typeof schema>;
+
+/** The `folder_allowed` event exactly as recorded. */
+export type FolderAllowedEvent = Extract<ObserverEvent, { kind: "folder_allowed" }>;
 
 /** What `aide_orchestration_begin` sends, before the server stores it as `orchestration_began`. */
 export type BeginInput = z.infer<typeof beginInputSchema>;

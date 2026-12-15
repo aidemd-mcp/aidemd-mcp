@@ -12,6 +12,7 @@ const RECORD_TEXT: Record<RecordOutcome["logged"], (detail: string | undefined) 
 	invalid: (detail) => (detail ? `not recorded: invalid event (${detail})` : "not recorded: invalid event"),
 	"start-refused": () => "refused: aide_orchestration_begin records that this session ran /aide; nothing recorded",
 	"move-refused": () => "refused: a move is recorded by aide_move itself, never reported; nothing recorded",
+	"allow-refused": () => "refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded",
 };
 
 /** Outcomes whose event was meant for the page, so whether it arrived is worth saying. */

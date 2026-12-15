@@ -12,6 +12,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ### Changed
 
+- `aide_session_event` refuses an agent-reported `folder_allowed` event with `refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded`: a folder allowed for reading is recorded by the tool that allows it, never reported. The observer's history shows a recorded folder allow as "Folder allowed for reading" with its label, reason and path.
 - `brain-aide.md` states where brain tool names belong: in the brain config and the notes it seeds, which are backend-specific, and never in skills or agents, which describe the workflow and which notes to read and use whatever tools the brain MCP server offers. Switching backends changes only the brain config and its seeds.
 - The orchestrator and the research phase take every date and time they write (frontmatter stamps, session records, stashes, dates in delegations) from the system clock, never from the conversation. An orchestrator that guessed the time from a long session had stamped notes hours ahead, on the wrong day.
 

@@ -14,9 +14,11 @@ export type RecordOutcome = {
 	 * `orchestration_began`, which only `begin` records; nothing written or posted.
 	 * `move-refused`: the input's kind is `folder_moved`, which only a finished
 	 * move records; nothing written or posted.
+	 * `allow-refused`: the input's kind is `folder_allowed`, which only a kept allow records;
+	 * nothing written or posted.
 	 * `write-failed`: the append failed. `written`: the line is on disk.
 	 */
-	logged: "written" | "write-failed" | "invalid" | "start-refused" | "move-refused";
+	logged: "written" | "write-failed" | "invalid" | "start-refused" | "move-refused" | "allow-refused";
 	/** True only when the running observer answered 2xx. */
 	delivered: boolean;
 	/**
@@ -62,6 +64,14 @@ export type CloseOutcome = {
 /** What `move` reports back; it never throws, so every outcome is a value. */
 export type MoveOutcome = {
 	/** `not-started`: the session's log holds no `orchestration_began`, nothing written or posted. `invalid`: the folders failed `movedInputSchema`. */
+	logged: "written" | "write-failed" | "not-started" | "invalid";
+	/** True only when the running observer answered 2xx. */
+	delivered: boolean;
+};
+
+/** What `allow` reports back; it never throws, so every outcome is a value. */
+export type AllowOutcome = {
+	/** `not-started`: the session's log holds no `orchestration_began`, nothing written or posted. `invalid`: the fields failed `allowedInputSchema`. */
 	logged: "written" | "write-failed" | "not-started" | "invalid";
 	/** True only when the running observer answered 2xx. */
 	delivered: boolean;

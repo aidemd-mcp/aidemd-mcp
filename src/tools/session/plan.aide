@@ -1,0 +1,54 @@
+---
+status: completed
+intent: >
+  Give aide_session_event's reply a refusal text for the records module's new `allow-refused`
+  outcome, so an agent that reports a `folder_allowed` event is told that aide_allow_path_read
+  records a folder allow itself and that nothing was recorded.
+---
+
+## Project Structure
+
+Additive and surgical. Only the folders this plan touches are expanded; everything else in the module exists today and is unchanged (contents not shown). NEW and MODIFIED mark the changes; anything unmarked exists today and stays as it is.
+
+```
+src/tools/session/
+├── .aide                                  ← intent spec (approved; already says a folder allowed is refused; unchanged)
+├── brief.aide                             ← task-warnings brief (proposed; NOT part of this plan, unchanged; see Decisions)
+├── plan.aide                              ← this plan
+├── begin/  end/  shared/                  ← unchanged (contents not shown)
+└── event/
+    ├── index.ts                           ← unchanged: event({ root: string; input: unknown }) => Promise<string>
+    ├── index.test.ts                      ← MODIFIED: one integration case, a reported `folder_allowed` is refused and nothing is recorded
+    └── formatReply/
+        ├── index.ts                       ← MODIFIED: formatReply({ outcome, verdict, holders, page }) => string
+        │                                      RECORD_TEXT gains the `"allow-refused"` entry; nothing else changes
+        └── index.test.ts                  ← MODIFIED: the new outcome joins the exact-line it.each and the session-tag it.each
+```
+
+## Prerequisites
+
+- `src/service/session/records` (its approved plan, steps 1 and 2) must be built first: `@/service/session/records/types/index.js` exports `RecordOutcome` whose `logged` union includes `"allow-refused"`, and `record({ projectRoot, input })` answers `{ logged: "allow-refused", delivered: false, reopened: false, sessionId }` for any input whose `kind` is `folder_allowed`. Until that lands, `RECORD_TEXT` with an `"allow-refused"` key fails `tsc` (excess key); once it lands, `RECORD_TEXT` without the key fails `tsc` (exhaustive `Record`). This plan and that one are judged together.
+
+## Plan
+
+### 1. The `allow-refused` reply text
+
+Read: `coding-playbook/workflow/type-system.md` — section "`Record<Key, Value>` for Category Aggregations", `coding-playbook/workflow/testing.md` — section "Parameterized Tests"
+
+- [x] In `event/formatReply/index.ts`, add to `RECORD_TEXT`, right after `"move-refused"`, the entry `"allow-refused"` returning exactly: `refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded` (it ignores `detail`, like the other two refusals). Do NOT add it to `REPORTS_DELIVERY`: a refused event was never meant for the page, so the reply says nothing about delivery. The JSDoc lines stay as they are.
+- [x] In `event/formatReply/index.test.ts`: add a constant `ALLOW` holding that exact text beside `MOVE`; add the row `[outcome({ logged: "allow-refused" }), \`${ALLOW}; ${CLEAN}; ${NO_PAGE} ${TAG}\`]` to the "renders the exact line" `it.each` (which also proves no delivery clause); add `"allow-refused"` to the `as const` list of the "reply ends with a tag the hook reads back" `it.each`.
+
+### 2. The reported folder allow, end to end through `event`
+
+Read: `coding-playbook/workflow/testing.md` — section "Test Structure"
+
+- [x] In `event/index.test.ts`, beside the existing case "keeps the refusal of a reported move and records nothing", add a case "refuses a reported folder allow and records nothing": with the caller's log opened (`openLog(CALLER)`), `event({ root: project, input: { kind: "folder_allowed", path: <an absolute folder path outside the project>, label: "suite", reason: "system-root" } })` answers a reply that starts with `refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded; clean:`, does not contain `page received it` or `page did not receive it`, and leaves the log's kinds as `["started"]`. No production change in `event/index.ts`: `record` decides the refusal and `formatReply` words it.
+
+## Decisions
+
+- **The refusal text mirrors the move refusal word for word, with the tool that records the kind.** `refused: <what> is recorded by <tool> itself, never reported; nothing recorded` is the module's one shape for "this kind is never reported" (brief commitment 39's record part), so an agent reads the two the same way. It names `aide_allow_path_read`, the tool decision #221 creates; that tool is not registered yet, but the reply only names it, and it is registered in the same feature before release.
+- **No delivery clause.** `REPORTS_DELIVERY` holds only outcomes whose event was meant for the page (`written`, `write-failed`); `allow-refused`, like `start-refused` and `move-refused`, posts nothing, so saying "page did not receive it" would read as a failure.
+- **No change to `event/index.ts` or the check.** The check still runs on a refused report (spec: "the check runs on every report, whatever was recorded"); the refusal is a value from `record`, so the orchestrator needs no new branch.
+- **The task-warnings brief is left alone.** `brief.aide` in this folder belongs to the unplanned task-warnings work and is still `proposed`. Its commitment 10 already limits the board read to `written` and `write-failed`, which excludes `allow-refused` without a word changing, so this plan neither edits nor depends on it. It must not be approved together with this plan (see the return's user decisions).
+- **The spec needs no change.** Its desired outcome already says a report of "a folder allowed is refused, since only … the allow tool record[s] one".
+- **Not in this plan, because it is prose (CLAUDE.md: prose never goes through the pipeline), but due in the same piece of work:** `.aide/reference/tools/aide_session_event.md` (the Recorded row of "What it returns" gains the allow refusal; the Guarantees bullet on refused kinds names `folder_allowed`), then `npm run build:readme`; and the `aide_session_event` description string in `src/startServer/index.ts`, which should name `folder_allowed` as refused, worded so `src/startServer/index.test.ts`'s existing `toContain("\`folder_moved\` and \`orchestration_began\` are refused")` still holds (for example a following sentence: "A folder allowed for reading is recorded by aide_allow_path_read itself: `folder_allowed` is refused too.").

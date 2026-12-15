@@ -1,5 +1,6 @@
 import { SCHEMA_VERSION } from "@/service/session/records/shared/schema/index.js";
 import type {
+	AllowedEventInput,
 	MovedEventInput,
 	ObserverEvent,
 	ObserverEventInput,
@@ -11,9 +12,10 @@ import postToObserver from "@/service/session/records/record/postToObserver/inde
 
 /**
  * Stamp one already-valid event, append it to this session's log in seq order,
- * then tell a running observer whether or not the append succeeded. Both
- * intakes of the event module (`record` for what an agent reports, `move` for
- * what a finished move records) end here, so a stored line is stamped one way.
+ * then tell a running observer whether or not the append succeeded. Every
+ * intake of the event module (`record` for what an agent reports, `move` for
+ * what a finished move records, `allow` for what a kept folder allow records)
+ * ends here, so a stored line is stamped one way.
  * A seq is consumed even if the append fails: a gap is harmless, reusing a
  * number is not. It never throws: `appendLine` and `postToObserver` turn every
  * failure into a value.
@@ -23,7 +25,7 @@ export default async function store({
 	event,
 }: {
 	projectRoot: string;
-	event: ObserverEventInput | MovedEventInput | HoldInput | BeganInput;
+	event: ObserverEventInput | MovedEventInput | AllowedEventInput | HoldInput | BeganInput;
 }): Promise<{ written: boolean; delivered: boolean; detail?: string }> {
 	// 1. Stamp.
 	const session = getSession();
