@@ -164,7 +164,7 @@ A spec names only what lives under its own root intent: its own modules, and the
 
 **The test:** read the line as if this project were the only one that exists. If it still holds, it belongs. If it needs another project to be true, it belongs in the system intent.
 
-A spec never needs to point at the system intent either. It describes what this component takes in and what it provides, as if nothing consumed it; the system intent points down at the projects, never the other way. A component is fully described by what it imports and what surface it offers.
+**The one pointer lives in the root intent.** When the project is part of a distributed system, its root intent says so and names where the system doc is kept (for example, the brain entry that holds it), so an agent can reach the cross-project picture. That is the only place it is mentioned. No spec below the root mentions the system doc or points at it: each describes what its component takes in and what it provides, as if nothing consumed it. A component is fully described by what it imports and what surface it offers.
 
 Specs in the same project may name each other's modules and published packages, but never restate a sibling's outcomes: name it, don't describe it.
 
