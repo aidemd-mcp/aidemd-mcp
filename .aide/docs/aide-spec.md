@@ -164,6 +164,8 @@ A spec names only what lives under its own root intent: its own modules, and the
 
 **The test:** read the line as if this project were the only one that exists. If it still holds, it belongs. If it needs another project to be true, it belongs in the system intent.
 
+A spec never needs to point at the system intent either. It describes what this component takes in and what it provides, as if nothing consumed it; the system intent points down at the projects, never the other way. A component is fully described by what it imports and what surface it offers.
+
 Specs in the same project may name each other's modules and published packages, but never restate a sibling's outcomes: name it, don't describe it.
 
 Example setting: project *Tracker* publishes `@acme/tracker` and `@acme/session-contract` from one root intent and installs `@acme/board-contract`; *Dashboard* and *Boards* are other projects.
@@ -173,6 +175,7 @@ Example setting: project *Tracker* publishes `@acme/tracker` and `@acme/session-
 | Tracker, its board reader | "Checks tasks against Boards' format." | "Checks tasks against the schema in `@acme/board-contract`." |
 | Tracker, its session tool | "Each event shows on Dashboard within a second." | "Each event is written to the session record folder before the call returns." |
 | Dashboard's root intent | "Reads the logs Tracker writes." | "Reads the session logs in the per-user session record folder, per `@acme/session-contract`." |
+| Boards' root intent | "Uses the parser Tracker built and provides a board API so Dashboard can show tasks." | "Imports `@acme/board-contract` and provides an API that lists, reads and moves tasks." |
 
 #### When the scope is too wide — suggest child specs
 
