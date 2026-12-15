@@ -6,6 +6,10 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Changed
+
+- `brain-aide.md` states where brain tool names belong: in the brain config and the notes it seeds, which are backend-specific, and never in skills or agents, which describe the workflow and which notes to read and use whatever tools the brain MCP server offers. Switching backends changes only the brain config and its seeds.
+
 ## [0.29.1] - 2026-12-14
 
 ### Fixed
