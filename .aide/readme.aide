@@ -1,6 +1,7 @@
 ---
 scope: README.md
 alignment: misaligned
+approval: approved
 description: >
   Spec for the @aidemd-mcp/aidemd-mcp README — the primary conversion surface
   on GitHub and npm that must turn visitors into installed users.

@@ -1,6 +1,7 @@
 ---
 scope: src/tools/frontmatter
 alignment: unreviewed
+approval: approved
 description: Guarded writer that moves a governed value of an AIDE file, a spec's alignment or approval or a plan's status, to another value allowed for that field, leaving every other byte untouched.
 intent: >
   Hand-editing AIDE frontmatter can corrupt state every tool reads;

@@ -1,6 +1,7 @@
 ---
 scope: src/service/install/installMethodologyDocs
 alignment: aligned
+approval: approved
 description: "Plans the methodology doc set scaffold — every canonical doc copied byte-faithfully into the host-side hub as an individually idempotent step."
 intent: >
   installMethodologyDocs plans the host-side scaffold of the AIDE

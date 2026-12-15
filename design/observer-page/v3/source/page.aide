@@ -1,6 +1,7 @@
 ---
 scope: src/observer/page
 alignment: unreviewed
+approval: approved
 description: The observer's browser page, a Home of every project's live status and a project page built around its intent tree, read-only except archiving, restoring and deleting ended sessions.
 intent: >
   The page is how the user watches their pipelines. Home answers which

@@ -1,6 +1,7 @@
 ---
 scope: src/tools/upgrade/buildVersionsMeta
 alignment: aligned
+approval: approved
 description: >
   Build-time script that generates a complete versions.json manifest covering every shipped AIDE artifact category, baked into the published npm package as a static asset.
 intent: >

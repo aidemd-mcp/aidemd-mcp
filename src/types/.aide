@@ -1,6 +1,7 @@
 ---
 scope: src/types
 alignment: unreviewed
+approval: approved
 description: The server's shared type vocabulary — every shape that crosses module boundaries, such as findings, statuses and tool results, is defined once and derived from its source.
 intent: >
   The project's shared type vocabulary. Every shape that crosses a module

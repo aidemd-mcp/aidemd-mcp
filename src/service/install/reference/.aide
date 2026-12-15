@@ -1,6 +1,7 @@
 ---
 scope: src/service/install/reference
 alignment: unreviewed
+approval: approved
 description: "Plans the tool and hook reference scaffold — every shipped reference page copied byte-faithfully into the host's reference folder as its own step."
 intent: >
   Plans the host-side install of the AIDE reference: one

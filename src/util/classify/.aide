@@ -1,6 +1,7 @@
 ---
 scope: src/util/classify
 alignment: unreviewed
+approval: approved
 description: Classifies AIDE files by kind and detects intent-tree layout anomalies, giving the health check and the tree map one shared answer.
 intent: >
   Answer two questions once, for every tool that inspects a project's intent

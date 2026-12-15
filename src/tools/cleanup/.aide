@@ -1,6 +1,7 @@
 ---
 scope: src/tools/cleanup
 alignment: unreviewed
+approval: approved
 description: Guarded eraser that removes a closed module's pipeline ephemerals only when each file it would remove is recorded completed or abandoned, refusing with the items still open.
 intent: >
   cleanup is the eraser that pairs with scaffold's pen. When a module's

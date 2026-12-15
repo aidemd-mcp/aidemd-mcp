@@ -1,6 +1,7 @@
 ---
 scope: scripts/buildReadme
 alignment: unreviewed
+approval: approved
 description: Generates the README's tools section from the per-tool reference pages, so the README always lists every tool the server offers and CI fails when the committed copy drifts.
 intent: >
   The README's tools section is written from the project's per-tool reference

@@ -1,6 +1,7 @@
 ---
 scope: src/service/install/installAgents
 alignment: aligned
+approval: approved
 description: "Installs the canonical AIDE pipeline agents and the generic brain-pointer skills into the host project, byte-faithful and skip-on-exists."
 intent: >
   Plant the canonical AIDE agent set and the generic brain-pointer

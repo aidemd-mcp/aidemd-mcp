@@ -1,6 +1,7 @@
 ---
 scope: src/tools/discard
 alignment: unreviewed
+approval: approved
 description: Guarded remover that lists, then on explicit confirmation deletes, a planned module folder holding only proposed intent specs, refusing the whole folder if it holds anything else.
 intent: >
   Planned structure is created on disk so the user can look at it before

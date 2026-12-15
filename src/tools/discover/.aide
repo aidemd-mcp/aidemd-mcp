@@ -1,6 +1,7 @@
 ---
 scope: src/tools/discover
 alignment: unreviewed
+approval: approved
 description: Map-making tool that returns spec locations, ancestor intent chains, misalignment flags and which specs are still proposed.
 intent: >
   aide_discover is the tool an agent calls first to orient on a project's intent

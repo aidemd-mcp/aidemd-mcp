@@ -1,5 +1,6 @@
 ---
 scope: .aide/docs
+approval: approved
 description: >
   Spec for the canonical AIDE methodology docs — governs adding the References section so synthesis agents leave auditable breadcrumb trails.
 alignment: misaligned
