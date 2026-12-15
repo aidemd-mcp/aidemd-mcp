@@ -6,6 +6,8 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-14
+
 ### Fixed
 
 - The research skill and agents no longer read the research index out of the brain config. The `/aide` boot now calls `aide_brain` once, so the session knows how to use the brain; each research agent reads how only if it doesn't already know, may use every brain tool available (the brain is the MCP server keyed `brain`), and reads the research index, rubric and note template as notes in the brain. A brain's own research notes are what the agents follow, so a brain that runs its own research flow keeps working.
