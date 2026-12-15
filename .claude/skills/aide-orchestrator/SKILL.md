@@ -188,7 +188,7 @@ This is non-negotiable. No exceptions. No "this is simple enough to handle direc
 **Delegation means using the Agent tool** with the correct `subagent_type` for each phase:
 - Structure (gate before any spec below the root): `aide-architect` in structure mode — proposes the project folder tree on disk, every proposed folder holding a short proposed spec and nothing else
 - Stage 1 (Spec): `aide-spec-writer`
-- Stage 2 (Research, **conditional**): `aide-domain-expert` — only when the spec-writer signals "Research needed"
+- Stage 2 (Research, **conditional**): `aide-domain-expert` gathers, `aide-research-scorer` scores, `aide-research-auditor` re-checks stale notes — only when the spec-writer signals "Research needed" (or the user asks for research)
 - Stage 3 (Synthesize, **conditional**): `aide-strategist` — only when the spec-writer signals "Strategy needed"
 - Stage 4 (Plan): `aide-architect` — runs against either filled body + `brief.aide` (Shape A) OR frontmatter-only spec + user implementation context the orchestrator passes in (Shape B)
 - Stage 5 (Build): `aide-implementor`
@@ -406,13 +406,14 @@ The two signals are independent. **Research needed** asks whether the domain is 
 
 **Run only if Stage 1 returned "Research needed: yes".** Otherwise skip.
 
-**Your job (orchestrator):** Confirm with the user that research should run, then delegate.
+**Your job (orchestrator):** Confirm with the user that research should run, then follow the `aide-research` skill: you hold the short capture interview yourself (domain, the 1–3 questions the note must answer, its freshness window) and write the draft note; ask before gathering, because it searches the web.
 
-**Then delegate** to the `aide-domain-expert` agent (via Agent tool, `subagent_type: aide-domain-expert`). The agent will:
-- Search web, brain, MCP memory for relevant domain sources
-- Persist findings to the brain filed by **domain** (e.g., `research/email-marketing/`), not by project
+**Then delegate**, one note at a time:
+- **Gather** to `aide-domain-expert` (Agent tool, `subagent_type: aide-domain-expert`): it fills the note with a footnote on every factual claim and a type label on every source, filed in the brain by **domain** (e.g. `research/email-marketing/`), not by project.
+- **Score** to `aide-research-scorer` (`subagent_type: aide-research-scorer`), right after, with no pause: it grades the note against the brain's research rubric with no web access and writes its confidence and tier (trusted, usable or draft).
+- **Audit**, when a note the pipeline relies on is past its freshness window or the user asks, to `aide-research-auditor` (`subagent_type: aide-research-auditor`); the user picks what happens to each note it flags.
 
-Do NOT research anything yourself. The domain expert agent has specialized tools and context for this.
+A **draft**-tier note does not ground a decision: offer another gather before the pipeline relies on it. Do NOT research or score anything yourself.
 
 ### Stage 3: Synthesize → `aide-synthesize` (conditional)
 

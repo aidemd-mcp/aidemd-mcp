@@ -6,6 +6,10 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Changed
+
+- The research phase follows a gather, score and audit method. The orchestrator captures each research note with the user (its domain, the 1–3 questions it must answer and how long it stays fresh) and asks before gathering. `aide-domain-expert` gathers: every factual claim carries a footnote and every source a type label (Primary, Secondary, Expert, Community or Anecdote). The new `aide-research-scorer` agent then grades the note against the brain's research rubric with its web tools removed, so it can only grade what was filed, and writes a confidence from 1.0 to 10.0 and a tier: trusted from 7.5, usable from 5.0, draft below. The new `aide-research-auditor` agent re-checks a note past its freshness window, calls each source live, changed or gone, and recommends a refresh, a lower tier, a new gather or archiving, which the user chooses.
+
 ### Fixed
 
 - An AIDE upgrade converts only the kanban board of the project it runs in. The 0.28.0 board migration told the `aide-upgrader` agent to convert every project's board in the brain in one batch, so upgrading one project rewrote the boards of all the others. Its entry now covers the upgrading project's board alone, the upgrader holds that rule even when an entry says otherwise, and the `kanban-maintainer` agent reports a board still on an older layout, naming the upgrade that converts it, instead of misreading it. Boards already converted by an earlier run stay as they are: the conversion keeps every field and body.

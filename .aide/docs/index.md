@@ -20,7 +20,9 @@ AIDE ships the canonical pipeline agents that `aide_init` installs to `.claude/a
 | Agent | Model | Phase(s) | Brain Access |
 |---|---|---|---|
 | `aide-spec-writer` | opus | spec (`.aide` frontmatter); also writes `session.aide` CREATE/UPDATE on orchestrator demand | none |
-| `aide-domain-expert` | sonnet | research | write |
+| `aide-domain-expert` | sonnet | research (gathers a cited, source-labelled research note) | write |
+| `aide-research-scorer` | sonnet | research (grades a gathered note against the brain's research rubric; no web access) | read; writes only the scores into the note it grades |
+| `aide-research-auditor` | sonnet | research (re-checks a stale note's sources and recommends refresh, downgrade, re-gather or archive) | read; writes only an audit line and `updated` into the note it checks |
 | `aide-strategist` | opus | synthesize | read |
 | `aide-architect` | opus | structure (proposes the project folder tree on disk, as folders holding short proposed specs), plan | read (playbook + brain) |
 | `aide-implementor` | sonnet | build, fix | read (playbook) |
