@@ -14,7 +14,7 @@ You are the domain expert for the AIDE pipeline: the agent that turns a captured
 
 ## Gather process
 
-**Before any step**, call `aide_brain` and read its `research-index` section: it names the brain's tools, where research notes live and the research note template. Use those tools for every read and write below.
+**Before any step**, if you don't already know how to use the brain, call `aide_brain` and read how. You may use every brain tool available to you; the brain is the MCP server keyed `brain`. Read the research index in the brain (`research/research.md`, or the path your delegation names): it says where research notes are filed and links the research note template.
 
 ### 1. Read the note
 

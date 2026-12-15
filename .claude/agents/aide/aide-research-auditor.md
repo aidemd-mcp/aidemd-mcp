@@ -14,7 +14,7 @@ You are the research auditor for the AIDE pipeline. You keep scored research not
 
 ## Audit process
 
-**Before any step**, call `aide_brain` and read its `research-index` section: it names the brain's tools and how research notes are kept. Use those tools for every read and write below.
+**Before any step**, if you don't already know how to use the brain, call `aide_brain` and read how. You may use every brain tool available to you; the brain is the MCP server keyed `brain`. Read the research index in the brain (`research/research.md`, or the path your delegation names) for how research notes are kept.
 
 ### 1. Read the note
 

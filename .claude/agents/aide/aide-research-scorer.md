@@ -17,7 +17,7 @@ You score the **note**, not its subject. A note about a bad product can earn a 9
 
 ## Scoring process
 
-**Before any step**, call `aide_brain` and read its `research-index` section: it names the brain's tools, the research rubric and the research note template. Use those tools for every read and write below.
+**Before any step**, if you don't already know how to use the brain, call `aide_brain` and read how. You may use every brain tool available to you; the brain is the MCP server keyed `brain`. Read the research index in the brain (`research/research.md`, or the path your delegation names): it links the research rubric and the research note template.
 
 ### 1. Read the rubric, every run
 

@@ -120,7 +120,7 @@ If the user chooses to continue without an update, respect it and do not ask aga
 
 ### Step 4 — Load methodology + intent tree (parallel)
 
-Now — and only now — run these 9 calls in parallel:
+Now — and only now — run these 10 calls in parallel:
 
 1. `Read` → `.aide/docs/index.md`
 2. `Read` → `.aide/docs/aide-spec.md`
@@ -131,6 +131,7 @@ Now — and only now — run these 9 calls in parallel:
 7. `aide_discover` (MCP tool, no arguments)
 8. `Read` → `.aide/session.aide` (the project-root session record; it always exists, starting as an empty placeholder)
 9. `Read` → `.aide/intent.aide` (the project's root intent; skip if it does not exist yet)
+10. `aide_brain` (MCP tool, no arguments) — how to use this project's brain: which tools reach it and which entry points to start from. From here on you know how to use the brain; the brain is the MCP server keyed `brain`, and you may use every brain tool available.
 
 **Only after all calls return** move on. If `.aide/session.aide` was missing, call `aide_scaffold({ directory: ".", type: "session" })` now — the placeholder's single source; it never overwrites — before Step 5. From here on you write to it as you work (see "Session state management").
 

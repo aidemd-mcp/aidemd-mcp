@@ -15,7 +15,7 @@ Run this phase only when the module needs domain knowledge the team and the brai
 
 ## What the brain holds
 
-Call `aide_brain` first and read its `research-index` section. That prose names the brain's tools for reading and writing, the research index, where research notes are filed, and the two notes every step reads:
+If you don't already know how to use the brain, call `aide_brain` and read how. You may use every brain tool available to you; the brain is the MCP server keyed `brain`. Then read the research index in the brain (`research/research.md`): it says where research notes are filed and links the two notes every step reads:
 
 - **The research rubric**: eight weighted dimensions, each scored 1–10, giving a confidence from 1.0 to 10.0 and a tier: **trusted** from 7.5, **usable** from 5.0, **draft** below that.
 - **The research note template**: the frontmatter every research note carries (`status`, `domain`, `freshness_days`, the `scores` block, `tier`, `consumed_by`) and its sections: Questions, Findings, Counterpoints, Sources, Confidence Rationale, Related.
@@ -40,12 +40,12 @@ The interview needs the conversation, so the orchestrator runs it and never dele
   2. **Questions**: the 1–3 specific questions the note must answer. A bare topic becomes one question: "What does the current evidence say about <topic>?"
   3. **Freshness window**: days before the note counts as stale. Default 365; pricing and competitive data 90–180; methodology and theory 730 or more.
 - [ ] Write the draft note from the template: `status: draft`, an empty `scores` block, no `tier`, `consumed_by` empty. Questions filled; Findings, Counterpoints, Sources and Confidence Rationale left as the template's placeholders. Make the path unique with `-2`, `-3` on the title part.
-- [ ] Link it from its domain hub, creating the hub (and its line in the research index) when the domain is new, as the `research-index` prose describes.
+- [ ] Link it from its domain hub, creating the hub (and its line in the research index) when the domain is new, as the research index describes.
 - [ ] Show the user the note's path and questions, and **ask before gathering**: gathering searches the web and costs money. Never advance on your own.
 
 ### 3. Gather (`aide-domain-expert`)
 
-- [ ] Set the note's `status: gathering` and `updated` (the lock), then delegate to `aide-domain-expert` with the note's path. One note per agent, one at a time; ask before gathering more than three notes in a row.
+- [ ] Set the note's `status: gathering` and `updated` (the lock), then delegate to `aide-domain-expert` with the note's path. Every research delegation names the note's path and the research index's path; a subagent starts without your context. One note per agent, one at a time; ask before gathering more than three notes in a row.
 - [ ] The agent fills Findings, Counterpoints and Sources, cites every factual claim, labels every source, and sets `status: gathered`. Relay its return.
 - [ ] If it fails, leave the lock and ask the user whether to retry.
 
