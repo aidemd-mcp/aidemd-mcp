@@ -5,24 +5,24 @@ approval: approved
 description: Runs the AIDE MCP server for one project, advertising every aide tool with what agents may pass and handing each call to the tool that does the work.
 intent: >
   Agents' doorway to AIDE. It starts the server, tells the connecting
-  agent which tools exist, when and how to call each and which choices
-  each accepts, then hands every call to the right tool and returns its
-  answer. An agent can use every capability from the advertisement alone,
-  and every call lands where meant with what the agent sent. It loads only
-  when the server runs, so terminal commands stay fast. It counts each
-  call for telemetry without delaying it and persists any off switch it
-  sees. A project whose installed skills call removed tools is told to
-  upgrade first.
+  agent which tools exist, when and how to call each and what each
+  accepts, then hands every call to the right tool and returns its
+  answer. An agent can use every capability, in app and system projects
+  alike, from the advertisement alone, and every call lands where meant,
+  arguments intact. It loads only when the server runs, keeping terminal
+  commands fast. It counts calls for telemetry without delaying them and
+  persists any off switch it sees. A project whose installed skills call
+  removed tools is told to upgrade first.
 outcomes:
   desired:
-    - Every tool the package offers is advertised, each with a description that teaches an agent when to call it and what it gets back, and the choices it advertises, such as its category or type lists, match exactly what it accepts.
+    - Every tool the package offers is advertised, each with a description that teaches an agent when to call it and what it gets back, and the choices it advertises, such as its category, type, project type, brain template or folder-allow reason lists, match exactly what it accepts. The tool reference pages and README describe the same tools and choices.
     - Each call reaches the tool it names with the agent's arguments unchanged, and that tool's answer, refusals included, comes back as the reply.
     - The server identifies itself to the connecting agent with the package's own name and version.
     - The package's terminal commands run without loading the server or any tool.
     - At startup, when the project's installed aide-observer skill still calls the removed observer tool names, the server's instructions tell the agent, before running /aide, to run the aide-upgrade skill to its end, since it owns the categories, the per-category consent and the upgrader step, then ask the user to start a new session. That note names no tool or category list and says the old skill's stop for missing observer tools does not apply while upgrading; otherwise the server sends no note.
     - Each aide tool call the server answers, refusals included, is counted for usage telemetry by tool name, with the connecting agent's kind counted once per server start, and its reply goes out exactly as it would without counting. When the server sees DO_NOT_TRACK=1 or AIDEMD_TELEMETRY_DISABLED=1, it turns the per-user telemetry setting off.
   undesired:
-    - A tool or choice the package accepts missing from the advertisement, or one advertised that the tool refuses or the package no longer offers, such as a removed observer tool name.
+    - A tool or choice the package accepts missing from the advertisement, such as a system-project type, brain template or folder-allow reason, or one advertised that the tool refuses or the package no longer offers, such as a removed observer tool name. Reference pages or README left describing an older advertisement.
     - A call is routed to the wrong tool, or its arguments are dropped, renamed or altered on the way.
     - A tool's refusal reaches the agent looking like a success, so the agent carries on as if the work was done.
     - A terminal command is slowed because it pulls in the server and every tool it advertises.

@@ -2,26 +2,31 @@
 scope: src/tools/discover
 alignment: unreviewed
 approval: approved
-description: Map-making tool that returns spec locations, ancestor intent chains, misalignment flags and which specs are still proposed.
+description: Map-making tool that returns spec locations, ancestor intent chains, misalignment flags and proposed specs, maps a system project's components and, read-only, an allowed folder outside the project.
 intent: >
   aide_discover is the tool an agent calls first to orient on a project's intent
   tree. It is cheap when asked for the whole project map and detailed only when
   asked to drill into a subtree. A path-scoped call always returns the cascading
   intent lineage from root to target, so an agent learns inherited context
-  before reading any spec body.
+  before reading any spec body. In a system documentation project it maps the
+  system and its components instead. Given a folder outside the project, it
+  maps it read-only when it lies in a folder this session allowed, and
+  refuses every other folder outside the current project.
 outcomes:
   desired:
     - A no-path call returns a project-wide tree map of locations, type tags and each spec's description, a plan or todo tag carrying its status and a proposed spec's tag saying so, and nothing more — cheap enough to call speculatively at session start.
-    - A path-scoped call opens with the ancestor chain (root to target, each carrying its description and, when reviewed, its alignment, and whether it is proposed) before the subtree detail.
-    - Aligned and misaligned specs show their alignment inline so any agent walking the tree notices drift without a separate validation call. Plans and todo lists show their status inline the same way.
-    - A proposed spec shows as proposed wherever it appears, in the project-wide map, the ancestor chain and the subtree alike. An approved spec, or one recording no approval, shows no approval badge.
+    - A path-scoped call opens with the ancestor chain (root to target, each carrying its description and, when reviewed, its alignment, and whether it is proposed) before the subtree detail. In an app that belongs to a system, the system's name the root intent records shows above the root.
+    - Aligned and misaligned specs show their alignment, plans and todo lists their status, and a proposed spec that it is proposed, inline wherever they appear (the project-wide map, the ancestor chain and the subtree), so drift and unapproved intent show without a separate call. An approved spec, or one recording no approval, shows no approval badge.
     - "Output is human-scannable: a tree the agent reads visually, not parses."
+    - In a system documentation project, the map shows the system spec and the component tree, each component with its surfaces (name, kind, auth) and what it consumes, built from the shared system reader. Which kind of project it is comes from the shared project-type answer.
+    - Given a folder outside the current project, it maps it read-only only when it lies in a folder this session allowed, as the shared read-access check answers. Every other folder outside the project is refused with a readable message.
   undesired:
     - The shallow mode reads more of a file than its tag and description need or renders anything beyond locations, tags and descriptions, silently turning a cheap map call into an unpredictable expense.
-    - A path-scoped call omits the ancestor chain and forces the agent to manually walk upward to reconstruct inherited context.
+    - A path-scoped call omits the ancestor chain and forces the agent to manually walk upward to reconstruct inherited context. In an app, the chain reads or resolves the system's contents or a local checkout on its own instead of showing only its name.
     - Misalignment flags block the call or require remediation before the response returns — the flag is informational, never a gate.
-    - Output drowns aligned/misaligned signals in noise — badging every unreviewed or approved spec, trailing em-dashes on empty summaries.
-    - A proposed spec that looks the same as an approved one in any view, so an agent treats intent the user has not approved as settled.
+    - Output drowns aligned/misaligned signals in noise — badging every unreviewed or approved spec, trailing em-dashes on empty summaries. Equally wrong is a proposed spec that looks the same as an approved one in any view, so an agent treats intent the user has not approved as settled.
+    - A system project's map parses the files itself or decides the project type on its own, so it can disagree with what the other tools read; or it drops a component's surfaces or what it consumes.
+    - A folder outside the current project mapped when no folder this session allowed covers it, judged related by the tool itself from its frontmatter or folder name, or changed by the call.
 ---
 
 ## Context

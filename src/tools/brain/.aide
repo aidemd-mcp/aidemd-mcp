@@ -1,28 +1,28 @@
 ---
 scope: src/tools/brain
-alignment: aligned
+alignment: unreviewed
 approval: approved
-description: "Read-only brain entry-point: one config section with its purpose, the same from the bundled template, the contract's section list, and a structural check of a config draft."
+description: "Read-only brain entry-point: one config section with its purpose, the same from a bundled template, the contract's section list, and a structural check of a config draft."
 intent: >
-  Agents use aide_brain, read-only, to reach the brain mid-task and to set
+  Agents use aide_brain, read-only, to reach the brain mid-task and set
   up, repair or author a brain config one decision at a time. It returns
   one section of the host's config verbatim with its contract purpose, or
-  remediation naming the next step; one section or the launcher of the
-  bundled template with its purpose, whatever state the host's config is
-  in; the contract's sections with roles and purposes; or a
-  structural check of a draft config elsewhere in the project. The user's
-  prose is the contract: the server selects and checks structure, never
-  composes, transforms or judges content.
+  remediation naming the next step; one section or the launcher of a
+  catalog template, the default unless named, with its purpose, whatever
+  the host's config state; the contract's sections with roles and purposes;
+  or a structural check of a draft config elsewhere in the project. The
+  user's prose is the contract: the server selects and checks
+  structure, never composes, transforms or judges content.
 outcomes:
   desired:
-    - The section selector accepts any section marker in the published contract, live or seed, plus the launcher for a template read, and a default selector is honored when none is supplied. Any other value is rejected at the framework boundary, before the handler runs.
+    - The section selector accepts any section marker in the published contract, live or seed, plus the launcher for a template read, a template name is accepted only from the brain template catalog, and defaults are honored when none is supplied. Any other selector is rejected at the framework boundary, and a template read naming a template the catalog does not hold is rejected with a message naming the catalog's entries, never answered with the default.
     - On every status where the host's config exists and is well-formed, including one missing sections or not yet synced, a requested section that is present comes back as the verbatim bytes the parser extracted for it — byte-identical to what the user wrote, with no trimming, normalization, template rendering, or substitution pass.
     - On every host-config read the response carries the brain status, a text field that is never empty, and a found flag true only when the text is the requested section's verbatim bytes, plus, only when found, that section's one-line purpose from the published contract. Otherwise the text is actionable remediation, even when the detector says healthy but the parser disagrees, existing callers keep working unchanged, and the user's brain label and the requested selector never cross the wire.
     - The unhealthy branches forward the brain-state vocabulary unchanged from the upstream detector, each mapping to remediation that names the exact next action and does not vary by which section was requested. Missing sections are named with the repair call that adds them; a malformed file gets the exact fault and where it is, a hand fix with the user, and a re-check of brain state.
-    - A template read returns one contract section or the launcher as the bundled template's bytes with that section's published purpose, identical whether the host's config is absent, malformed, healthy or written for another backend. A contract listing returns every section in contract order with its role and purpose and no section text.
+    - A template read returns one contract section or the launcher as the bytes of the named bundled template, the catalog's default when none is named, with that section's published purpose, identical whether the host's config is absent, malformed, healthy or written for another backend. A contract listing returns every section in contract order with its role and purpose and no section text.
     - Validating a draft at another path inside the project applies the host config check's required-field and required-section rules and fault vocabulary, naming exactly what is missing or malformed and where. A draft that passes is structurally ready to swap in, and no mode writes anything to disk.
   undesired:
-    - The handler accepting any selector outside the published contract's section markers and the launcher, falling back to a default for an unrecognized value, or throwing instead of relying on the registered schema.
+    - The handler accepting any selector outside the published contract's section markers and the launcher, or any template name outside the brain template catalog, falling back to a default for an unrecognized value, or throwing instead of relying on the registered schema. A template read for a name the catalog lacks that silently returns the default template, or refuses without naming the catalog's entries, is the same failure.
     - Returning any host-read field beyond the status, the text, the found flag and the found section's contract purpose — a brain label, an echoed selector, a section name, a connector identifier — or a found flag that disagrees with the text. A purpose sent when nothing was found, or any section list, role or purpose taken from anywhere but the one published contract, is the same registry-dispatch regression in different clothing.
     - Any transformation between the source bytes and the response — rendering, interpolation, concatenation, remediation composed beyond the detector's state and fault — or reaching past one decision's worth of brain text, such as several sections or a whole template in one reply, varying on other parsed fields, re-parsing inline, re-reading the file per call, or caching across calls. The server is a selector, not a renderer.
     - Remediation that varies by requested section, names the connector brand, goes empty, tells the user the config is absent when it exists but falls short, or names the command the caller is already running instead of the specific repair or hand fix. Each sends the caller down a dead-end recovery path.

@@ -19,9 +19,12 @@ outcomes:
     - Adding a section here makes every existing brain config that lacks it report the brain-aide-invalid status and route the user to /aide:brain config, with no other module editing a list of its own.
     - A config written for a custom backend that satisfies the contract is valid. Nothing in the contract assumes a particular brain backend; each backend's template fills the sections in its own vocabulary.
     - The order and roles of the sections here are exactly what the parser enforces.
+    - Every project gets its own note in the brain when it is created, whose structured facts record its title, a one-line description copied from its root intent or system document (which win if the note ever disagrees), status, tags, stack, published packages, live address, repository, local folder per machine as a map from each machine's id to its path, kanban tag, place in a system as that system's own note or one of its components, a creation date set once and an update date, leaving the user's own fields untouched. A new note's body holds only a title, a one-line pitch, a related list and its link to the hub the brain already keeps, which stays the index of these notes exactly as it is, and the orientation section names the hub and the project notes as where agents find related projects and systems.
   undesired:
     - The section list or marker text restated anywhere outside this module, whether in the parser, the template tooling, repair, upgrade, or agent prose. A second copy drifts silently.
     - A required section that is optional, defaulted, or quietly filled in when absent. Required means a config without it is invalid.
     - A purpose line written in one backend's vocabulary, so a user wiring a custom backend cannot tell what the section should hold.
     - Contract entries whose order or roles drift from what the parser enforces, so a config that satisfies the published contract still fails to parse, or the reverse.
+    - A project note whose system membership reads the same whether it was checked and found in no system or never filled in, so an agent cannot tell a standalone project from an unrecorded one. Equally wrong is one folder recorded for every machine, or an agent that writes another machine's entry or guesses its own instead of asking the user.
+    - A system with no own note or more than one, or a component naming a system that has none. A note body that restates the structured facts as prose, an existing body rewritten, or a seeded hub that replaces or duplicates the one the brain already keeps.
 ---

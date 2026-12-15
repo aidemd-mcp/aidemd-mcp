@@ -1,0 +1,27 @@
+---
+scope: src/service/readAccess
+alignment: unreviewed
+approval: approved
+description: "Allows one folder outside the project to be read, read-only, for the rest of the server process, records each allow in the session log, and answers whether a path falls in an allowed folder."
+intent: >
+  The one gate on reading outside the project. Allowing takes a folder, a
+  label and a reason (the system's root, one of its components, a
+  contract, or the user's own request with that request's words), checks
+  it, keeps it in server memory for the rest of the process and records
+  the allow in the session log. Finding answers whether a path lies in an
+  allowed folder, so discover and read give one answer. It never judges
+  whether a folder is related; the agent decides that from the brain.
+  Every allow is read-only.
+outcomes:
+  desired:
+    - An allow of an existing folder outside the project with a known reason is kept for the rest of the server process and recorded in the session's log with its path, label, reason and details, and the reply says it is allowed.
+    - An allow is refused, with a reply saying why, when the path is not a folder, lies inside the current project, gives an unknown reason, or gives the user's request as the reason without its words. A refused allow keeps and records nothing.
+    - Allowing the same folder again replaces its entry and records the allow again. A folder inside one already allowed replies that it is already allowed through that parent and adds nothing.
+    - Finding says a path is allowed only when it lies inside a folder this session allowed, naming that folder; every other path outside the project is not allowed. This service is the only one that changes the allowed folders, so discover and read always agree.
+  undesired:
+    - A folder allowed or refused because this service judged whether it is related, from its name, its frontmatter or a system, instead of taking the agent's decision.
+    - An allow kept without its log record, recorded without being kept, or recorded when refused, or a record missing its path, label, reason or details.
+    - A path judged inside an allowed folder when it only shares the beginning of its name or leaves it through a parent step or a link, so a neighbouring folder or the parent becomes readable.
+    - An allow that grants anything beyond reading, outlives the server process or is kept on disk, or a nested allow that adds a second entry.
+    - A user-request allow kept with empty details, or with details that are not the user's request.
+---

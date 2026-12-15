@@ -2,30 +2,30 @@
 scope: src/tools/validate
 alignment: unreviewed
 approval: approved
-description: Health-check tool that surfaces spec-layout drift — naming conflicts, orphaned research, missing or orphaned specs, plans with no spec, broken links — so agents can fix it before the layout decays.
+description: Health-check tool that surfaces spec-layout drift in an app project and format faults in a system project, from naming conflicts to dangling consumes references, so agents can fix them early.
 intent: >
-  aide_validate is the layout health check. An agent calls it to find
-  out whether a project's spec layout is internally consistent, and
+  aide_validate is the layout health check. An agent calls it to learn
+  whether a project's spec layout is internally consistent, and
   receives a findings list it can fix using scaffold and read. The tool
   detects drift in the spec layout itself, not in generated output —
-  output drift is the QA agent's domain. Findings come in two
-  confidence classes so the agent can triage: facts about the file
-  system the tool can be certain about, and inferred signals that are
-  useful but admit false positives. Silence on a clean project is the
-  success state.
+  output drift is the QA agent's domain. In a system project, that
+  layout is the system format. Findings come in two confidence classes
+  so the agent can triage: facts about the file system it is certain
+  of, and inferred signals that admit false positives. Silence on a
+  clean project is the success state.
 outcomes:
   desired:
     - A call with no path scans the whole project; a call with a path scans only that subtree. Scope is a parameter, not a filter applied after the fact, because QA and fix agents work one module at a time.
     - Findings separate the confidence class the agent acts on. Facts about the file system are surfaced as errors the agent can fix mechanically; inferred signals are surfaced as warnings the agent investigates before acting on.
     - Findings are reported as readable lines naming the issue class and offending path, not as a structured envelope the agent has to parse. A clean run returns a single explicit success line and nothing else.
     - Relative links inside spec bodies resolve against the spec's own directory. A link that does not resolve is a finding; wikilinks and external URLs are out of scope for this local, offline check.
-    - A plan with no intent spec beside it is surfaced as drift, since no plan may exist without the intent it builds toward. An intent spec recording no approval or an invalid one is flagged too, while a proposed spec is healthy.
-    - A spec is reported as orphaned only when it is not proposed and its folder holds no code for it to govern, and an approved one is reported as approved with no code yet, never as stray. Whether a plan is present never decides it, since plans are removed once QA passes.
+    - A plan with no intent spec beside it is drift, and so is an intent spec recording no approval or an invalid one. A spec is orphaned only when it is not proposed and its folder holds no code, an approved one being reported as approved with no code yet, and whether a plan is present never decides it.
+    - In a system project every fault the system reader names is reported, among them a consumes reference resolving to no provided surface, a kind or auth outside its list, a component file with a body, a source that is not a repository address, a system file lacking its Strategy or holding other body sections, and a misplaced component file, while the missing and orphaned spec checks stay off. In an app project, a system name on the root intent that is not a plain name, such as a URL or a path, is reported, and whether that system exists is not checked.
   undesired:
     - One unreadable file aborts the whole scan. A single corrupt spec must not blind the agent to every other finding in the project.
     - Heuristic findings labeled with the same confidence as deterministic ones, so the agent acts on inferred signals with certainty they do not warrant.
     - A scoped run that emits findings outside the scope the caller passed. The whole point of scoping is keeping output focused on the module under review.
     - A clean project treated as a failure condition — empty output, an error, or a warning about nothing-to-validate. Silence on a clean project is the goal state, not a bug.
-    - A legitimate spec on a planned module with no orchestrator — a shared types folder, a shared-helpers folder, a single-file module — reported as orphaned. That finding steers agents to delete intent the methodology requires.
-    - A proposed spec reported as a problem because no code exists yet, or an approved spec awaiting its build called stray. Equally, a missing or invalid approval passed over in silence.
+    - A legitimate spec reported as orphaned or stray, whether on a planned module with no orchestrator, proposed with no code yet or approved and awaiting its build, steering agents to delete intent the methodology requires. Equally, a missing or invalid approval passed over in silence.
+    - A system project's components reported as missing or orphaned specs because it holds no code, or a system format fault or an app's system name that is not a plain name passed over in silence, so a broken system looks healthy.
 ---

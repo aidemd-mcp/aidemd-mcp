@@ -1,0 +1,29 @@
+---
+scope: src/service/brain/template
+alignment: unreviewed
+approval: approved
+description: The catalog of brain config templates AIDE bundles, each with its name, label, config text, launcher and seeds, and which one the brain step offers as the default.
+intent: >
+  One place holds every brain config template AIDE ships. Each entry carries
+  a name, a label a person picks, the full config text, the launcher that
+  starts its brain and the seed notes it writes, and the catalog marks one
+  entry as the default the brain step offers. Install, brain config and
+  upgrade all read templates from here, so each template's text exists once and
+  every reader sees the same bytes. The default stays the template
+  existing projects already run on until a replacement is proven stable. A
+  backend no entry covers is authored with the user, not added here.
+outcomes:
+  desired:
+    - Every entry is complete, with name, label, config text, launcher and seeds, so the brain step can offer and install it without looking anywhere else.
+    - Exactly one entry is the default, and the brain step offers it first.
+    - Install, brain config and upgrade read one template's text from the catalog, so a freshly installed project and an upgraded one end up with identical config for the same entry.
+    - Adding an entry or moving the default changes only the catalog; no reader needs editing to offer it.
+    - Moving the template text into the catalog changes nothing any reader produced before, so existing projects see no drift from the move alone.
+  undesired:
+    - A second copy of a template's text lives outside the catalog, so readers drift apart after the next edit.
+    - The catalog has no default, or more than one, leaving the brain step to guess what to offer.
+    - An offered entry lacks its launcher or seeds, so installing it leaves a brain config that cannot be wired or seeded.
+    - The move flags every existing project's brain config as outdated although nothing in the template changed.
+    - The default moves to a new entry before it is proven stable, so fresh installs land on an unproven brain.
+    - The catalog gains a hand-made entry for a backend only the user can describe, instead of leaving it to authoring with the user.
+---

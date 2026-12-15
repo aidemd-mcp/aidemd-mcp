@@ -1,0 +1,30 @@
+---
+scope: src/service/system/read
+alignment: unreviewed
+approval: approved
+description: Reads a system documentation project, its system.aide and every component.aide at any depth, into one model of components and surfaces, naming every file or reference that breaks the format.
+intent: >
+  The one reader of a system documentation project. It reads the system
+  file and every component file, nested to any depth, into a single model:
+  the system, each component by its path down the ladder, and the surfaces
+  each component provides and consumes. Every file is judged against the
+  published system format, and every fault is named by file and rule,
+  never as one generic failure. Discovery maps the project from the model
+  and validation reports the faults, so neither reads the files itself. It
+  only reads; it never writes, repairs or reorders a file.
+outcomes:
+  desired:
+    - Every component file at any depth appears in the model under its full component path with its parent chain intact, alongside the system's description, intent and strategy.
+    - Each file is judged against the single published system format. A file that breaks it is named with the field and the fault, and the rest of the project still reads into the model.
+    - Every consumes reference is resolved against the surfaces components provide. One that resolves to no provided surface is a fault naming the referencing component and the missing surface.
+    - A component file carrying any body, and a system file lacking its Strategy or holding any other body section, each yield a named fault.
+    - A component file outside the component folder chain, and a source that is not a repository address, are each reported as faults rather than skipped or read silently.
+    - Discovery and validation both read the project through this reader, so the map one shows and the faults the other reports come from the same read and agree.
+  undesired:
+    - A second reader of system or component files elsewhere in the project, such as discovery or validation parsing them itself, so the map and the faults drift apart.
+    - One bad file failing the whole read, or faults collapsed into a generic error that does not name the file and the rule it breaks.
+    - A misplaced component file or a dangling consumes reference silently dropped from the model with no fault, so the project looks complete when it is not.
+    - The reader writing, fixing, normalizing or reordering any file it reads.
+    - Format rules restated here instead of taken from the published system format, so this reader and the format disagree on what is valid.
+    - Nested components flattened or keyed by bare name, so two same-named components under different parents collide or one hides the other.
+---

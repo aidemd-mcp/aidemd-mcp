@@ -1,0 +1,25 @@
+---
+scope: src/tools/allowPathRead
+alignment: unreviewed
+approval: approved
+description: "Agent-facing tool aide_allow_path_read: lets discover and read reach one named folder outside the project, read-only, for this server process, giving a reason, and replies allowed or why not."
+intent: >
+  aide_allow_path_read is how an agent opens one folder outside the
+  project to discover and read, read-only, for the rest of this server
+  process. The agent names the folder, a label and why: the system's root,
+  one of its components, a contract, or the user's own request in the
+  user's words. /aide boot calls it for each related project's folder once
+  it has found the project's note in the brain. The tool never decides
+  whether a folder is related; it hands the call to the read-access
+  service and returns its answer.
+outcomes:
+  desired:
+    - It accepts a folder path, a label, a reason from system-root, system-component, contract or user-request, and details, which user-request requires to hold the user's actual request and the others may leave out. Its description teaches when to call it and that access is read-only and ends with the server process.
+    - It replies allowed, already allowed through a named parent folder, or why not (not a folder, inside the project, unknown reason, missing details), as text the agent can act on.
+    - After an allow, discover and read reach that folder for the rest of the process with no further call, and the allow is recorded in the session log by the service, never by an agent's report.
+  undesired:
+    - The tool judging relatedness itself, such as refusing a folder because nothing marks it as part of a system, overriding the agent's decision from the brain.
+    - A user-request allow accepted without details, or a description that lets the agent put its own reasoning there instead of the user's request.
+    - A refusal that reads like success, or one that does not say which rule refused it.
+    - Any write, any access beyond reading, or an allow lasting beyond this server process.
+---

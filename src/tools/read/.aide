@@ -1,6 +1,6 @@
 ---
 scope: src/tools/read
-alignment: aligned
+alignment: unreviewed
 approval: approved
 description: "Drill-in tool that returns a spec's raw content alongside its type, sibling specs, and extracted links so the agent's next read is decided from a single call."
 intent: >
@@ -9,16 +9,19 @@ intent: >
   surrounding context (type classification, sibling specs in the same folder,
   extracted links) that the agent can decide what to read next without a
   second round-trip. The job of this tool is to make one read feel like the
-  start of a trail, not the end of a lookup.
+  start of a trail, not the end of a lookup. It reads inside the current
+  project, or read-only in a folder outside it that this session allowed.
 outcomes:
   desired:
     - A call with a valid path returns the spec's raw bytes verbatim alongside its classified type, the sibling specs in the same directory, and the trail of links the body contains. One call covers content plus next-read hints.
     - Sibling discovery is scoped to the spec's own directory only. The agent learns what else lives next to the spec without paying for unrelated folders.
     - Extracted links are deduplicated and returned as a flat trail. Wikilinks, relative paths, and URLs are all surfaced as candidate next reads — the agent decides which to follow.
     - A missing path returns a readable not-found message as the content with empty siblings and links. The agent gets an actionable correction, not an opaque error.
+    - A path outside the current project reads the same way, read-only, when it lies in a folder this session allowed, as the shared read-access check answers. Any other path outside the current project is refused with a readable message.
   undesired:
     - A read that walks up to ancestor directories gathering "related" specs. The sibling set is the immediate directory only; widening it burns context the agent did not ask for.
     - A read that re-renders the spec — stripping frontmatter, reformatting, or summarizing before returning. The bytes on disk are the contract; any transform is a bug.
     - A read that throws on a missing path and surfaces an opaque MCP error. Missing paths are an expected failure mode and must come back as text the agent can correct from.
+    - A read that returns a file from outside the current project that no folder this session allowed covers, judges relatedness itself from frontmatter or folder name, or changes what it reads.
     - A link extractor that emits duplicates, partial fragments, or matches pulled from inside code fences the agent cannot act on. The trail must be usable as-is.
 ---

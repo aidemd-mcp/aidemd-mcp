@@ -1,0 +1,30 @@
+---
+scope: src/state
+alignment: unreviewed
+approval: approved
+description: "The app's one state instance: what it knows right now about what it tracks, held in memory while it runs, one key per service domain, each written only by that domain's services."
+intent: >
+  Give the app one place for what it knows right now about what it tracks.
+  The module hands the published createState the app's shape, composed from
+  each domain's own state type, and its starting values, and exports the one
+  instance every service and entry imports. State lives in memory for the
+  life of the process, is rebuilt at each start and is never written to disk
+  or given a secret. Each top-level key belongs to one service domain: only
+  that domain's services write under it, and anyone may read or subscribe.
+  The module holds the shape and the starting values, nothing else.
+outcomes:
+  desired:
+    - One import gives every service and entry the same instance, so a value one of them writes is what the next one reads in the same process.
+    - Each top-level key is one service domain. Only that domain's services write under it, and others read or subscribe, so services share what they know without importing each other.
+    - Each domain's state shape lives with that domain's types, and this module only composes them with their starting values. Every key starts in a value that can say unknown, pending or empty.
+    - Paths are typed from the shape, so a misspelled path fails to compile and each value has its own type. A union is replaced whole, never written in part.
+    - Stored values are frozen and replaced, never changed in place, and subscribers hear only real changes. A write that leaves a value equal notifies no one.
+    - State starts empty at each process start and lives in memory only. Nothing in it is written to a file or shared with another process.
+  undesired:
+    - A secret, such as a token or password, kept in state, where every reader and subscriber can reach it.
+    - A value changed in place instead of replaced, so no subscriber hears it and equality checks compare it with itself.
+    - A service writing under another domain's key, or keeping its own private state elsewhere that no other service or entry can read.
+    - This module importing a service, task or entry, or growing logic beyond the shape and the starting values.
+    - A collection keyed by generated IDs instead of the outside system's own IDs, so every lookup first has to find the generated one.
+    - State surviving a restart or reaching another process, because it was saved to a file or shared.
+---
