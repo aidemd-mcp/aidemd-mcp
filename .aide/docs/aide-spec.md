@@ -144,6 +144,7 @@ These belong in code, in `plan.aide`, in `brief.aide`, or in the brain — never
 - **Migration history, deprecation notes, "retired" prior designs** — git tracks change; the spec describes the current contract
 - **Long justifications, asides, or commentary** annotating the contract — if a sentence exists to defend or footnote another sentence, cut both
 - **Function-name enumerations standing in for outcomes** — a spec describes what the module accomplishes in the domain, not which exported symbols exist
+- **Anything outside the spec's root intent** — another project by name, what another project does, or who uses what this project provides. See [Nothing outside the root intent](#nothing-outside-the-root-intent)
 
 #### Domain vocabulary IS allowed and expected
 
@@ -156,6 +157,22 @@ Specs are written in the language of the domain, not the codebase. The following
 - **Specific numbers tied to domain decisions** (e.g. "3-email cap", "7-day interval")
 
 **The test:** if the term would land for a non-engineer who understands the business, it's domain vocabulary and belongs. If only a developer reading the code would recognize it, it's an implementation contract — keep it out. If the implementation were rewritten from scratch in a different language and the term still made sense, the spec should survive untouched.
+
+#### Nothing outside the root intent
+
+A spec names only what lives under its own root intent: its own modules, and the packages its project publishes. Outside that boundary it may name two things, because they are part of the project too: a package the project **installs**, by its package name, and data the project reads or writes, by the place's role ("the per-user session record folder"), never a literal path. It never names another project, never says what another project does, and never names who uses what it provides: a package "provides an API that does X", never "an API for app Y to use". How several projects work together belongs in the spec of the root above them all, the system intent, whose scope covers every one of them.
+
+**The test:** read the line as if this project were the only one that exists. If it still holds, it belongs. If it needs another project to be true, it belongs in the system intent.
+
+Specs in the same project may name each other's modules and published packages, but never restate a sibling's outcomes: name it, don't describe it.
+
+Example setting: project *Tracker* publishes `@acme/tracker` and `@acme/session-contract` from one root intent and installs `@acme/board-contract`; *Dashboard* and *Boards* are other projects.
+
+| Spec | ✗ Outside its root | ✓ Inside its root |
+|---|---|---|
+| Tracker, its board reader | "Checks tasks against Boards' format." | "Checks tasks against the schema in `@acme/board-contract`." |
+| Tracker, its session tool | "Each event shows on Dashboard within a second." | "Each event is written to the session record folder before the call returns." |
+| Dashboard's root intent | "Reads the logs Tracker writes." | "Reads the session logs in the per-user session record folder, per `@acme/session-contract`." |
 
 #### When the scope is too wide — suggest child specs
 
@@ -245,7 +262,7 @@ If the strategy contradicts the intent, the intent wins and the strategy is wron
 - **Include data.** "Short subject lines work better" is useless. Concrete numbers with source attribution are actionable.
 - **No code.** No filenames, no type signatures, no function bodies, no worked code examples. The code documents itself when it's written. The spec describes intent; the implementer figures out the code. Including code in a spec wastes tokens documenting something ephemeral.
 - **Domain examples only.** When you show an example, show what the *output* should look like in the domain (a real email, a real report section, a real API response), not what the code that produces it looks like.
-- **Each spec stands alone** except for inheritance from parent `.aide` files. Don't cross-reference sibling specs.
+- **Each spec stands alone** except for inheritance from parent `.aide` files. Don't cross-reference sibling specs: one spec never points the reader at another spec file. Naming a sibling's module or published package in an outcome is allowed; restating its outcomes is not (see [Nothing outside the root intent](#nothing-outside-the-root-intent)).
 - **Decisions, not descriptions.** Each paragraph in `## Strategy` should state a concrete choice and the reasoning that justifies it. An architect reading the strategy should know what to do *and* why that approach beats the alternatives, so the plan it produces can handle unanticipated edge cases without re-opening the spec.
 - **Citations ride alongside decisions.** When a decision is grounded in external data or research, name the source and the finding in-line. Don't footnote; don't link out to sources a downstream agent would have to chase.
 
