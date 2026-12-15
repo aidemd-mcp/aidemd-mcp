@@ -19,6 +19,11 @@ describe("classifyFile", () => {
 		["intent.aide", "intent"],
 		["research.aide", "research"],
 		["todo.aide", "todo"],
+		["system.aide", "system"],
+		["component.aide", "component"],
+		["component/a/component.aide", "component"],
+		[".aide/system.aide", "system"],
+		["readme.aide", "intent"],
 	] as const)("classifies %s as %s", (filename, expected) => {
 		expect(classifyFile(filename)).toBe(expected);
 	});
@@ -306,5 +311,76 @@ export default function() { return a() + b() + c(); }`,
 
 		expect(findings).toHaveLength(1);
 		expect(findings[0].path).toBe("src/x/.aide");
+	});
+
+	describe("system and component specs", () => {
+		const SYSTEM_PROJECT_TREE = [
+			".aide/system.aide",
+			"component/a/component.aide",
+			"component/a/component/b/component.aide",
+		];
+		const THREE_HELPER_ORCHESTRATOR = `import a from "./a/index.js";
+import b from "./b/index.js";
+import c from "./c/index.js";
+export default function() { return a() + b() + c(); }`;
+
+		/** Builds AideFiles for tempDir-relative spec paths, typed by name like the real scan. */
+		function filesFor(relativePaths: string[]): AideFile[] {
+			return relativePaths.map((rel) =>
+				makeAideFile({ path: join(tempDir, rel), relativePath: rel }),
+			);
+		}
+
+		/** Writes the system project layout plus a code-less notes spec and a spec-less orchestrator folder. */
+		async function writeSystemProject(extra: string[] = []): Promise<void> {
+			await writeTree(tempDir, [...SYSTEM_PROJECT_TREE, "notes/.aide", ...extra]);
+			await mkdir(join(tempDir, "tools", "x"), { recursive: true });
+			await writeFile(join(tempDir, "tools", "x", "index.ts"), THREE_HELPER_ORCHESTRATOR);
+		}
+
+		it("reports nothing in a system project, whatever else is in the tree", async () => {
+			await writeSystemProject();
+			const files = filesFor([...SYSTEM_PROJECT_TREE, "notes/.aide"]);
+
+			expect(await detectAnomalies(files, tempDir)).toEqual([]);
+		});
+
+		it("reports one misplaced-spec for a component spec off the chain in a system project", async () => {
+			await writeSystemProject(["component/a/extra/component.aide"]);
+			const files = filesFor([
+				...SYSTEM_PROJECT_TREE,
+				"notes/.aide",
+				"component/a/extra/component.aide",
+			]);
+
+			const warnings = await detectAnomalies(files, tempDir);
+
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0].kind).toBe("misplaced-spec");
+			expect(warnings[0].path).toBe("component/a/extra/component.aide");
+		});
+
+		it("reports a stray system spec in an app project beside the existing findings", async () => {
+			await writeTree(tempDir, ["src/system.aide"]);
+			await mkdir(join(tempDir, "module"), { recursive: true });
+			await writeFile(join(tempDir, "module", "index.ts"), THREE_HELPER_ORCHESTRATOR);
+			const files = filesFor(["src/system.aide"]);
+
+			const warnings = await detectAnomalies(files, tempDir);
+
+			expect(warnings.map((w) => w.kind)).toEqual(["missing-spec", "misplaced-spec"]);
+			expect(warnings[1].path).toBe("src/system.aide");
+		});
+
+		it("reports a component spec in an app project", async () => {
+			await writeTree(tempDir, ["component/a/component.aide"]);
+			const files = filesFor(["component/a/component.aide"]);
+
+			const warnings = await detectAnomalies(files, tempDir);
+			const misplaced = warnings.filter((w) => w.kind === "misplaced-spec");
+
+			expect(misplaced).toHaveLength(1);
+			expect(misplaced[0].path).toBe("component/a/component.aide");
+		});
 	});
 });

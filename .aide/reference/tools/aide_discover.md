@@ -20,8 +20,8 @@ The map of the cascading intent tree. Agents use it instead of searching the fil
 
 ## What it returns
 
-- **Without `path`:** a light map of the whole project: every spec file's location, its type tag (intent, research, plan, todo; a plan or todo tag carries its status, e.g. `[plan: approved]`, and a proposed spec reads `[intent: proposed]`) and each spec's one-line description. Only the head of each file is read.
-- **With `path`:** first the ancestor chain, every spec from the project root down to that folder with its description, its alignment (`aligned` or `misaligned` when set) and `[proposed]` when the user has not approved it, then the folder's subtree with summaries and warnings, such as an orchestrator with several helpers and no spec.
+- **Without `path`:** a light map of the whole project: every spec file's location, its type tag (system, component, intent, research, plan, todo; a plan or todo tag carries its status, e.g. `[plan: approved]`, and a proposed system, component or intent spec reads `[<type>: proposed]`, e.g. `[intent: proposed]` or `[system: proposed]`) and each spec's one-line description. Only the head of each file is read.
+- **With `path`:** first the ancestor chain, every spec from the project root down to that folder with its description, its alignment (`aligned` or `misaligned` when set) and `[proposed]` when the user has not approved it, then the folder's subtree with summaries and warnings, such as an orchestrator with several helpers and no spec, or a system or component spec in the wrong place. In a system documentation project (one whose `.aide` folder holds `system.aide`) the only warnings are misplaced system and component specs.
 
 ## File types it recognizes
 
@@ -32,6 +32,8 @@ The map of the cascading intent tree. Agents use it instead of searching the fil
 | `research.aide` | Research gathered for the module. |
 | `plan.aide` | The architect's implementation plan. |
 | `todo.aide` | QA's list of where the code drifted from intent. |
+| `system.aide` | The root of a system documentation project, only at `.aide/system.aide`. |
+| `component.aide` | One component of a system, at `component/<name>/component.aide`, nesting as `component/<name>/component/<name>/component.aide`. |
 
 A folder never holds both `.aide` and `intent.aide`.
 

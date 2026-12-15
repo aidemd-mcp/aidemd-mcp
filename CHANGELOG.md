@@ -6,10 +6,18 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+### Added
+
+- AIDE recognizes the files of a system documentation project: `.aide/system.aide` (the system's root) and `component/<name>/component.aide` (one component, nesting as `component/<name>/component/<name>/component.aide`). `aide_discover` tags them `[system]` and `[component]` with their descriptions, sorted ahead of intent specs, and a proposed one reads `[system: proposed]` or `[component: proposed]`. A project whose `.aide` folder holds `system.aide` is a system project: `aide_discover` and `aide_validate` report no missing or orphaned specs there, and in any project they report a system or component spec out of place as `misplaced-spec`.
+
 ### Changed
 
 - `brain-aide.md` states where brain tool names belong: in the brain config and the notes it seeds, which are backend-specific, and never in skills or agents, which describe the workflow and which notes to read and use whatever tools the brain MCP server offers. Switching backends changes only the brain config and its seeds.
 - The orchestrator and the research phase take every date and time they write (frontmatter stamps, session records, stashes, dates in delegations) from the system clock, never from the conversation. An orchestrator that guessed the time from a long session had stamped notes hours ahead, on the wrong day.
+
+### Fixed
+
+- `aide_discover`'s project map no longer prints a quoted description with its YAML quotes when the spec's frontmatter is too long for the quick read (`— "Take payments: cards first"`). The map now shows the same text as the full read, for every kind of spec.
 
 ## [0.29.1] - 2026-12-14
 

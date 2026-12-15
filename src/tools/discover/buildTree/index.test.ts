@@ -152,4 +152,65 @@ describe("buildTree", () => {
 			expect(tree).toContain("plan.aide [plan: approved] — 3/5 done");
 		});
 	});
+
+	describe("system and component specs", () => {
+		it("renders all six kinds in the order system, component, intent, research, plan, todo", () => {
+			const files = [
+				makeAideFile("a/todo.aide", "todo", "Todo"),
+				makeAideFile("a/plan.aide", "plan", "Plan"),
+				makeAideFile("a/research.aide", "research", "Research"),
+				makeAideFile("a/.aide", "intent", "", "Intent"),
+				makeAideFile("a/component.aide", "component", "", "Component"),
+				makeAideFile("a/system.aide", "system", "", "System"),
+			];
+			const lines = buildTree(files, "/project").split("\n");
+			const order = ["[system]", "[component]", "[intent]", "[research]", "[plan]", "[todo]"].map((tag) =>
+				lines.findIndex((l) => l.includes(tag)),
+			);
+
+			expect(order).toEqual([...order].sort((x, y) => x - y));
+			expect(new Set(order).size).toBe(6);
+			expect(order.every((i) => i > 0)).toBe(true);
+		});
+
+		it.each(["system", "component"] as const)("renders a %s spec with its description", (type) => {
+			const files = [makeAideFile(`a/${type}.aide`, type, "", "Payments system")];
+
+			expect(buildTree(files, "/project")).toContain(`${type}.aide [${type}] — Payments system`);
+		});
+
+		it.each(["system", "component"] as const)("tags a proposed %s spec as [%s: proposed]", (type) => {
+			const files = [makeAideFile(`a/${type}.aide`, type, "", "Payments system", undefined, "proposed")];
+
+			expect(buildTree(files, "/project")).toContain(`${type}.aide [${type}: proposed] — Payments system`);
+		});
+
+		it.each(
+			(["system", "component"] as const).flatMap((type) =>
+				(["approved", "unreadable", undefined] as const).map((approval) => [type, approval] as const),
+			),
+		)("keeps a %s spec whose approval is %s as a plain tag", (type, approval) => {
+			const files = [makeAideFile(`a/${type}.aide`, type, "", "Payments system", undefined, approval)];
+			const tree = buildTree(files, "/project");
+
+			expect(tree).toContain(`${type}.aide [${type}] — Payments system`);
+			expect(tree).not.toContain(`[${type}:`);
+		});
+
+		it.each(["system", "component"] as const)("prints no trailing dash for a %s spec with no description", (type) => {
+			const files = [makeAideFile(`a/${type}.aide`, type)];
+			const tree = buildTree(files, "/project");
+
+			expect(tree).toContain(`${type}.aide [${type}]`);
+			expect(tree).not.toContain(" — ");
+		});
+
+		it("renders a system file carrying a stray workStatus as [system]", () => {
+			const files = [makeAideFile("a/system.aide", "system", "", "Payments system", "approved")];
+			const tree = buildTree(files, "/project");
+
+			expect(tree).toContain("system.aide [system] — Payments system");
+			expect(tree).not.toContain("[system:");
+		});
+	});
 });

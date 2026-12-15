@@ -1,12 +1,14 @@
 import { dirname } from "node:path";
 import type { AideFile, AideFileType, TreeNode } from "@/types/index.js";
 
-/** Priority order for sorting files within a directory: intent first, then research, plan, todo. */
+/** Priority order for sorting files within a directory: a project's own spec first (system, then component, then intent), then research, plan, todo. */
 const TYPE_PRIORITY: Record<AideFileType, number> = {
-	intent: 0,
-	research: 1,
-	plan: 2,
-	todo: 3,
+	system: 0,
+	component: 1,
+	intent: 2,
+	research: 3,
+	plan: 4,
+	todo: 5,
 };
 
 /** Derive the display directory path for a file: POSIX-normalized dirname, or "." for root files. */

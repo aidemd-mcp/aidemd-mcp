@@ -9,6 +9,7 @@ import readGovernedValue from "@/util/governedValue/read/index.js";
 import { GOVERNED_FIELDS, LEGACY_ALIGNMENT_KEY } from "@/util/governedValue/fields/index.js";
 import type { AideFileKind, GovernedKind, SpecApproval } from "@/util/governedValue/types/index.js";
 import readScanApproval from "./readScanApproval/index.js";
+import unquoteScalar from "./unquoteScalar/index.js";
 
 /** Characters of a file shallow mode parses. */
 const SHALLOW_HEAD_CHARS = 500;
@@ -96,28 +97,32 @@ function extractGovernedFields(head: string, kind: AideFileKind): GovernedFields
 /**
  * Extract description directly from raw frontmatter text using regex. Used as a
  * fallback when the YAML block is too large for parseFrontmatter to find the
- * closing `---` in the truncated head.
+ * closing `---` in the truncated head. A quoted inline value (`"` or `'`) is read as
+ * the YAML parse reads it: quotes removed, escapes decoded, so the shallow map and the
+ * deep scan show the same text. Block scalars and unquoted values are folded as written.
  */
 function extractShallowDescription(head: string): string {
 	let description = "";
 
+	/** Reads one key's value from the head: a block scalar or unquoted inline value folded as written, a quoted inline value unquoted. */
+	const readValue = (key: string): string | undefined => {
+		const blockMatch = head.match(new RegExp(`^${key}:\\s*[>|]?\\s*\\n((?:[ \\t]+\\S.*\\n?)+)`, "m"));
+		if (blockMatch) return blockMatch[1].replace(/\n\s*/g, " ").trim();
+		const inlineMatch = head.match(new RegExp(`^${key}:\\s*(.+)$`, "m"));
+		if (!inlineMatch) return undefined;
+		if (/^["']/.test(inlineMatch[1])) {
+			return unquoteScalar(head.slice((inlineMatch.index ?? 0) + inlineMatch[0].length - inlineMatch[1].length));
+		}
+		return inlineMatch[1].replace(/\n\s*/g, " ").trim();
+	};
+
 	// Match `description:` with either inline value or YAML block scalar (> or |)
-	const descMatch = head.match(/^description:\s*[>|]?\s*\n((?:[ \t]+\S.*\n?)+)/m)
-		?? head.match(/^description:\s*(.+)$/m);
-	if (descMatch) {
-		// For block scalars, join indented continuation lines; for inline, take the capture directly.
-		const raw = descMatch[1].replace(/\n\s*/g, " ").trim();
-		description = raw;
-	}
+	description = readValue("description") ?? "";
 
 	// Fall back to first sentence of intent if no description found.
 	if (!description) {
-		const intentMatch = head.match(/^intent:\s*[>|]?\s*\n((?:[ \t]+\S.*\n?)+)/m)
-			?? head.match(/^intent:\s*(.+)$/m);
-		if (intentMatch) {
-			const raw = intentMatch[1].replace(/\n\s*/g, " ").trim();
-			description = raw.split(/[.\n]/)[0] ?? "";
-		}
+		const intent = readValue("intent");
+		if (intent !== undefined) description = intent.split(/[.\n]/)[0] ?? "";
 	}
 
 	return description;

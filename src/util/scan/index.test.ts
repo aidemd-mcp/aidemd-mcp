@@ -304,6 +304,54 @@ This is the body text.
 		expect(result.files[0].description).toBe("Fallback description via regex");
 	});
 
+	describe("quoted values when the closing --- is beyond 500 characters", () => {
+		const padding = "x".repeat(450);
+		const longHead = (lines: string) => `---\n${lines}\nscope: ${padding}\n---\n\n## Body\n`;
+
+		it.each([
+			['"The aidemd system: AIDE runs sessions in one place."', "The aidemd system: AIDE runs sessions in one place."],
+			["'It''s settled: yes'", "It's settled: yes"],
+			['"Tab\\tthen \\"quoted\\""', 'Tab\tthen "quoted"'],
+		])("reads description %s as its text, the same as a deep scan", async (quoted, expected) => {
+			await writeFile(join(tempDir, ".aide"), longHead(`description: ${quoted}`));
+
+			const shallow = await scan(tempDir, undefined, true);
+			const deep = await scan(tempDir, undefined, false);
+
+			expect(shallow.files[0].description).toBe(expected);
+			expect(deep.files[0].description).toBe(expected);
+		});
+
+		it("reads a quoted description holding `: ` in a system.aide file", async () => {
+			await writeFile(
+				join(tempDir, "system.aide"),
+				`---\napproval: proposed\ndescription: "The aidemd system: AIDE runs sessions in one place."\nscope: ${padding}\n---\n`,
+			);
+
+			const result = await scan(tempDir, undefined, true);
+
+			expect(result.files[0].description).toBe("The aidemd system: AIDE runs sessions in one place.");
+		});
+
+		it("reads the first sentence of a quoted intent when there is no description, as a deep scan does", async () => {
+			await writeFile(join(tempDir, ".aide"), longHead('intent: "Take payments: cards first. Then refunds."'));
+
+			const shallow = await scan(tempDir, undefined, true);
+			const deep = await scan(tempDir, undefined, false);
+
+			expect(shallow.files[0].description).toBe("Take payments: cards first");
+			expect(deep.files[0].description).toBe("Take payments: cards first");
+		});
+
+		it("keeps an unquoted value with a mid-text quote as written", async () => {
+			await writeFile(join(tempDir, ".aide"), longHead('description: Say "hi" now'));
+
+			const result = await scan(tempDir, undefined, true);
+
+			expect(result.files[0].description).toBe('Say "hi" now');
+		});
+	});
+
 	describe.each([
 		["deep", false],
 		["shallow", true],

@@ -4,6 +4,10 @@ import type { AideFile, AideFileType, ValidationWarning } from "@/types/index.js
 import SKIP_DIRS from "@/util/skipDirs/index.js";
 import holdsCode from "./holdsCode/index.js";
 import judgeCodelessSpec from "./judgeCodelessSpec/index.js";
+import readProjectType from "./readProjectType/index.js";
+import findMisplacedSpecs from "./findMisplacedSpecs/index.js";
+
+export { readProjectType };
 
 /**
  * Classify a filename into an AideFileType based on naming conventions:
@@ -11,12 +15,16 @@ import judgeCodelessSpec from "./judgeCodelessSpec/index.js";
  * - `research.aide` → "research"
  * - `todo.aide` → "todo"
  * - `plan.aide` → "plan"
+ * - `system.aide` → "system"
+ * - `component.aide` → "component"
  */
 export function classifyFile(filename: string): AideFileType {
 	const base = basename(filename);
 	if (base === "research.aide") return "research";
 	if (base === "todo.aide") return "todo";
 	if (base === "plan.aide") return "plan";
+	if (base === "system.aide") return "system";
+	if (base === "component.aide") return "component";
 	return "intent";
 }
 
@@ -72,15 +80,28 @@ async function collectSpecDirs(dir: string, result: Set<string>): Promise<void> 
 
 /**
  * Detect anomalies across a set of .aide files:
- * - .aide + intent.aide in the same folder (naming conflict)
- * - research.aide without a corresponding intent spec (orphaned research)
- * - an intent spec (.aide or intent.aide) in a folder whose tree holds no code, where code is any file but AIDE files, Markdown and dot-files; the project root intent spec in <root>/.aide is exempt. Judged by approval: any proposed spec in the folder is never reported; an unreadable approval is an orphaned spec; otherwise (approved, or none known) it is approved with no code yet
- * - Orchestrators with 3+ helper imports but no .aide (missing spec)
+ * - a system or component spec out of place (misplaced spec), in either kind of project
+ * - app projects only: .aide + intent.aide in the same folder (naming conflict)
+ * - app projects only: research.aide without a corresponding intent spec (orphaned research)
+ * - app projects only: an intent spec (.aide or intent.aide) in a folder whose tree holds no code, where code is any file but AIDE files, Markdown and dot-files; the project root intent spec in <root>/.aide is exempt. Judged by approval: any proposed spec in the folder is never reported; an unreadable approval is an orphaned spec; otherwise (approved, or none known) it is approved with no code yet
+ * - app projects only: orchestrators with 3+ helper imports but no .aide (missing spec)
+ *
+ * A system project (one whose .aide folder holds system.aide) returns only the misplaced-spec
+ * findings; in an app project they come last, after today's findings.
  */
 export async function detectAnomalies(
 	files: AideFile[],
 	root: string,
 ): Promise<ValidationWarning[]> {
+	// Which kind of project this is decides which findings apply
+	const projectType = await readProjectType({ root });
+
+	// Misplaced system and component specs are reported in both kinds of project
+	const misplaced = findMisplacedSpecs({ files, projectType });
+
+	// A system project has no code walks: only misplaced specs are anomalies
+	if (projectType === "system") return misplaced;
+
 	const warnings: ValidationWarning[] = [];
 
 	// Group files by directory (using absolute path dirname)
@@ -134,6 +155,9 @@ export async function detectAnomalies(
 	// missing-spec: find orchestrators with 3+ relative imports but no .aide
 	// Scan directories that DON'T already have specs
 	await scanForMissingSpecs(root, root, dirsWithSpecs, warnings);
+
+	// Misplaced findings go last so today's findings keep their order
+	warnings.push(...misplaced);
 
 	return warnings;
 }

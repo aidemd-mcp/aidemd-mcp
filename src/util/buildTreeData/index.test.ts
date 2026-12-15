@@ -58,6 +58,23 @@ describe("buildTreeData", () => {
 		expect(types).toEqual(["intent", "research", "plan", "todo"]);
 	});
 
+	it("sorts system and component specs ahead of intent, research, plan and todo", () => {
+		const files = [
+			makeFile(".aide/todo.aide", "todo"),
+			makeFile(".aide/intent.aide", "intent"),
+			makeFile(".aide/component.aide", "component"),
+			makeFile(".aide/plan.aide", "plan"),
+			makeFile(".aide/system.aide", "system"),
+			makeFile(".aide/research.aide", "research"),
+		];
+		const nodes = buildTreeData(files);
+		expect(nodes).toHaveLength(1);
+		const dirNode = nodes[0];
+		if (dirNode.kind !== "dir") throw new Error("expected dir");
+		const types = dirNode.children.map((c) => (c.kind === "file" ? c.file.type : null));
+		expect(types).toEqual(["system", "component", "intent", "research", "plan", "todo"]);
+	});
+
 	it("handles multiple files in root directory", () => {
 		const files = [
 			makeFile(".aide", "intent"),

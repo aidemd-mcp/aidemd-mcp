@@ -28,10 +28,13 @@ Whenever the spec layout might have drifted: after moving folders, after writing
 | Naming conflict | `.aide` and `intent.aide` in the same folder. |
 | Broken link | A link in a spec that points at nothing. |
 | Orphaned research | A `research.aide` with no intent spec beside it. |
+| Misplaced spec | A `system.aide` anywhere but `.aide/system.aide`, a `component.aide` in an app project, or a `component.aide` outside the `component/<name>` folder chain of a system project. |
 | Missing description | A spec with no `description` in its frontmatter. |
 | Unparseable frontmatter | A file whose frontmatter cannot be read. |
 | Missing or invalid approval | An intent spec without `approval`, or with a value other than `proposed` or `approved`. |
 | Missing or invalid alignment | An intent spec without `alignment`, or with a value other than `unreviewed`, `aligned` or `misaligned`. |
+
+In a system documentation project (one whose `.aide` folder holds `system.aide`) the code findings (approved without code, orphaned and missing specs, naming conflicts and orphaned research) are not reported: a system project holds no code. Misplaced specs are reported in both kinds of project.
 
 ## Guarantees
 

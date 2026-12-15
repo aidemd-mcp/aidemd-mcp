@@ -174,6 +174,14 @@ describe("discover — proposed specs", () => {
 		},
 	);
 
+	it("reads a single-quoted description without its quotes when the frontmatter runs past 500 characters", async () => {
+		await writeSpec("feature", "description: 'Draft spec: it''s quoted'\napproval: proposed\n" + LONG_INTENT);
+
+		const result = await discover(tempDir);
+
+		expect(result).toContain(".aide [intent: proposed] — Draft spec: it's quoted");
+	});
+
 	it("leaves an approved spec tagged [intent]", async () => {
 		await writeSpec("feature", "description: Settled spec\napproval: approved");
 
@@ -213,5 +221,109 @@ describe("discover — proposed specs", () => {
 		const result = await discover(tempDir, "feature");
 
 		expect(result).toContain(APPROVED_WITHOUT_CODE);
+	});
+});
+
+describe("discover — system documentation projects", () => {
+	const LONG_INTENT = `intent: >\n  ${"A long statement of intent. ".repeat(30)}`;
+
+	const COMPONENT_MISPLACED =
+		"  component/api/extra/component.aide — A component spec belongs in the component folder chain: component/<name>/component.aide, nesting as component/<name>/component/<name>/component.aide.";
+	const SYSTEM_MISPLACED =
+		"  src/system.aide — A system spec belongs only at .aide/system.aide, the root of a system documentation project.";
+
+	/** Writes a file at the relative path under the temp folder, creating its folders. */
+	async function writeAt(relative: string, content: string): Promise<void> {
+		const file = join(tempDir, relative);
+		await mkdir(join(file, ".."), { recursive: true });
+		await writeFile(file, content);
+	}
+
+	/** Writes a system project: .aide/system.aide plus one component spec at component/api. */
+	async function writeSystemProject(overrides: { approval?: string; extra?: string } = {}): Promise<void> {
+		const approval = overrides.approval ?? "approved";
+		await writeAt(
+			".aide/system.aide",
+			`---\nname: payments\ndescription: Payments system\napproval: ${approval}\n${overrides.extra ?? "intent: Take payments"}\n---\n`,
+		);
+		await writeAt(
+			"component/api/component.aide",
+			"---\ndescription: Takes card payments\nsource: src/api\n---\n",
+		);
+	}
+
+	it("maps a system project with each spec's tag and description", async () => {
+		await writeSystemProject();
+
+		const result = await discover(tempDir);
+
+		expect(result).toContain("system.aide [system] — Payments system");
+		expect(result).toContain("component.aide [component] — Takes card payments");
+	});
+
+	it.each([[undefined], [".aide"]])(
+		"tags a proposed system spec (path %s)",
+		async (path) => {
+			await writeSystemProject({ approval: "proposed" });
+
+			const result = await discover(tempDir, path);
+
+			expect(result).toContain("system.aide [system: proposed] — Payments system");
+		},
+	);
+
+	it.each([[undefined], [".aide"]])(
+		"tags a proposed system spec whose frontmatter runs past 500 characters (path %s)",
+		async (path) => {
+			await writeSystemProject({ approval: "proposed", extra: LONG_INTENT });
+
+			const result = await discover(tempDir, path);
+
+			expect(result).toContain("system.aide [system: proposed] — Payments system");
+		},
+	);
+
+	it.each([[undefined], [".aide"]])(
+		"reads a quoted description without its quotes when the frontmatter runs past 500 characters (path %s)",
+		async (path) => {
+			await writeAt(
+				".aide/system.aide",
+				`---\nname: payments\ndescription: "The payments system: takes cards and refunds."\napproval: proposed\n${LONG_INTENT}\n---\n`,
+			);
+
+			const result = await discover(tempDir, path);
+
+			expect(result).toContain("system.aide [system: proposed] — The payments system: takes cards and refunds.");
+			expect(result).not.toContain('— "The payments system');
+		},
+	);
+
+	it("draws no warnings for a correct system project", async () => {
+		await writeSystemProject();
+
+		const result = await discover(tempDir, "component");
+
+		expect(result).not.toContain("⚠ Warnings:");
+	});
+
+	it("warns about a component spec outside the component folder chain in a system project", async () => {
+		await writeSystemProject();
+		await writeAt("component/api/extra/component.aide", "---\ndescription: Stray component\n---\n");
+
+		const result = await discover(tempDir, "component");
+
+		expect(result).toContain("⚠ Warnings:");
+		expect(result).toContain(COMPONENT_MISPLACED);
+	});
+
+	it("warns about a system spec outside .aide/system.aide in an app project", async () => {
+		await writeAt("src/.aide", "---\ndescription: Src spec\n---\n");
+		await writeAt("src/system.aide", "---\ndescription: Stray system\n---\n");
+		await writeAt("src/index.ts", "export default function() {}");
+
+		const result = await discover(tempDir, "src");
+
+		expect(result).toContain("⚠ Warnings:");
+		expect(result).toContain(SYSTEM_MISPLACED);
 	});
 });

@@ -25,8 +25,11 @@ export type Result<Data, Code extends string = string> =
 	| { data: Data; error?: never }
 	| { data?: never; error: AppError<Code> };
 
-/** The four .aide spec types: intent, research, plan, todo. */
-export type AideFileType = "intent" | "research" | "todo" | "plan";
+/** The six .aide file kinds classifyFile emits: intent, research, plan, todo, plus system (system.aide) and component (component.aide). */
+export type AideFileType = "intent" | "research" | "todo" | "plan" | "system" | "component";
+
+/** What kind of project the root is: system exactly when the project's .aide folder holds system.aide, app otherwise. */
+export type ProjectType = "app" | "system";
 
 /** Parsed YAML frontmatter from an .aide file. */
 export interface AideFrontmatter {
@@ -99,7 +102,8 @@ export interface ValidationWarning {
 		| "plan-without-spec"
 		| "approved-without-code"
 		| "missing-approval"
-		| "invalid-approval";
+		| "invalid-approval"
+		| "misplaced-spec";
 	/** Path relative to project root where the issue was found. */
 	path: string;
 	/** Human-readable description of the issue. */
