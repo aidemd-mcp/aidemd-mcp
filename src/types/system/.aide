@@ -1,0 +1,18 @@
+---
+scope: src/types/system
+alignment: unreviewed
+approval: approved
+description: The system documentation format's type vocabulary — the system document, component page, surface, consumed-surface reference, kind, auth and name, each derived from the format's schemas.
+intent: "The vocabulary that readers, writers and checkers of system documentation projects use to talk about the format: the system document, the component page, a surface, a reference to a consumed surface, the kind and authentication values and a plain name. Every shape is derived from the format's schemas and none is written by hand, so a change to the schemas changes these types with no second edit. Success is that each type says exactly what the schemas hand back after parsing; failure is a shape that drifts from them or is copied elsewhere."
+outcomes:
+  desired:
+    - Each type matches what the format's schemas hand back after parsing, so a value the schemas accept always fits its type and a value they reject never needs to.
+    - No type carries a field the schemas lack, and no schema field is missing from its type.
+    - The kind and authentication values are exactly the schemas' closed lists, so adding a value to the format is one edit to the schemas that every user of these types sees.
+    - Every module that reads, writes or checks system projects talks about the format through these types, and none declares its own copy of a format shape.
+  undesired:
+    - A hand-written type that matches the schemas today and silently drifts the next time the format changes.
+    - A consuming module re-declares a system format shape or its own list of kinds or authentication values, which then disagrees with this one.
+    - A type that describes what the schemas take in rather than what they hand back, so callers are told a field is optional or loose when the parsed value guarantees it.
+    - The closed kind and authentication lists, defaults or checks are restated here as runtime values, so the format has two sources instead of one.
+---
