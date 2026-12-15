@@ -6,6 +6,8 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-14
+
 ### Changed
 
 - Intent specs name nothing outside their own root intent. A spec may name its project's own modules and published packages, a package the project installs (by package name) and data it reads or writes (by the place's role, never a path), but never another project, what another project does, or who uses what it provides: a package "provides an API that does X", never "an API for app Y". How projects work together belongs in the system intent above them. A project that is part of a distributed system says so in its root intent and names where the system doc is kept; no spec below the root mentions the doc, because a component is described by what it imports and what it provides, never by who consumes it. `aide-spec.md` states the rule with examples, the `aide-spec-writer` agent follows it, and the `aide-aligner` agent's new root-intent scan flags lines that break it, asking the user about a line that names no project but describes another project's behaviour.
