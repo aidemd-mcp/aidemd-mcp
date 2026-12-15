@@ -49,6 +49,8 @@ const DOC_PATHS = {
 	"brain-aide": ".aide/docs/brain-aide.md",
 	"agents/aide/aide-spec-writer": ".claude/agents/aide/aide-spec-writer.md",
 	"agents/aide/aide-domain-expert": ".claude/agents/aide/aide-domain-expert.md",
+	"agents/aide/aide-research-scorer": ".claude/agents/aide/aide-research-scorer.md",
+	"agents/aide/aide-research-auditor": ".claude/agents/aide/aide-research-auditor.md",
 	"agents/aide/aide-strategist": ".claude/agents/aide/aide-strategist.md",
 	"agents/aide/aide-architect": ".claude/agents/aide/aide-architect.md",
 	"agents/aide/aide-implementor": ".claude/agents/aide/aide-implementor.md",
@@ -181,6 +183,8 @@ export interface ReferencePageEntry {
 const AGENT_DOCS: readonly AgentDocEntry[] = [
 	{ canonical: "agents/aide/aide-spec-writer", hostFilename: "aide/aide-spec-writer.md" },
 	{ canonical: "agents/aide/aide-domain-expert", hostFilename: "aide/aide-domain-expert.md" },
+	{ canonical: "agents/aide/aide-research-scorer", hostFilename: "aide/aide-research-scorer.md" },
+	{ canonical: "agents/aide/aide-research-auditor", hostFilename: "aide/aide-research-auditor.md" },
 	{ canonical: "agents/aide/aide-strategist", hostFilename: "aide/aide-strategist.md" },
 	{ canonical: "agents/aide/aide-architect", hostFilename: "aide/aide-architect.md" },
 	{ canonical: "agents/aide/aide-implementor", hostFilename: "aide/aide-implementor.md" },

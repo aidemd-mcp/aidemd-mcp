@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import brainContract from "../../brainContract/index.js";
 import {
+	type CanonicalDocName,
 	getCanonicalPath,
 	getMethodologyMarker,
 	listAgents,
@@ -226,7 +227,42 @@ describe("aide-upgrader agent", () => {
 	});
 });
 
-type ChangelogFault = { line: number; reason: string };
+describe("research agents", () => {
+	const RESEARCH_AGENTS = ["aide-research-scorer", "aide-research-auditor"];
+
+	it.each(RESEARCH_AGENTS)("%s is readable through readCanonicalDoc and matches the file on disk", (name) => {
+		const onDisk = readFileSync(join(REPO_ROOT, ".claude", "agents", "aide", `${name}.md`), "utf-8");
+		expect(readCanonicalDoc(`agents/aide/${name}` as CanonicalDocName)).toBe(onDisk);
+	});
+
+	it.each(RESEARCH_AGENTS)("%s declares frontmatter name on its second line", (name) => {
+		expect(readCanonicalDoc(`agents/aide/${name}` as CanonicalDocName)).toMatch(new RegExp(`^---\\r?\\nname: ${name}\\r?\\n`));
+	});
+
+	it.each(RESEARCH_AGENTS)("%s is registered in listAgents with hostFilename aide/%s.md", (name) => {
+		const entry = listAgents().find((a) => a.canonical === `agents/aide/${name}`);
+		expect(entry).toBeDefined();
+		expect(entry!.hostFilename).toBe(`aide/${name}.md`);
+	});
+
+	it("lists the research agents right after aide-domain-expert, scorer before auditor", () => {
+		const agents = listAgents();
+		const index = agents.findIndex((a) => a.canonical === "agents/aide/aide-domain-expert");
+		expect(index).toBeGreaterThanOrEqual(0);
+		expect(agents[index + 1]?.canonical).toBe("agents/aide/aide-research-scorer");
+		expect(agents[index + 2]?.canonical).toBe("agents/aide/aide-research-auditor");
+		expect(agents[index + 3]?.canonical).toBe("agents/aide/aide-strategist");
+	});
+
+	it("ships the scorer without web tools", () => {
+		const disallowed = readCanonicalDoc("agents/aide/aide-research-scorer").match(/^disallowedTools:(.*)$/m);
+		expect(disallowed).not.toBeNull();
+		expect(disallowed![1]).toContain("WebSearch");
+		expect(disallowed![1]).toContain("WebFetch");
+	});
+});
+
+type ChangelogFault ={ line: number; reason: string };
 
 /** Splits text on LF or CRLF into numbered lines, marking fence lines and the lines between them as fenced. */
 function numberLines(text: string): { line: number; text: string; fenced: boolean }[] {

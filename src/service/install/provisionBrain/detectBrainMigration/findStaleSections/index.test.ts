@@ -30,11 +30,17 @@ const markers = (sections: Partial<Record<BrainSectionField, string>>) =>
 describe("findStaleSections", () => {
 	it("flags orientation and config of the v0.9.0 fixture, in contract order, with verbatim before/after", () => {
 		const offers = findStaleSections({ sections: v090, template });
-		expect(offers.map((o) => o.marker)).toEqual(["orientation", "config"]);
+		expect(offers.map((o) => o.marker)).toEqual(["orientation", "config", "research-index"]);
 		expect(offers[0].before).toBe(v090.orientation);
 		expect(offers[0].after).toBe(template.orientation);
 		expect(offers[1].before).toBe(v090.config);
 		expect(offers[1].after).toBe(template.config);
+	});
+
+	it("flags the v0.9.0 fixture's research index as outdated, offering the template's new text", () => {
+		const offer = findStaleSections({ sections: v090, template }).find((o) => o.marker === "research-index")!;
+		expect(offer.before).toBe(v090.researchIndex);
+		expect(offer.after).toBe(template.researchIndex);
 	});
 
 	it("does not flag update-playbook of the v0.9.0 fixture, which equals today's", () => {
@@ -47,6 +53,7 @@ describe("findStaleSections", () => {
 			"orientation",
 			"config",
 			"update-playbook",
+			"research-index",
 			// The repo copy predates the "card" → "task" rename, so its kanban sections are outdated too.
 			"kanban-index",
 			"kanban-create",
@@ -65,7 +72,7 @@ describe("findStaleSections", () => {
 	it("never flags a user-customized section", () => {
 		const customized = { ...v090, config: v090.config!.replace("the", "THE") };
 		expect(customized.config).not.toBe(v090.config);
-		expect(markers(customized)).toEqual(["orientation"]);
+		expect(markers(customized)).toEqual(["orientation", "research-index"]);
 	});
 
 	it("still recognises a CRLF, trailing-space version of the v0.9.0 sections", () => {
@@ -73,7 +80,7 @@ describe("findStaleSections", () => {
 			Object.entries(v090).map(([field, text]) => [field, text!.replace(/\n/g, "  \r\n")]),
 		) as Partial<Record<BrainSectionField, string>>;
 		const offers = findStaleSections({ sections: noisy, template });
-		expect(offers.map((o) => o.marker)).toEqual(["orientation", "config"]);
+		expect(offers.map((o) => o.marker)).toEqual(["orientation", "config", "research-index"]);
 		expect(offers[0].before).toBe(noisy.orientation);
 	});
 

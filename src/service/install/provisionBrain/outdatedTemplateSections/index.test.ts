@@ -13,7 +13,7 @@ const CURRENT_FINGERPRINTS: Record<BrainSectionMarker, string> = {
 	"playbook-index": "078d3c940dac5d2f7766de53eab609c3873c67def757c7fec345418cffff6c75",
 	"study-playbook": "884ac5fa4ab21bb9e6ab221eee6f0bf6f01d81da40d7e4c51315e62e2948c7d9",
 	"update-playbook": "06d4b538fb870eec652fec875b62856b1cee6bab0056f635d9525a69f4ac60b3",
-	"research-index": "6162c299a13af5fc55d9ec96a97f9051df3865e652f9085cdd1c5bf2d70da3c0",
+	"research-index": "c1ccc5f8bde739bdcb43c95c31da04de3d492eb11542fd173eb578bce7540192",
 	"kanban-index": "e0449d0623be03561cf9b66b75333f379e3b9e348b2f3d70fdc5cde3e88beb48",
 	"kanban-create": "71f482649a65a8b2f710ad322ec8539ee4686f2c7d953eff8169c8945cbbbb01",
 	"kanban-work": "13ed26436610560c0834291cefec58ec88606d826c38e09bcf45fe4a50f0c564",
@@ -26,6 +26,8 @@ const CURRENT_FINGERPRINTS: Record<BrainSectionMarker, string> = {
 	"kanban-start-sprint": "ec78aa6acbba0280da186512a4324d2bbbef1e15a6df00bee434a1abc7d896b2",
 	"kanban-close-sprint": "97124fcd9e93d71a423f2c12e3e7a0bb4b32a2e3ce6ab0507dd5dfd9d31159b5",
 	"kanban-epic": "6570c2bafb0cd19a6b7da1af214ba17cc92151a9ea9fb1ce281312e590f1c409",
+	"research-rubric": "d6776eaccffbfddd4f86cbd48ab5b121cdd6f2f13eb1faf7d6d387f8614d815d",
+	"research-template": "f1e5809b1f2fcca1e1f07d8a25c6567ba9ccaa2074feb3b2927de287289a5157",
 };
 
 const parsed = parseBrainAideFromString(obsidianBrainAideTemplate());

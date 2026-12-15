@@ -47,7 +47,7 @@ This command:
 - Installs the AIDE MCP server globally (`npm i -g @aidemd-mcp/aidemd-mcp`); if the install fails, it says so and writes nothing
 - Merges the AIDE MCP server entry into `.mcp.json`, launched by its global command `aidemd-mcp`
 - Writes the bundled brain config template to `.aide/config/brain.aide` (the brain location stays unset until `aide-brain config` fills it and writes the brain MCP entry)
-- Installs 11 canonical agents to `.claude/agents/aide/` (the pipeline agents plus `aide-upgrader`, which `aide-upgrade` runs to migrate the project's own files) and the `kanban-maintainer` board agent to `.claude/agents/kanban/`
+- Installs 13 canonical agents to `.claude/agents/aide/` (the pipeline agents, including the research scorer and auditor, plus `aide-upgrader`, which `aide-upgrade` runs to migrate the project's own files) and the `kanban-maintainer` board agent to `.claude/agents/kanban/`
 - Installs the skills to `.claude/skills/`: `aide`, the only one you type, plus hidden skills for each pipeline phase, the observer, handoff, the brain, upgrades and the kanban board, which the agent runs for you
 - Installs the methodology docs hub to `.aide/docs/`
 - Writes the `aide-tree` launcher to `.aide/bin/aide-tree.mjs`

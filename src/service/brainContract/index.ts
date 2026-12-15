@@ -69,7 +69,7 @@ const brainContract = [
 		marker: "research-index",
 		field: "researchIndex",
 		purpose:
-			"Research index seeded into the brain; domain research is filed under it by domain.",
+			"Research index seeded into the brain; domain research is filed under it by domain, and it names how to reach and write research, where entries are filed, and where the research rubric and the research template live.",
 		role: "seed",
 		seedPath: "research/research.md",
 	},
@@ -168,6 +168,22 @@ const brainContract = [
 			"Kanban guide for creating or editing an epic, changing which tasks belong to it, and marking it done.",
 		role: "seed",
 		seedPath: "kanban/guide/epic.md",
+	},
+	{
+		marker: "research-rubric",
+		field: "researchRubric",
+		purpose:
+			"Research rubric seeded into the brain: the eight weighted dimensions the research scorer grades, each scored 1 to 10 against its anchors, the confidence formula and the trusted, usable and draft tiers.",
+		role: "seed",
+		seedPath: "research/rubric.md",
+	},
+	{
+		marker: "research-template",
+		field: "researchTemplate",
+		purpose:
+			"Research template seeded into the brain: the frontmatter and sections every research entry carries, from the questions set at capture through the sources and the confidence rationale.",
+		role: "seed",
+		seedPath: "research/template.md",
 	},
 ] as const satisfies readonly BrainSectionContractEntry[];
 

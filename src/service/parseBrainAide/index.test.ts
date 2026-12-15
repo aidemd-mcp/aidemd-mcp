@@ -209,6 +209,14 @@ Close the active sprint and carry unfinished tasks forward.
 
 Group related tasks under an epic and keep its description current.
 `,
+	"research-rubric": `# Research Rubric
+
+Score each research note on the dimensions the rubric names.
+`,
+	"research-template": `# Research Template
+
+Start each research note from this note shape.
+`,
 };
 
 const CANONICAL_PREAMBLE = `A note-to-self above the first opener — silently ignored by the

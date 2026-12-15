@@ -34,7 +34,7 @@ describe("readBrainMigrationNotice", () => {
 		await writeBrainAide(fixture);
 
 		expect(await readBrainMigrationNotice(projectRoot)).toEqual({
-			staleSections: ["orientation", "config"],
+			staleSections: ["orientation", "config", "research-index"],
 			legacyLauncher: ["npx-launch", "unpinned", "missing-auto-confirm"],
 		});
 		expect(await readFile(filePath, "utf-8")).toBe(fixture);
@@ -49,6 +49,7 @@ describe("readBrainMigrationNotice", () => {
 			"orientation",
 			"config",
 			"update-playbook",
+			"research-index",
 			// The repo copy predates the "card" → "task" rename, so its kanban sections are outdated too.
 			"kanban-index",
 			"kanban-create",

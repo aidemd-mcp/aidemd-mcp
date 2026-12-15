@@ -14,6 +14,8 @@ const AGENTS_ROOT = join(CANONICAL_AGENTS_ROOT, "aide");
 const AGENT_FILES = [
 	"aide/aide-spec-writer.md",
 	"aide/aide-domain-expert.md",
+	"aide/aide-research-scorer.md",
+	"aide/aide-research-auditor.md",
 	"aide/aide-strategist.md",
 	"aide/aide-architect.md",
 	"aide/aide-implementor.md",
@@ -95,6 +97,39 @@ describe("installAgents", () => {
 		expect(step.status).toBe("would-create");
 		expect(step.filePath).toBe(join(agentDir, "aide", "aide-upgrader.md"));
 		expect(step.content).toBe(canonical);
+	});
+
+	it.each(["aide-research-scorer", "aide-research-auditor"])(
+		"lands the %s agent byte-identical to canonical on a cold run",
+		async (name) => {
+			const agentDir = join(tempDir, "agents");
+
+			const results = await installAgents(agentDir);
+			const step = results.find((r) => r.name === `agents/aide/${name}.md`)!;
+
+			const canonical = readFileSync(join(AGENTS_ROOT, `${name}.md`), "utf-8");
+			expect(step.status).toBe("would-create");
+			expect(step.filePath).toBe(join(agentDir, "aide", `${name}.md`));
+			expect(step.content).toBe(canonical);
+		},
+	);
+
+	it("reports both research agents as exists on a re-run when they are already installed byte-identical", async () => {
+		const agentDir = join(tempDir, "agents");
+		await mkdir(join(agentDir, "aide"), { recursive: true });
+		const names = ["aide-research-scorer", "aide-research-auditor"];
+		for (const name of names) {
+			const canonical = readFileSync(join(AGENTS_ROOT, `${name}.md`), "utf-8");
+			await writeFile(join(agentDir, "aide", `${name}.md`), canonical, "utf-8");
+		}
+
+		const results = await installAgents(agentDir);
+
+		for (const name of names) {
+			const step = results.find((r) => r.name === `agents/aide/${name}.md`)!;
+			expect(step.status).toBe("exists");
+			expect(step.content).toBeUndefined();
+		}
 	});
 
 	it("returns would-overwrite for an agent that exists on disk with modified content", async () => {

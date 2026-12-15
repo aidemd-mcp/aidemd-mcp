@@ -101,7 +101,7 @@ describe("buildBrainAideStep", () => {
 
 		expect(step.status).toBe("exists");
 		expect(step.brainSummary?.missingSections).toEqual(kanbanTail);
-		expect(step.brainSummary?.staleSections).toEqual(["orientation", "config"]);
+		expect(step.brainSummary?.staleSections).toEqual(["orientation", "config", "research-index"]);
 		expect(step.brainSummary?.legacyLauncher).toEqual(["npx-launch", "unpinned", "missing-auto-confirm"]);
 		expect(await readFile(filePath, "utf-8")).toBe(fixture);
 	});

@@ -10,6 +10,8 @@ import kanbanPlanSprintSeed from "./kanbanSeeds/guide/planSprint/index.js";
 import kanbanStartSprintSeed from "./kanbanSeeds/guide/startSprint/index.js";
 import kanbanCloseSprintSeed from "./kanbanSeeds/guide/closeSprint/index.js";
 import kanbanEpicSeed from "./kanbanSeeds/guide/epic/index.js";
+import researchRubricSeed from "./researchSeed/rubric/index.js";
+import researchTemplateSeed from "./researchSeed/template/index.js";
 
 /**
  * The brain package (`@bitbonsai/mcpvault`) version legacy-launcher detection compares an
@@ -37,7 +39,7 @@ export const MCPVAULT_COMMAND = "mcpvault";
  * including the post-sync seeding step, which reads the published section
  * contract instead of restating a list of artifacts.
  *
- * The returned string has eighteen body sections. The authoritative list, order and
+ * The returned string has twenty body sections. The authoritative list, order and
  * per-section roles are owned by `@/service/brainContract`; the parser enforces
  * it and this template must carry a block for every entry. By role:
  *
@@ -62,7 +64,12 @@ export const MCPVAULT_COMMAND = "mcpvault";
  *     design (wiki links, the `Related:` line, the
  *     `mcp__brain__*` tool table) and carry frontmatter. Their text lives in
  *     `kanbanSeeds/hub` and `kanbanSeeds/guide/<operation>`; the marker lines stay
- *     here, and each section parses to `"\n\n" + seed + "\n"`.
+ *     here, and each section parses to `"\n\n" + seed + "\n"`;
+ *   - `research-rubric` and `research-template`: the research rubric the scorer grades
+ *     against and the note template every research note starts from. Backend-neutral
+ *     prose (other notes named by brain-relative path, no wiki links, no tool names)
+ *     that carries frontmatter. Their text lives in `researchSeed/rubric` and
+ *     `researchSeed/template`; each section parses to `"\n\n" + seed + "\n"`.
  *
  * Load-bearing constraints:
  * - Frontmatter is `name`, `mcpServerConfig` and the optional board location `kanban`
@@ -80,10 +87,11 @@ export const MCPVAULT_COMMAND = "mcpvault";
  *   update-playbook section uses `## ` sub-sections under `# Update Playbook`.
  *   The research-index section keeps `### ` only (its top-level structure is shallow).
  *   The kanban index and each operation guide use `## ` under their `# ` title
- *   (the board's `## ` lines are its column headings). The orientation and config
+ *   (the board's `## ` lines are its column headings); the two research seeds do the
+ *   same under their `# ` title. The orientation and config
  *   sections have no headings.
  * - Retired marker names (`aide-prose-*`, `aide-playbook-*` without `-index`,
- *   `aide-research-*` without `-index`) are gone. The parser treats them as plain
+ *   the bare `aide-research-start`/`aide-research-end` pair) are gone. The parser treats them as plain
  *   bytes and returns `malformed-body` (missing markers) for any brain.aide that
  *   still uses the old four-section grammar.
  */
@@ -510,6 +518,18 @@ export default function obsidianBrainAideTemplate(): string {
 		`\n` +
 		`Research notes are filed by domain. Each subdirectory holds notes for a single domain; read the domain hub before drilling into individual notes. Do not flat-search across every domain — the structure is the navigation.\n` +
 		`\n` +
+		`### Reaching the Brain\n` +
+		`\n` +
+		`Reach research notes through the brain tools, never the filesystem. Read a note with \`mcp__brain__read_note\` by its brain-relative path; search with \`mcp__brain__search_notes\`; create a note with \`mcp__brain__write_note\`, passing a leading frontmatter block as the tool's frontmatter argument, never inside the content; edit one section of a note with \`mcp__brain__patch_note\`; change frontmatter fields (status, scores, tier, \`updated\`) with \`mcp__brain__update_frontmatter\`.\n` +
+		`\n` +
+		`### Filing Research\n` +
+		`\n` +
+		`Notes are filed by domain, not by project, at \`research/<domain>/YYYY-MM-DD-<topic-slug>.md\`, with the domain in kebab case. Each domain has a hub at \`research/<domain>/<domain>.md\` that lists its notes. A new domain gets its hub and a row in the Domains table above.\n` +
+		`\n` +
+		`### Rubric and Template\n` +
+		`\n` +
+		`\`research/template.md\` is the frontmatter and the sections every research note starts from. \`research/rubric.md\` is how a gathered note is scored: eight weighted dimensions, a confidence from 1.0 to 10.0, and the trusted, usable and draft tiers. Read it in full on every scoring run.\n` +
+		`\n` +
 		`### Domain Hubs\n` +
 		`\n` +
 		`Add domain hubs here as your research grows. Each hub lives at \`<domain>/<domain>.md\` and lists its child notes with keywords.\n` +
@@ -588,6 +608,18 @@ export default function obsidianBrainAideTemplate(): string {
 		`\n` +
 		kanbanEpicSeed +
 		`\n` +
-		`<!-- aide-kanban-epic-end -->`
+		`<!-- aide-kanban-epic-end -->\n` +
+		`\n` +
+		`<!-- aide-research-rubric-start -->\n` +
+		`\n` +
+		researchRubricSeed +
+		`\n` +
+		`<!-- aide-research-rubric-end -->\n` +
+		`\n` +
+		`<!-- aide-research-template-start -->\n` +
+		`\n` +
+		researchTemplateSeed +
+		`\n` +
+		`<!-- aide-research-template-end -->`
 	);
 }

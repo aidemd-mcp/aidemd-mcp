@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import brainContract from "@/service/brainContract/index.js";
+import toMarkerPair from "@/service/brainContract/toMarkerPair/index.js";
 import { parseBrainAideFromString } from "@/service/parseBrainAide/index.js";
 import type { ParseBrainAideResult } from "@/types/index.js";
 import obsidianBrainAideTemplate from "../../obsidianBrainAideTemplate/index.js";
@@ -40,7 +42,7 @@ describe("summarizeBrainConfig", () => {
 		expect(summary.missingSections).toEqual(parse.sections);
 		expect(summary.missingSections.length).toBeGreaterThan(0);
 		expect(summary.staleSections).toEqual(migration.staleSections.map((offer) => offer.marker));
-		expect(summary.staleSections).toEqual(["orientation", "config"]);
+		expect(summary.staleSections).toEqual(["orientation", "config", "research-index"]);
 		expect(summary.legacyLauncher).toEqual(["npx-launch", "unpinned", "missing-auto-confirm"]);
 		expect(summary.templateIntegration).toBe(true);
 		expect(summary.sections).toEqual(listBrainSections());
@@ -61,13 +63,14 @@ describe("summarizeBrainConfig", () => {
 			/mcpServerConfig:[\s\S]*?\n---/,
 			"mcpServerConfig:\n  command: node\n  args:\n    - 'custom-server.js'\n---",
 		);
-		const withoutLastSection = otherLauncher.slice(0, otherLauncher.indexOf("<!-- aide-kanban-epic-start -->")).trimEnd() + "\n";
+		const lastMarker = brainContract[brainContract.length - 1].marker;
+		const withoutLastSection = otherLauncher.slice(0, otherLauncher.indexOf(toMarkerPair(lastMarker).open)).trimEnd() + "\n";
 		const parse = parseBrainAideFromString(withoutLastSection);
 		if (parse.kind !== "missing-sections") throw new Error("the trimmed config must parse as missing-sections");
 
 		const summary = summarizeBrainConfig(parse);
 
-		expect(summary.missingSections).toEqual(["kanban-epic"]);
+		expect(summary.missingSections).toEqual([lastMarker]);
 		expect(summary.templateIntegration).toBe(false);
 	});
 

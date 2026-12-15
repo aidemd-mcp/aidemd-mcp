@@ -6,6 +6,8 @@ import brainContract from "@/service/brainContract/index.js";
 import parseBrainAide, { parseBrainAideFromString, interpolateArgs } from "@/service/parseBrainAide/index.js";
 import type { BrainAideConfig } from "@/types/index.js";
 import { MCPVAULT_COMMAND, MCPVAULT_PACKAGE, MCPVAULT_VERSION } from "./index.js";
+import researchRubricSeed from "./researchSeed/rubric/index.js";
+import researchTemplateSeed from "./researchSeed/template/index.js";
 
 // ---------------------------------------------------------------------------
 // Module-scope mock for node:os — each test that needs platform branching
@@ -693,6 +695,39 @@ describe("Research-index section ships structural seed", () => {
 		if (result.kind !== "ok") return;
 
 		expect(result.researchIndex).not.toMatch(/^## .+$/m);
+	});
+
+	it.each([
+		"research/rubric.md",
+		"research/template.md",
+		"research/<domain>/YYYY-MM-DD-<topic-slug>.md",
+		"research/<domain>/<domain>.md",
+		"mcp__brain__read_note",
+		"mcp__brain__search_notes",
+		"mcp__brain__write_note",
+		"mcp__brain__patch_note",
+		"mcp__brain__update_frontmatter",
+	])("researchIndex names %s", async (name) => {
+		const result = parseBrainAideFromString(await getTemplate());
+		if (result.kind !== "ok") throw new Error(`template did not parse: ${result.kind}`);
+
+		expect(result.researchIndex).toContain(name);
+	});
+
+	it("researchIndex keeps its original subsections and adds the three new ones between How to Use and Domain Hubs", async () => {
+		const result = parseBrainAideFromString(await getTemplate());
+		if (result.kind !== "ok") throw new Error(`template did not parse: ${result.kind}`);
+
+		const headings = result.researchIndex.match(/^### .+$/gm);
+		expect(headings).toEqual([
+			"### Domains",
+			"### How to Use This Index",
+			"### Reaching the Brain",
+			"### Filing Research",
+			"### Rubric and Template",
+			"### Domain Hubs",
+			"### Contents",
+		]);
 	});
 });
 
@@ -1831,6 +1866,162 @@ describe("config section seeds frontmatter-bearing sections correctly", () => {
 		const result = await parseTemplate();
 
 		for (const entry of brainContract) if (entry.role === "seed") expect(result.config).not.toContain(entry.seedPath);
+	});
+});
+
+describe("researchRubric section ships the research rubric", () => {
+	const DIMENSIONS: ReadonlyArray<[string, number]> = [
+		["Source Quality", 20],
+		["Source Diversity", 10],
+		["Recency", 15],
+		["Corroboration", 15],
+		["Evidence-to-Claim Ratio", 15],
+		["Counterargument Coverage", 10],
+		["Specificity", 10],
+		["Actionability", 5],
+	];
+
+	it("carries the seed exactly, as one newline-terminated block", async () => {
+		const result = await parseTemplate();
+
+		expect(result.researchRubric).toBe("\n\n" + researchRubricSeed + "\n");
+		expect(researchRubricSeed.endsWith("\n")).toBe(true);
+		expect(researchRubricSeed.endsWith("\n\n")).toBe(false);
+	});
+
+	it("opens with a frontmatter block tagged research and rubric", async () => {
+		const result = await parseTemplate();
+
+		expect(readFrontmatter(result.researchRubric)).toBe("tags:\n  - research\n  - rubric");
+		expect(readBody(result.researchRubric).startsWith("# Research Rubric\n")).toBe(true);
+	});
+
+	it.each(DIMENSIONS)("names the %s dimension at %i%%", async (name, weight) => {
+		const result = await parseTemplate();
+
+		expect(result.researchRubric).toMatch(new RegExp(`^### \\d\\. ${name} — ${weight}%$`, "m"));
+	});
+
+	it("weights the eight dimensions to 100", async () => {
+		const result = await parseTemplate();
+		const weights = [...result.researchRubric.matchAll(/^### \d\. .+ — (\d+)%$/gm)].map((match) => Number(match[1]));
+
+		expect(weights).toHaveLength(8);
+		expect(weights.reduce((sum, weight) => sum + weight, 0)).toBe(100);
+	});
+
+	it("states the tiers: trusted at 7.5, usable from 5.0, draft below 5.0", async () => {
+		const result = await parseTemplate();
+
+		expect(result.researchRubric).toContain("- **≥ 7.5** → **trusted**.");
+		expect(result.researchRubric).toContain("- **5.0 – 7.4** → **usable**.");
+		expect(result.researchRubric).toContain("- **< 5.0** → **draft**.");
+	});
+
+	it.each(["aide-research-scorer", "aide-research-auditor", "aide-domain-expert"])("names the %s agent", async (agent) => {
+		const result = await parseTemplate();
+
+		expect(result.researchRubric).toContain(`\`${agent}\``);
+	});
+
+	it("says the auditor does not re-score and that re-scoring follows a re-gather", async () => {
+		const result = await parseTemplate();
+		const freshness = result.researchRubric.split("## Freshness and Re-scoring")[1]?.split("\n## ")[0] ?? "";
+
+		expect(freshness).toContain("The auditor never re-scores and never edits Findings.");
+		expect(freshness).toContain("Re-scoring happens only after a re-gather");
+		expect(freshness).toContain("`aide-domain-expert` gathers the note again, then `aide-research-scorer` scores it afresh.");
+		expect(freshness).toContain("one tier down, the confidence down by 1.0 and a dated audit line in Counterpoints");
+		expect(freshness).toContain("a rubric change applies from the next score");
+	});
+
+	it("points at the research index and the note template by path", async () => {
+		const result = await parseTemplate();
+		const related = result.researchRubric.split("## Related")[1] ?? "";
+
+		expect(related).toContain("`research/research.md`");
+		expect(related).toContain("`research/template.md`");
+	});
+});
+
+describe("researchTemplate section ships the research note template", () => {
+	it("carries the seed exactly, as one newline-terminated block", async () => {
+		const result = await parseTemplate();
+
+		expect(result.researchTemplate).toBe("\n\n" + researchTemplateSeed + "\n");
+		expect(researchTemplateSeed.endsWith("\n")).toBe(true);
+		expect(researchTemplateSeed.endsWith("\n\n")).toBe(false);
+	});
+
+	it("opens with a frontmatter block tagged research and template", async () => {
+		const result = await parseTemplate();
+
+		expect(readFrontmatter(result.researchTemplate)).toBe("tags:\n  - research\n  - template");
+		expect(readBody(result.researchTemplate).startsWith("# Research Template\n")).toBe(true);
+	});
+
+	it("shows the note frontmatter: status values, domain, freshness, the eight score keys, confidence, tier and consumed_by", async () => {
+		const result = await parseTemplate();
+		const example = result.researchTemplate.split("```yaml\n")[1]?.split("\n```")[0] ?? "";
+
+		expect(example).toContain("status: draft  # draft | gathering | gathered | scoring | scored");
+		expect(example).toContain("domain: {{domain}}");
+		expect(example).toContain("freshness_days: 365");
+		expect(example).toContain("scores:\n");
+		for (const key of [
+			"source_quality",
+			"source_diversity",
+			"recency",
+			"corroboration",
+			"evidence_ratio",
+			"counter_coverage",
+			"specificity",
+			"actionability",
+			"confidence",
+		])
+			expect(example).toContain(`  ${key}:`);
+		expect(example).toContain("\ntier:");
+		expect(example).toContain("consumed_by: []             # optional: the specs, projects or documents that cite this note");
+	});
+
+	it.each(["Questions", "Findings", "Counterpoints", "Sources", "Confidence Rationale", "Related"])("has the %s body section", async (heading) => {
+		const result = await parseTemplate();
+
+		expect(result.researchTemplate).toMatch(new RegExp(`^### ${heading}$`, "m"));
+	});
+
+	it.each(["Primary", "Secondary", "Expert", "Community", "Anecdote"])("lists the %s source label", async (label) => {
+		const result = await parseTemplate();
+
+		expect(result.researchTemplate).toContain(`\`${label}\` (`);
+	});
+
+	it.each(["aide-domain-expert", "aide-research-scorer"])("names the %s agent", async (agent) => {
+		const result = await parseTemplate();
+
+		expect(result.researchTemplate).toContain(`\`${agent}\``);
+	});
+
+	it("says the auditor re-checks sources and never re-scores", async () => {
+		const result = await parseTemplate();
+
+		expect(result.researchTemplate).toContain("`aide-research-auditor` re-checks a note's sources once `now - updated > freshness_days`; it never re-scores.");
+	});
+});
+
+describe("the research seed sections carry no vault-specific reference", () => {
+	it.each(["researchRubric", "researchTemplate"] as const)("%s carries no vault-specific reference", async (field) => {
+		const result = await parseTemplate();
+		const text = result[field];
+
+		expect(text).not.toMatch(/`\/research\b|\/research:/);
+		expect(text).not.toMatch(/\/ideas/);
+		expect(text).not.toContain("research/ideas/");
+		expect(text).not.toMatch(/(?<!aide-)\bresearch-(gatherer|scorer)\b/);
+		expect(text).not.toMatch(/med spa/i);
+		expect(text).not.toContain("[[");
+		expect(text).not.toContain("mcp__");
+		expect(text).not.toMatch(/Gartner|Mintel|TechCrunch/);
 	});
 });
 

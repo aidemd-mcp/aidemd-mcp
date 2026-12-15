@@ -19,19 +19,20 @@ const frontmatterEnd = (text: string) => text.indexOf("\n---", 4) + "\n---".leng
 describe("detectBrainMigration", () => {
 	it("flags the v0.9.0 fixture's stale sections and its legacy launcher", () => {
 		const migration = detect(v090)!;
-		expect(migration.staleSections.map((o) => o.marker)).toEqual(["orientation", "config"]);
+		expect(migration.staleSections.map((o) => o.marker)).toEqual(["orientation", "config", "research-index"]);
 		const launcher = migration.legacyLauncher!;
 		expect(launcher.reasons).toEqual(["npx-launch", "unpinned", "missing-auto-confirm"]);
 		expect(launcher.before).toEqual({ command: "cmd", args: ["/c", "npx", "@bitbonsai/mcpvault", "C:\\vault"] });
 		expect(launcher.after).toEqual({ command: "mcpvault", args: ["C:\\vault"] });
 	});
 
-	it("flags the repo fixture's eleven stale sections and leaves its global launcher alone", () => {
+	it("flags the repo fixture's twelve stale sections and leaves its global launcher alone", () => {
 		const migration = detect(repo)!;
 		expect(migration.staleSections.map((o) => o.marker)).toEqual([
 			"orientation",
 			"config",
 			"update-playbook",
+			"research-index",
 			// The repo copy predates the "card" → "task" rename, so its kanban sections are outdated too.
 			"kanban-index",
 			"kanban-create",
@@ -48,13 +49,13 @@ describe("detectBrainMigration", () => {
 	it("never flags a customized config section", () => {
 		const reworded = v090.replace(/(<!-- aide-config-start -->[\s\S]*?)the/, "$1THE");
 		expect(reworded).not.toBe(v090);
-		expect(staleMarkers(reworded)).toEqual(["orientation"]);
+		expect(staleMarkers(reworded)).toEqual(["orientation", "research-index"]);
 	});
 
 	it("handles the POSIX launcher variant", () => {
 		const posix = `---\nname: obsidian\nmcpServerConfig:\n  command: npx\n  args:\n    - '@bitbonsai/mcpvault'\n    - '/home/u/vault'\n---${v090.slice(frontmatterEnd(v090))}`;
 		const migration = detect(posix)!;
-		expect(migration.staleSections.map((o) => o.marker)).toEqual(["orientation", "config"]);
+		expect(migration.staleSections.map((o) => o.marker)).toEqual(["orientation", "config", "research-index"]);
 		expect(migration.legacyLauncher!.after).toEqual({ command: "mcpvault", args: ["/home/u/vault"] });
 	});
 

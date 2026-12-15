@@ -94,6 +94,12 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			seenIn: "unreleased c0c7fa1–effb254",
 		},
 	],
+	"research-index": [
+		{
+			fingerprint: "6162c299a13af5fc55d9ec96a97f9051df3865e652f9085cdd1c5bf2d70da3c0",
+			seenIn: "v0.28.0 and earlier (before the research rubric and template seeds)",
+		},
+	],
 	"kanban-index": [
 		{
 			fingerprint: "15f06d709bde72c8ee9a1b72edd6e801de3f38b14f9bdeae43cec97ce7e5f527",

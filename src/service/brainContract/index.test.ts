@@ -44,7 +44,7 @@ describe("brainContract", () => {
 		expect(brainContract[1]).toMatchObject({ marker: "config", role: "live" });
 	});
 
-	it("lists the eighteen required sections in the committed order", () => {
+	it("lists the twenty required sections in the committed order", () => {
 		expect(brainContract.map((entry) => entry.marker)).toEqual([
 			"orientation",
 			"config",
@@ -64,7 +64,22 @@ describe("brainContract", () => {
 			"kanban-start-sprint",
 			"kanban-close-sprint",
 			"kanban-epic",
+			"research-rubric",
+			"research-template",
 		]);
+	});
+
+	it("seeds the research rubric at research/rubric.md and the research template at research/template.md, after the kanban sections", () => {
+		expect(brainContract.slice(-2)).toMatchObject([
+			{ marker: "research-rubric", role: "seed", seedPath: "research/rubric.md" },
+			{ marker: "research-template", role: "seed", seedPath: "research/template.md" },
+		]);
+	});
+
+	it("the research index purpose names the rubric and the template", () => {
+		const researchIndex = brainContract.find((entry) => entry.marker === "research-index");
+		expect(researchIndex?.purpose).toMatch(/rubric/i);
+		expect(researchIndex?.purpose).toMatch(/template/i);
 	});
 
 	it("carries no ranking section and no roadmap or ranking wording in any purpose", () => {
