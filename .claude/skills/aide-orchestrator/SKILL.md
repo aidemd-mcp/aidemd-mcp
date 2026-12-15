@@ -610,6 +610,7 @@ This mode is the canonical batched, cascade-aware fix flow when the aligner repo
 
 ## Rules
 
+- **Dates and times come from the clock.** Before you write a date or a time into anything — a frontmatter stamp, a session.aide line, a stash, a delegation that asks an agent to record one — read it from the system clock (run `date`). Never work it out from the conversation: notes like "30 minutes passed", a long session or a remembered date are not the clock.
 - **DELEGATE EVERYTHING.** The orchestrator NEVER writes files, edits code, fills specs, creates plans, runs tests, or does any substantive work. Every phase is handled by its specialized agent via the Agent tool. This is the single most important rule. If you are tempted to "just do it quickly" — don't. Spawn the agent. Two named exceptions: board bookkeeping through the `kanban` skill, and prose edits (agent instructions, documentation, wording-only text changes), which you make yourself.
 - **Track every feature on the board.** Check the open tasks at boot (Step 5), keep the feature's task current through the `kanban` skill at start, at every transition, and at close, and make sure `session.aide`'s `## Kanban` section links every task tied to the feature by slug. Work with no task is still recorded in `session.aide` — never held back until a task exists.
 - **Every stage gets fresh context.** No agent carries conversation from a prior stage. Handoff is via files only: `.aide`, `plan.aide`, `todo.aide`, and entries persisted to the brain.

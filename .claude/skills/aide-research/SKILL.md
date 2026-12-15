@@ -39,7 +39,7 @@ The interview needs the conversation, so the orchestrator runs it and never dele
   1. **Domain**: which existing domain folder, or a new kebab-case name. Prefer an existing domain that overlaps.
   2. **Questions**: the 1–3 specific questions the note must answer. A bare topic becomes one question: "What does the current evidence say about <topic>?"
   3. **Freshness window**: days before the note counts as stale. Default 365; pricing and competitive data 90–180; methodology and theory 730 or more.
-- [ ] Write the draft note from the template: `status: draft`, an empty `scores` block, no `tier`, `consumed_by` empty. Questions filled; Findings, Counterpoints, Sources and Confidence Rationale left as the template's placeholders. Make the path unique with `-2`, `-3` on the title part.
+- [ ] Write the draft note from the template: `status: draft`, an empty `scores` block, no `tier`, `consumed_by` empty. Its `created` and `updated`, and every later `updated` this phase sets, come from the clock (run `date`), never from the conversation. Questions filled; Findings, Counterpoints, Sources and Confidence Rationale left as the template's placeholders. Make the path unique with `-2`, `-3` on the title part.
 - [ ] Link it from its domain hub, creating the hub (and its line in the research index) when the domain is new, as the research index describes.
 - [ ] Show the user the note's path and questions, and **ask before gathering**: gathering searches the web and costs money. Never advance on your own.
 
