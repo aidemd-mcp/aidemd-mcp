@@ -1,0 +1,116 @@
+---
+status: approved
+intent: "Build the read-access service: allow keeps one outside folder in app state after recording it in the session log, refusing with a coded ServiceResult error otherwise; find says whether a path lies in an allowed folder."
+---
+
+## Project Structure
+
+Everything below is NEW except `.aide`. The module has two operations, `allow` and `find`, each its own folder (Folder Structure § Service Layer: no service file at the domain root), plus a `shared/` folder for the two helpers both operations use (Folder Structure § Shared Submodules Within a Domain). Inside the module, imports are relative; `@/` only for other modules (`@/error`, `@/state`, `@/types/readAccess`, the session recorder). The module imports no constants folder: the known reasons live inside it, in `allow/buildEntry` (brief #16).
+
+```
+src/service/readAccess/
+├── .aide                              ← intent spec (existing, approved)
+├── plan.aide                          ← this plan
+├── brief.aide                         ← commitments, contracts, open questions (NEW)
+├── allow/
+│   ├── index.ts                       ← service: allow({ projectRoot: string; path: string; label: string; reason: string; details?: string })
+│   │                                      => Promise<ServiceResult<AllowAnswer, ErrorCode<"readAccess">>>   (AllowAnswer written inline, brief #4)
+│   ├── index.test.ts                  ← every desired/undesired outcome of an allow (step 4)
+│   ├── buildEntry/
+│   │   ├── index.ts                   ← ({ label: string; reason: string; details?: string })
+│   │   │                                  => { kind: "entry"; entry: AllowedFolder } | { kind: "unknown-reason" } | { kind: "missing-details" }
+│   │   │                                  (also holds the module-level, unexported KNOWN_REASONS, brief #16)
+│   │   └── index.test.ts
+│   ├── locateFolder/
+│   │   ├── index.ts                   ← ({ projectRoot: string; path: string })
+│   │   │                                  => Promise<{ kind: "folder"; folder: string } | { kind: "not-a-folder" } | { kind: "inside-project" } | { kind: "contains-project" }>
+│   │   └── index.test.ts
+│   ├── foldersInside/
+│   │   ├── index.ts                   ← ({ allowed: Readonly<Record<string, AllowedFolder>>; folder: string }) => string[]
+│   │   └── index.test.ts                  (allowed keys strictly below `folder`, never `folder` itself)
+│   └── takeTurn/
+│       ├── index.ts                   ← <T>(work: () => Promise<T>) => Promise<T>   (runs allows one at a time, module-level tail)
+│       └── index.test.ts
+├── find/
+│   ├── index.ts                       ← service: find({ path: string })
+│   │                                      => Promise<ServiceResult<{ allowed: true; folder: string; entry: AllowedFolder } | { allowed: false }, ErrorCode<"readAccess">>>
+│   ├── index.test.ts
+│   └── realTarget/
+│       ├── index.ts                   ← ({ path: string }) => Promise<string | null>   (realpath; ENOENT/ENOTDIR → null)
+│       └── index.test.ts
+└── shared/
+    ├── isInside/
+    │   ├── index.ts                   ← ({ folder: string; path: string }) => boolean   (path equals folder or lies below it, by whole segments)
+    │   └── index.test.ts
+    └── folderContaining/
+        ├── index.ts                   ← ({ allowed: Readonly<Record<string, AllowedFolder>>; path: string }) => string | null
+        └── index.test.ts                  (the allowed key that holds `path`, the key itself included; null when none)
+```
+
+## Prerequisites
+
+None of these is planned here; each must exist before step 3 (steps 1 and 2 need only `src/error` and the package).
+
+- `@aidemd-mcp/service-result` installed as a runtime dependency, pinned exactly (installed by the `src/error` plan, never by this one).
+- `@/error/index.js` (module `src/error`, no spec yet: see the return's "Modules needing a spec first") must default-export the app's `ServiceError` from `GenericServiceError.define({ ..., readAccess, ... })` and export, type-only, `ServiceResult` and `ErrorCode<Domain>`. Its `readAccess` domain list must hold exactly `NOT_A_FOLDER`, `INSIDE_PROJECT`, `CONTAINS_PROJECT`, `UNKNOWN_REASON`, `MISSING_DETAILS`, `NOT_RECORDED` (brief #5). `ErrorCode<"readAccess">` must compile, so whatever `shared` domain that module defines comes with it.
+- `src/service/session/records` (spec approved, no plan yet for this) must export a recorder for the folder-allowed record kind, mirroring `record/move`: default export `({ projectRoot: string; folder: string; label: string; reason: AllowReason; details?: string }) => Promise<{ logged: "written" | "write-failed" | "not-started" | "invalid"; delivered: boolean }>`, never throwing, writing the line before telling the observer. Expected import `@/service/session/records/record/allow/index.js`; that module's plan fixes the path and step 4 uses whatever it fixes. Its `record` must refuse an agent-reported folder-allowed event (its spec says so; it is that plan's work).
+- Already built: `@/state/index.js` (default export, key `readAccess.allowed`) and `@/types/readAccess/index.js` (`AllowReason`, `AllowedFolder`, `ReadAccessState`).
+
+## Plan
+
+### 1. Shared path helpers
+
+Read: `coding-playbook/architecture/orchestrator-helper.md`, `coding-playbook/foundations/conventions.md` — section "Early Returns Over Nesting", `coding-playbook/workflow/testing.md` — section "Parameterized Tests"
+
+- [ ] Create `shared/isInside/index.ts`: takes two absolute real paths and says whether `path` is `folder` itself or lies below it. Judge through `node:path`'s `relative(folder, path)`: inside when the result is `""`, or is neither `..` nor starts with `..` + `sep`, and is not absolute (another drive on Windows). Never compare by string prefix. Pure, no filesystem. JSDoc says it is lexical and expects real paths.
+- [ ] Create `shared/folderContaining/index.ts`: returns the key of `allowed` for which `isInside({ folder: key, path })` holds, or `null`. Allowed folders never nest (brief #8), so at most one key matches; return the first.
+- [ ] Tests (parameterized): `isInside` true for the folder itself and a child two levels down; false for a sibling sharing the name's beginning (`/a/brain` vs `/a/brain-md`, `C:\x\brain` vs `C:\x\brain.md`), for the parent, and for another drive (win32 only, `it.skipIf`); `folderContaining` returns the holding key, the key itself for an equal path, and `null` for a prefix-sharing neighbour and an empty record.
+
+### 2. find
+
+Read: `coding-playbook/services/result-types.md` — section "A Service Always Returns Its ServiceResult", `coding-playbook/services/error-handling.md` — section "The Rule: A Service Always Returns Its ServiceResult", `coding-playbook/workflow/testing.md` — section "Mocking"
+
+- [ ] Create `find/realTarget/index.ts`: `realpath` of the given path; `ENOENT` and `ENOTDIR` return `null` (nothing there to read); any other error passes up untouched (helpers never catch to wrap).
+- [ ] Create `find/index.ts`, the service. Flow: real target → if `null`, `{ data: { allowed: false } }` → read the whole record with `state.get("readAccess.allowed")` → `folderContaining` → `{ data: { allowed: true, folder, entry } }` or `{ data: { allowed: false } }`. The root catches anything thrown and returns `{ error: ServiceError.from(err) }`. Result type written inline in the signature, nothing exported but the default. JSDoc names its one failure code, `UNEXPECTED`, and that it never throws. It takes no project root: callers (discover, read) settle "inside the project" first and ask only about outside paths (brief cross-module contracts).
+- [ ] Tests, on real temp folders (`mkdtemp`) and the real state module reloaded per test (`vi.resetModules`, as `src/state/index.test.ts` does): a file and a nested folder inside an allowed folder are allowed, naming the folder and its entry; the allowed folder itself is allowed; a sibling whose name starts with the allowed folder's name is not; a path with `..` steps that leaves the allowed folder is not; a symlink (junction on Windows) inside the allowed folder pointing outside it is not, and one outside pointing in is; a missing path is not; with nothing allowed, nothing is.
+
+### 3. allow helpers
+
+Read: `coding-playbook/architecture/orchestrator-helper.md`, `coding-playbook/architecture/folder-structure.md` — section "Constants", `coding-playbook/workflow/testing.md`
+
+- [ ] Create `allow/buildEntry/index.ts`. Beside the function, at module level and not exported, `KNOWN_REASONS`: a frozen object with one key per `AllowReason` value, each `true`, written `Object.freeze({ ... } as const satisfies Record<AllowReason, true>)` with `AllowReason` imported type-only from `@/types/readAccess/index.js`. The `satisfies` makes a reason added to `AllowReason` and missing here, or a key here that is not a reason, fail to compile (brief #16). Then: `reason` not an own key of `KNOWN_REASONS` (`Object.hasOwn`, so `"toString"` and other inherited names are unknown) → `{ kind: "unknown-reason" }`; `user-request` with `details` missing or blank after trimming → `{ kind: "missing-details" }`; otherwise `{ kind: "entry", entry }` with `label` and `reason` as given and `details` kept exactly as given (untrimmed) when present, left out when absent. Narrow `reason` with a type guard over `KNOWN_REASONS` so the entry is an `AllowedFolder` with no cast.
+- [ ] Create `allow/locateFolder/index.ts`: resolve `path` against `projectRoot` (absolute paths as given), `realpath` both root and target; target `ENOENT`/`ENOTDIR` → `not-a-folder`; `stat` of the real target not a directory → `not-a-folder`; `isInside({ folder: realRoot, path: realTarget })` → `inside-project` (the root itself included); then `isInside({ folder: realTarget, path: realRoot })` → `contains-project` (brief #14); else `{ kind: "folder", folder: realTarget }`. Other filesystem errors pass up. The returned folder is the real path, so a link is never the key (brief #7).
+- [ ] Create `allow/foldersInside/index.ts`: the keys of `allowed` that lie below `folder` by `isInside` and are not `folder` itself.
+- [ ] Create `allow/takeTurn/index.ts`: keeps one module-level promise tail; each call chains its work after the previous call settles (fulfilled or rejected) and returns the work's own result or rejection. JSDoc says why: concurrent tool calls (boot allows several folders at once) must not each pass the nesting check before either keeps its entry.
+- [ ] Tests: `buildEntry` for each of the four reasons, an unknown reason, an inherited object name (`"toString"`, `"__proto__"`) as the reason (→ unknown-reason), `user-request` with no, empty and whitespace-only details, details kept untrimmed, details optional on the other three; `locateFolder` for a missing path, a file, the project root, a folder inside the project, a link inside the project pointing outside (→ folder, its real target), a link outside pointing into the project (→ inside-project), the project root's parent, its grandparent and the drive or filesystem root (`path.parse(realRoot).root`) (each → contains-project), a link outside pointing at the project's parent (→ contains-project), a relative `../sibling` path, an outside folder; `foldersInside` excludes the folder itself and prefix-sharing neighbours; `takeTurn` runs two overlapping works strictly in order and a rejected work does not block the next.
+
+### 4. allow
+
+Read: `coding-playbook/services/result-types.md`, `coding-playbook/architecture/folder-structure.md` — section "State", `coding-playbook/workflow/testing.md` — section "Mocking"
+
+- [ ] Create `allow/index.ts`, the service, honoring brief #1–#15. Flow, all inside `takeTurn`, the root catching anything thrown as `{ error: ServiceError.from(err) }`:
+  1. `buildEntry` → `unknown-reason` returns `UNKNOWN_REASON`, `missing-details` returns `MISSING_DETAILS`.
+  2. `locateFolder` → `not-a-folder` returns `NOT_A_FOLDER`, `inside-project` returns `INSIDE_PROJECT`, `contains-project` returns `CONTAINS_PROJECT`.
+  3. Read the whole record with `state.get("readAccess.allowed")`; `folderContaining` on the folder: a holder other than the folder itself returns `{ data: { outcome: "already-allowed", folder, parent } }`, nothing recorded or kept.
+  4. Record through the session recorder with the real folder, label, reason and details (details left out when absent). Anything but `logged: "written"` returns `NOT_RECORDED` with `context: { logged }`, nothing kept.
+  5. Keep: one `state.update("readAccess.allowed", current => ...)` that drops every key `foldersInside` finds in `current` and sets `[folder]: entry`. Never a dot path built from a folder.
+  6. Return `{ data: { outcome: "allowed", folder, replaced, absorbed } }`: `replaced` true when the folder was already a key, `absorbed` the keys dropped.
+  Each error is `new ServiceError(ServiceError.code.readAccess.<CODE>, { details: { en: <brief #5 text> }, context: { path } })`. JSDoc lists every code it returns and that it never throws.
+- [ ] Tests, mocking the recorder with `vi.mock` (it writes per-user storage) and using real temp folders and the real state module reloaded per test: an allow of an outside folder with each reason is kept and recorded once with path, label, reason and details; refusals (unknown reason, user-request without details, missing path, a file, a folder inside the project, the project root's parent, its grandparent, the drive or filesystem root) return their codes and neither record nor keep; the same folder again replaces its entry, records again and says `replaced`; a folder inside an allowed one answers already-allowed naming the parent and neither records nor keeps; allowing the parent of two allowed folders keeps one entry and names both as absorbed; a recorder answering `write-failed`, `not-started` or `invalid` returns `NOT_RECORDED` and keeps nothing; a recorder that throws returns `UNEXPECTED` and keeps nothing; two concurrent allows of a parent and its child end with exactly one entry; a folder whose name holds dots is kept and found whole; afterwards `find` answers allowed for a path inside it (the one-gate outcome).
+- [ ] Add a source check test (reads the module's `.ts` files, excluding tests) that fails on any template-literal state path starting `readAccess.allowed.` (the anti-regression invariant QA greps for).
+
+## Decisions
+
+- **No zod schema for the allow input (answers decision #224's open question).** The service takes plain strings from the tool and decides the reasons-and-details rules itself, because the spec makes this service the one place an unknown reason or a user request without its words is refused, with a reply naming the rule. A schema in the tool's input would reject an unknown reason as a generic validation error that names no rule (tools/allowPathRead undesired outcome), and a schema here would only re-check a shape. So `src/schemas/readAccess` is not needed, and the built types keep their hand-written form. The tool still checks its own input shape (strings, non-empty path and label) at its boundary.
+- **ServiceResult per the playbook's Result Types entry, as the user directed.** Both operations return `ServiceResult<..., ErrorCode<"readAccess">>` and never throw; helpers return data or let errors pass, and each operation's root turns a throw into `UNEXPECTED`. Refusals are the readAccess domain's own codes, never `INVALID_INPUT` (a boundary code). No other service is refactored.
+- **Refusal reasons are domain codes, not input validation.** The playbook says a service trusts typed input; here `reason` is typed `string` on purpose, so checking it is not a re-check of a type guarantee. Recorded so QA does not read it as boundary work leaking into the service.
+- **Record before keep, and refuse when the record is not written (`NOT_RECORDED`).** The spec rules out an allow kept without its log record and a record of a refused allow; recording first and keeping only on `written` satisfies both, since keeping in memory cannot fail. This adds a refusal beyond decision #221's four. The user chose to refuse, including for a session that has not run /aide (`not-started`) (brief #12).
+- **Folders are keyed by their real path.** `realpath` at allow and at find means a link can neither smuggle in a neighbouring folder nor carry a path out of an allowed one; containment is by `path.relative`, never string prefix, so `brain` never covers `brain-md`.
+- **No nesting, ever.** A child of an allowed folder answers already-allowed; allowing a parent of allowed folders replaces them with the parent (reported as `absorbed`). The second half is not in decision #221; the spec's "a nested allow that adds a second entry" forces one of absorb or refuse, and absorbing loses no access. The user chose absorb (brief #13).
+- **A folder that holds the project is refused (`CONTAINS_PROJECT`), as the user chose.** Allowing the project's parent or any ancestor would open every sibling project and everything else under it, while the project itself is readable already (brief #14). It is checked in `locateFolder` right after inside-project, on the same real paths with the same `isInside`, so no new helper is needed; it has its own domain code so the reply names the rule.
+- **Network shares and device paths are treated like any folder, as the user chose.** No special refusal; they pass the same real-path and containment checks (brief #15).
+- **Allows run one at a time (`takeTurn`).** The MCP server handles tool calls concurrently and boot may allow several folders at once; without serializing, a parent and its child could both pass the nesting check and both be kept.
+- **`find` takes no project root and treats a missing path as not allowed.** Callers already settle inside-the-project; a path that does not exist has nothing to read, and resolving its nearest ancestor would add a code path for no reader.
+- **The known reasons live inside the service, in `allow/buildEntry`, not in a constants folder.** Folder Structure § Constants (revised 2026-12-15): a constants folder belongs to one lib and only that lib imports it; a service or tool never imports one, and an app module keeps its fixed values inside itself, next to the code that uses them. `buildEntry` is the only code that checks a reason (`find` never does), so the list sits there, module-level and unexported, not in `shared/`. It is a frozen `Record<AllowReason, true>` checked with `satisfies` rather than a readonly array, because `satisfies` on an object literal catches both a missing reason and an extra key at compile time, where an array needs a separate exhaustiveness check. Importing `AllowReason` from `src/types` is unaffected by the rule. This returns to decision #224's "the module writes its own constant" (brief #16).
+- **`src/tools/allowPathRead` keeps its own reason wording and never imports the service's list or any constants folder.** The tool needs the reasons only to describe them in its description, where each reason needs its own sentence anyway (when to use it, and that user-request's details are the user's words). So the tool holds, inside itself, its own frozen `Record<AllowReason, string>` of reason to description text, checked with `satisfies` against `AllowReason` from `src/types/readAccess`, and builds its description from it. Both lists are compile-checked against the one type, so they cannot drift. The service exports only its two operations (brief #1), so there is no list to import; the tool's input schema still accepts any string as `reason` so the service's `UNKNOWN_REASON` reaches the agent. That module's own plan carries it out (brief #17).
+- **Two operation folders and a `shared/` folder, no root `index.ts`.** Folder Structure § Service Layer gives each operation its own folder; helpers used by both sit in `shared/` at their nearest common ancestor.

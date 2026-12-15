@@ -1,0 +1,30 @@
+---
+scope: src/error
+alignment: unreviewed
+approval: approved
+description: One surface where each service area keeps its error codes, joined once to the shared error class, so services name failures and the boundaries calling them tell them apart by code.
+intent: >
+  Give services one place to name their failures. Services are the workflows
+  that create these errors; the boundaries that call them, such as the entry
+  point, routes, command-line tools, scheduled tasks and key handlers, tell
+  failures apart by code. Each service area keeps its own code
+  list here, beside a shared list for app-wide failures, and the module joins
+  every list once to the ServiceError class from the
+  @aidemd-mcp/service-result package. Codes belong to the area that fails and
+  arrive only when one of its services needs them. The module holds the code
+  lists and the joining step, nothing else.
+outcomes:
+  desired:
+    - One import gives a service the error class and every code, grouped as one list per service area plus a shared list for app-wide failures. Each code is a plain word whose text equals its name.
+    - A code is added to its area's list when a service of that area needs it, decided while that service is written. No list holds codes ahead of need.
+    - The single top-level unexpected code comes from the class itself, never from the app. Setup refuses an area or code that claims it.
+    - The set of codes is fixed once set up, for the type checker and at run time alike. Nothing can add, overwrite or remove a code afterwards, the shared and unexpected codes included.
+    - A service's codes are its own area's codes plus the shared and unexpected codes, never every code in the app. A misspelled area or code fails to compile.
+    - Services are the only ones that create these errors. The boundaries that call them, such as entry points, routes, command-line tools, scheduled tasks and key handlers, tell failures apart by the service's code alone.
+  undesired:
+    - A misspelled area or code still compiles, or a service can name a code that belongs to another area.
+    - The shared or unexpected codes are overwritten or extended after setup, so a check against them silently stops matching.
+    - A list fills with codes no service of its area has needed yet, or one area's failures are filed under another area's list.
+    - This module grows logic beyond its code lists and the joining step, such as mapping codes to status codes.
+    - A boundary, lib or helper creates one of these errors, or a lib imports them instead of reporting its own failures for the calling service to recognise. A boundary has to know a lib's failures instead of the service's codes.
+---
