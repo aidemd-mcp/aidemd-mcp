@@ -141,6 +141,8 @@ This repo's primary work is editing `.claude/agents/` and `.claude/skills/` — 
 
 "Directly" means the main agent makes the edit, not a subagent — the `/aide` skill's "Edit prose" rule.
 
+**Shipping a new agent or skill** follows `docs/shipping-agents-and-skills.md`: registering it by that recipe is a mechanical change the main agent makes directly, running the tests it lists, with no plan.
+
 **Prose never goes through the pipeline — ever.** That covers agent instructions under `.claude/`, the methodology docs under `.aide/docs/`, `README.md`, and wording-only changes to user-facing text such as CLI help strings. No plan, no build, no QA: the main agent edits them directly. Only code that changes behavior goes through the pipeline. `.aide` specs (`.aide/intent.aide`, module specs) still go through their writer agents, and `.aide/config/brain.aide` changes go through `/aide:brain config`.
 
 ## One Checkout, One Branch
