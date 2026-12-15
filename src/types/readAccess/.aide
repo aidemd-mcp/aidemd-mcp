@@ -1,0 +1,28 @@
+---
+scope: src/types/readAccess
+alignment: unreviewed
+approval: approved
+description: "The read-access vocabulary: the folders outside the project this server process allows for reading, keyed by the folder's own path, each with its label, reason and that reason's details."
+intent: >
+  The vocabulary for read access outside the project: which folders this
+  server process has allowed for reading, each keyed by the folder's own
+  path and recording its label, why it was allowed (a system root, a system
+  component, a contract or a user request) and that reason's details. The
+  shapes are written once here and are exactly what the app's state holds
+  and the read-access service stores. Success is that an allow can only be
+  recorded with a known reason, and a user-request allow only with the
+  user's own words; failure is a loose or second copy of these shapes.
+outcomes:
+  desired:
+    - A user-request allow cannot be represented without its details, so every one carries the user's actual request.
+    - The reasons are a closed list (system-root, system-component, contract, user-request) defined once, and every module that records or reads an allow uses that list.
+    - The collection of allowed folders is keyed by each folder's own path, so finding whether a folder is allowed is a lookup by its path.
+    - The state that holds the allowed folders and the service that writes them use these shapes, and no other module redeclares them.
+    - The vocabulary holds declarations only, with no runtime values or behavior.
+  undesired:
+    - An allow whose reason is free text, so an unknown reason can be stored and read back as if it were valid.
+    - A user-request allow stored without the user's words, leaving no record of what the user actually asked for.
+    - A collection keyed by generated ids, so the same folder can appear twice or a lookup by path needs a search.
+    - A second copy of the allow shape or the reason list in another module, which then drifts from this one.
+    - Runtime values, defaults or checks creep into this folder, so the vocabulary starts carrying behavior.
+---
