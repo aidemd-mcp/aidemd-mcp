@@ -1,0 +1,30 @@
+---
+scope: src/types/systemGraph/read
+alignment: unreviewed
+approval: approved
+description: The types of what one read of a system specification project returns, the whole system specification graph and its issues, and of what the reader's helpers pass each other.
+intent: >
+  The vocabulary for the result of reading a system specification project:
+  one graph and one flat list of issues. The graph joins the system intent,
+  nodes, ports and edges, and keeps a system or component whose file breaks
+  the format, marked as broken. An issue is one broken rule or one suspect
+  item; its rule settles its kind and fields. The types build on the public
+  ones and stay inside this program, because only its reader produces them.
+  Success is that a result breaking these promises does not compile;
+  failure is a user of the graph guessing what it holds.
+outcomes:
+  desired:
+    - The graph holds the system intent with its Strategy's interaction sequences, the nodes, the ports and the edges. Every element that was read whole is exactly its public type, with only the sequences added to the system intent.
+    - A system or a component whose file breaks the format stays in the graph, marked as broken, and carries nothing that was not checked. One look at the mark tells a broken element from a whole one.
+    - Every rule has one name in one closed list, and the rule alone fixes whether its issue is a broken rule or a suspect item. Adding a rule is one edit here, and an issue with an unlisted rule or the wrong kind does not compile.
+    - Each rule says exactly which fields its issue carries, always the file and a message, and the component, item, field or reference it is about where the rule has one. An issue with a missing field does not compile.
+    - Issues form one flat list for the whole system, each tied to its element by that element's own identity. A broken node does not carry its own issues.
+    - These are declarations only, also for what the reader's helpers pass each other, and each is derived from the public type wherever one exists. None has a public schema or is part of the contract package.
+  undesired:
+    - Broken components mixed in as half-filled ones, so every user of the graph has to check every field before using it.
+    - A value nothing checked handed over in the graph as if it had been, instead of being left out of the broken element.
+    - A rule the reader reports that is missing from the list, or an issue whose kind or fields disagree with its rule.
+    - The graph's nodes, ports, edges or system intent redeclared here, so they drift from the public types.
+    - Issues stored on the elements they are about, or tied to them by a generated id, so the list is split or an issue cannot be traced back.
+    - A rule's condition or message text written here instead of in the reader, or one of these types shipped in the contract package, where every new rule would change the contract.
+---

@@ -3,21 +3,30 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import * as fsPromises from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import scan from "./index.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("node:fs/promises")>();
-	return { ...actual, readFile: vi.fn(actual.readFile) };
+	return { ...actual, readFile: vi.fn(actual.readFile), readdir: vi.fn(actual.readdir) };
 });
 
 let tempDir: string;
+/** Folders a test denied listing on, so the afterEach gives the rights back before it removes the folder. */
+const denied: string[] = [];
 
 beforeEach(async () => {
 	tempDir = await mkdtemp(join(tmpdir(), "aide-scan-"));
 });
 
 afterEach(async () => {
-	await rm(tempDir, { recursive: true, force: true });
+	try {
+		for (const folder of denied.splice(0)) execFileSync("icacls", [folder, "/remove:d", "*S-1-1-0"], { stdio: "ignore" });
+	} finally {
+		const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+		vi.mocked(fsPromises.readdir).mockImplementation(actual.readdir as never);
+		await rm(tempDir, { recursive: true, force: true });
+	}
 });
 
 describe("scan", () => {
@@ -584,6 +593,127 @@ This is the body text.
 		it("reads status: approved from an unclosed plan block", async () => {
 			await writeFile(join(tempDir, "plan.aide"), "---\nstatus: approved\n");
 			expect((await scan(tempDir, undefined, true)).files[0].workStatus).toBe("approved");
+		});
+	});
+
+	describe("a folder that cannot be listed", () => {
+		/** Makes `readdir` refuse the given folders with the given errors and list every other one for real. */
+		async function refuse(refusals: Map<string, Error>) {
+			const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+			vi.mocked(fsPromises.readdir).mockImplementation(((path: string, ...rest: unknown[]) => {
+				const error = refusals.get(String(path));
+				return error ? Promise.reject(error) : (actual.readdir as (...args: unknown[]) => unknown)(path, ...rest);
+			}) as never);
+		}
+
+		const refusal = (code: string) => Object.assign(new Error(`${code}: refused`), { code });
+
+		beforeEach(async () => {
+			await mkdir(join(tempDir, "a", "b"), { recursive: true });
+			await mkdir(join(tempDir, "a", "c"), { recursive: true });
+			await writeFile(join(tempDir, "a", ".aide"), "A spec");
+			await writeFile(join(tempDir, "a", "b", ".aide"), "B spec");
+			await writeFile(join(tempDir, "a", "c", ".aide"), "C spec");
+		});
+
+		it("lists a refused folder with its project-relative path and the error as thrown, and still finds every other file", async () => {
+			const error = refusal("EACCES");
+			await refuse(new Map([[join(tempDir, "a", "b"), error]]));
+
+			const result = await scan(tempDir);
+
+			expect(result.refusedFolders).toHaveLength(1);
+			expect(result.refusedFolders[0].path).toBe("a/b");
+			expect(result.refusedFolders[0].error).toBe(error);
+			expect(result.files.map((file) => file.relativePath).sort()).toEqual(["a/.aide", "a/c/.aide"]);
+		});
+
+		it("gives an empty path for the root, and no files", async () => {
+			const error = refusal("EPERM");
+			await refuse(new Map([[tempDir, error]]));
+
+			const result = await scan(tempDir);
+
+			expect(result.refusedFolders).toEqual([{ path: "", error }]);
+			expect(result.files).toEqual([]);
+		});
+
+		it("gives an empty list for a readable project", async () => {
+			expect((await scan(tempDir)).refusedFolders).toEqual([]);
+		});
+
+		it("gives the path of a refused folder relative to the project root when a path scopes the scan", async () => {
+			const error = refusal("EACCES");
+			await refuse(new Map([[join(tempDir, "a", "b"), error]]));
+
+			const result = await scan(tempDir, "a");
+
+			expect(result.refusedFolders).toEqual([{ path: "a/b", error }]);
+		});
+
+		it.skipIf(process.platform !== "win32")("lists a folder the disk really refuses (list rights denied), and the folder lists again once they are given back", async () => {
+			const folder = join(tempDir, "a", "b");
+			execFileSync("icacls", [folder, "/deny", "*S-1-1-0:(RD,X)"], { stdio: "ignore" });
+			denied.push(folder);
+
+			const result = await scan(tempDir);
+
+			expect(result.refusedFolders.map(({ path }) => path)).toEqual(["a/b"]);
+			expect(result.refusedFolders[0].error).toBeInstanceOf(Error);
+			expect(typeof (result.refusedFolders[0].error as NodeJS.ErrnoException).code).toBe("string");
+			expect(result.files.map((file) => file.relativePath).sort()).toEqual(["a/.aide", "a/c/.aide"]);
+
+			execFileSync("icacls", [folder, "/remove:d", "*S-1-1-0"], { stdio: "ignore" });
+			denied.splice(denied.indexOf(folder), 1);
+			expect((await scan(tempDir)).refusedFolders).toEqual([]);
+		});
+	});
+
+	describe("the keep option", () => {
+		beforeEach(async () => {
+			await mkdir(join(tempDir, "component", "build", "component", "dist"), { recursive: true });
+			await mkdir(join(tempDir, "component", "ok"), { recursive: true });
+			await mkdir(join(tempDir, "dist"), { recursive: true });
+			await mkdir(join(tempDir, "node_modules", "pkg"), { recursive: true });
+			await writeFile(join(tempDir, "component", "ok", "component.aide"), "ok");
+			await writeFile(join(tempDir, "component", "build", "component.aide"), "build");
+			await writeFile(join(tempDir, "component", "build", "component", "dist", "component.aide"), "dist");
+			await writeFile(join(tempDir, "dist", "component.aide"), "dist at the root");
+			await writeFile(join(tempDir, "node_modules", "pkg", "component.aide"), "pkg");
+		});
+
+		const paths = async (options?: { keep?: (folder: string) => boolean }) =>
+			(await scan(tempDir, undefined, false, options)).files.map((file) => file.relativePath).sort();
+
+		it("skips every skipped folder without it, as it always has", async () => {
+			expect(await paths()).toEqual(["component/ok/component.aide"]);
+			expect(await paths({})).toEqual(["component/ok/component.aide"]);
+		});
+
+		it("walks only the skipped folders it accepts", async () => {
+			const keep = (folder: string) => folder === "component/build" || folder === "component/build/component/dist";
+
+			expect(await paths({ keep })).toEqual([
+				"component/build/component.aide",
+				"component/build/component/dist/component.aide",
+				"component/ok/component.aide",
+			]);
+		});
+
+		it("asks only about a folder whose name is skipped, with its project-relative path in / form", async () => {
+			const asked: string[] = [];
+
+			await paths({ keep: (folder) => (asked.push(folder), false) });
+
+			expect(asked.sort()).toEqual(["component/build", "dist", "node_modules"]);
+		});
+
+		it("walks into an accepted folder and asks again about the skipped folders inside it", async () => {
+			const asked: string[] = [];
+
+			await paths({ keep: (folder) => (asked.push(folder), folder === "component/build") });
+
+			expect(asked.sort()).toEqual(["component/build", "component/build/component/dist", "dist", "node_modules"]);
 		});
 	});
 

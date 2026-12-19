@@ -1,13 +1,27 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ServiceError from "@/error/index.js";
-import { componentGraphSchema } from "@/schemas/systemGraph/legacy/index.js";
-import type { ComponentGraph, Fault } from "@/types/systemGraph/legacy/index.js";
+import { channelPort, componentNode, edge, publishesPort, surfacePort, system as systemSchema } from "@/schemas/systemGraph/index.js";
+import type { Reading } from "@/types/systemGraph/read/index.js";
 import read from "./index.js";
 
-const failure = vi.hoisted(() => ({ error: null as Error | null }));
+const failure = vi.hoisted(() => ({ error: null as Error | null, unreadable: new Set<string>(), refused: new Map<string, Error>() }));
+
+// A real refusal differs per machine, so the folders named in `failure.refused` answer as refused listings
+// and every other folder is listed from the real disk. One case below also refuses a folder for real.
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs/promises")>();
+	return {
+		...actual,
+		readdir: (...args: Parameters<typeof actual.readdir>) => {
+			const error = failure.refused.get(String(args[0]));
+			return error ? Promise.reject(error) : (actual.readdir as (...all: unknown[]) => unknown)(...args);
+		},
+	};
+});
 
 vi.mock("@/util/classify/index.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/util/classify/index.js")>();
@@ -18,106 +32,218 @@ vi.mock("@/util/classify/index.js", async (importOriginal) => {
 	};
 });
 
-type Surface = { name: string; kind?: string };
-type Page = { consumes?: string[]; provides?: Surface[]; source?: string };
+// The disk cannot be made to refuse one file the same way on every machine, so the one file named in
+// `failure.unreadable` answers as a refused read; every other file is read from the real folder.
+vi.mock("./readText/index.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./readText/index.js")>();
+	return {
+		...actual,
+		default: (args: Parameters<typeof actual.default>[0]) =>
+			failure.unreadable.has(args.path) ? Promise.resolve({ path: args.path, unreadable: "EACCES" }) : actual.default(args),
+	};
+});
 
-const SYSTEM = [
-	"---",
-	"scope: Everything in the suite",
-	"approval: approved",
-	"name: aidemd-suite",
-	"description: The AIDE suite of products",
-	"intent: Keep specs honest from the first line to the shipped code",
-	"---",
-	"",
-	"## Strategy",
-	"",
-	"- aidemd-mcp asks aidemd-supervisor/bridge for a notice",
-	"- the bridge answers aidemd-mcp",
-	"",
-].join("\n");
+type Fields = Record<string, unknown>;
 
-/** One component page: the aidemd-mcp page shape, frontmatter only. */
-function page({ consumes = [], provides = [], source = "git@github.com:aidemd-mcp/aidemd-mcp.git" }: Page = {}): string {
-	const surfaces = provides.map(
-		({ name, kind = "http" }) =>
-			`  - name: ${name}\n    kind: ${kind}\n    description: The ${name} surface.\n    auth: [none]\n`,
-	);
-	return [
-		"---",
-		`source: ${source}`,
-		"description: One component of the suite.",
-		`consumes: [${consumes.join(", ")}]`,
-		surfaces.length ? `provides:\n${surfaces.join("")}---\n` : "provides: []\n---\n",
-	].join("\n");
+const SYSTEM_FILE = ".aide/system.aide";
+const SOURCE = "git@github.com:aidemd-mcp/aidemd-mcp.git";
+
+/** A file's text: the frontmatter written as a flow mapping between `---` lines, which is YAML. */
+function text(frontmatter: Fields, body = ""): string {
+	return `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n${body}`;
 }
 
-const chain = (path: string) => `component/${path.split("/").join("/component/")}/component.aide`;
+/** The file of a component: each key of its key path sits in a `component` folder. */
+const chain = (keyPath: string) => `component/${keyPath.split("/").join("/component/")}/component.aide`;
 
-/** The aidemd-suite shape: a system and its components, every consume resolving. */
-function suite(): Record<string, string> {
+const surface = (key: string, kind: string, auth = "none") => ({
+	key,
+	type: "surface",
+	description: `The ${key} surface.`,
+	kind: [kind],
+	auth: [auth],
+});
+
+const channel = (key: string, deadLettersFrom: string[] = []) => ({
+	key,
+	type: "channel",
+	description: `The ${key} channel.`,
+	kind: ["listen"],
+	auth: ["basic"],
+	schema: `https://example.com/${key}.json`,
+	...(deadLettersFrom.length > 0 ? { deadLettersFrom } : {}),
+});
+
+/** A project or a subcomponent: consumes and provides, each empty unless given. */
+const piece = (type: "project" | "subcomponent", name: string, extra: Fields = {}): Fields => ({
+	name,
+	type,
+	source: SOURCE,
+	description: `${name}.`,
+	consumes: [],
+	provides: [],
+	...extra,
+});
+
+const queue = (name: string, provides: Fields[]): Fields => ({ name, type: "queue", source: SOURCE, description: `${name}.`, provides });
+
+/** A whole project as the doc describes it: the system's frontmatter and Strategy, and every component by key path. */
+type World = { system: Fields; strategy: string[]; components: Record<string, Fields> };
+
+const CONTRACT = {
+	key: "system-specification-graph-contract",
+	description: "The system specification graph: the definitions and JSON Schemas of system.aide and component.aide.",
+	location: "npm:@aidemd-mcp/system-specification-graph-contract",
+};
+
+/** The aidemd-suite shape of the doc, plus brain-md: four edges to surfaces and the contract package the dashboard installs. */
+function suite(): World {
 	return {
-		".aide/system.aide": SYSTEM,
-		[chain("aidemd-mcp")]: page({
-			consumes: ["aidemd-supervisor/bridge/surface/notice"],
-			provides: [{ name: "tools", kind: "mcp" }],
-		}),
-		[chain("aidemd-supervisor")]: page({ provides: [{ name: "console" }] }),
-		[chain("aidemd-supervisor/api")]: page({ provides: [{ name: "supervisor-api" }] }),
-		[chain("aidemd-supervisor/bridge")]: page({ provides: [{ name: "notice" }] }),
-		[chain("aidemd-supervisor/cli")]: page({
-			consumes: ["aidemd-supervisor/api/surface/supervisor-api"],
-			provides: [{ name: "supervisor-cli", kind: "cli" }],
-		}),
-		[chain("aidemd-supervisor/dashboard")]: page({
-			consumes: ["aidemd-supervisor/api/surface/supervisor-api"],
-			provides: [{ name: "dashboard-ui" }],
-		}),
-		[chain("aidemd-cloud")]: page({ provides: [{ name: "cloud" }] }),
-		[chain("aidemd-cloud/api")]: page({ provides: [{ name: "cloud-api" }] }),
-		[chain("brain-md")]: page({
-			consumes: ["aidemd-cloud/api/surface/cloud-api"],
-			provides: [{ name: "brain-files", kind: "files" }],
-		}),
+		system: {
+			scope: ".",
+			approval: "approved",
+			key: "aidemd-suite",
+			name: "AIDE suite",
+			description: "The AIDE suite of products.",
+			intent: "Keep specs honest from the first line to the shipped code.",
+		},
+		strategy: [
+			"aidemd-mcp writes each session record to its `session-records` and sends the bridge a `notice` after each write; the bridge reads `session-records` and pushes the changed state to `supervisor-api`; AIDE never waits on the bridge, and the bridge's own scan catches a lost notice.",
+		],
+		components: {
+			"aidemd-cloud": piece("project", "AIDE Cloud"),
+			"aidemd-cloud/api": piece("subcomponent", "Cloud API", { provides: [surface("cloud-api", "http", "bearer")] }),
+			"aidemd-mcp": piece("project", "AIDE MCP Server", {
+				consumes: ["aidemd-supervisor/bridge#provides/notice", "brain-md#provides/brain-tools"],
+				provides: [surface("session-records", "files", "local-user"), surface("tools", "mcp")],
+				publishes: [CONTRACT],
+			}),
+			"aidemd-supervisor": piece("project", "AIDE Supervisor"),
+			"aidemd-supervisor/api": piece("subcomponent", "Supervisor API", { provides: [surface("supervisor-api", "http", "api-key")] }),
+			"aidemd-supervisor/bridge": piece("subcomponent", "Bridge", {
+				consumes: ["aidemd-mcp#provides/session-records", "aidemd-supervisor/api#provides/supervisor-api"],
+				provides: [surface("notice", "http", "local-user")],
+			}),
+			"aidemd-supervisor/cli": piece("subcomponent", "Supervisor CLI", {
+				consumes: ["aidemd-supervisor/api#provides/supervisor-api"],
+				provides: [surface("supervisor-cli", "cli", "local-user")],
+			}),
+			"aidemd-supervisor/dashboard": piece("subcomponent", "Dashboard", {
+				consumes: ["aidemd-supervisor/api#provides/supervisor-api"],
+				installs: ["aidemd-mcp#publishes/system-specification-graph-contract"],
+			}),
+			"brain-md": piece("project", "Brain MD", { provides: [surface("brain-tools", "mcp")] }),
+		},
+	};
+}
+
+/** The audits system of the doc: web, a worker API that enqueues, a worker that dequeues, and the queue between them. */
+function audits(): World {
+	return {
+		system: {
+			scope: ".",
+			approval: "approved",
+			key: "audits",
+			name: "Audits",
+			description: "Audits the websites of local service businesses and scores them as leads.",
+			intent:
+				"A user requests an audit of a business's website and gets back its findings and a lead score. The audit runs in the background, so a slow crawl never blocks the website, and a job is never lost or run twice to any effect.",
+		},
+		strategy: [
+			"`audits/web` calls `audits/worker-api`'s `enqueue-jobs` to request an audit; worker-api enqueues `audits/rabbitmq#provides/audit-website`; `audits/worker` dequeues it, crawls the site and writes the findings to the audits database, which only the worker writes and web reads. A job can arrive twice, so the worker skips a site whose audit is already complete; a job it rejects goes to `audit-website-dead`, and nothing retries it on its own.",
+			"`audits/web` calls `enqueue-jobs` to rescore leads; worker-api enqueues `audits/rabbitmq#provides/score-leads`; the worker dequeues it and writes each lead's score to the audits database. Scoring a lead twice gives the same score, so a repeated job does no harm; a late one only delays the score web shows; a lost one leaves the old score until the next rescore.",
+		],
+		components: {
+			audits: piece("project", "Audits"),
+			"audits/rabbitmq": queue("Audit Job Channels", [
+				channel("audit-website"),
+				channel("audit-website-dead", ["audits/rabbitmq#provides/audit-website"]),
+				channel("score-leads"),
+			]),
+			"audits/web": piece("subcomponent", "Web", { consumes: ["audits/worker-api#provides/enqueue-jobs"] }),
+			"audits/worker": piece("subcomponent", "Audit Worker", {
+				dequeues: ["audits/rabbitmq#provides/audit-website", "audits/rabbitmq#provides/score-leads"],
+			}),
+			"audits/worker-api": piece("subcomponent", "Worker API", {
+				provides: [surface("enqueue-jobs", "http", "api-key")],
+				enqueues: ["audits/rabbitmq#provides/audit-website", "audits/rabbitmq#provides/score-leads"],
+			}),
+		},
+	};
+}
+
+/** Every file of a world, keyed by project-relative path. */
+function files(world: World): Record<string, string> {
+	const bullets = world.strategy.map((sequence) => `- ${sequence}`).join("\n");
+	return {
+		[SYSTEM_FILE]: text(world.system, `\n## Strategy\n\n${bullets}\n`),
+		...Object.fromEntries(Object.entries(world.components).map(([keyPath, fields]) => [chain(keyPath), text(fields)])),
 	};
 }
 
 let root: string;
-const seen: Fault[] = [];
+/** Folders a test denied listing on for real, so the afterEach gives the rights back before it removes the project. */
+const denied: string[] = [];
 
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "system-read-"));
 	failure.error = null;
+	failure.unreadable.clear();
+	failure.refused.clear();
 });
 
 afterEach(async () => {
-	await rm(root, { recursive: true, force: true });
+	failure.unreadable.clear();
+	failure.refused.clear();
+	try {
+		for (const folder of denied.splice(0)) execFileSync("icacls", [folder, "/remove:d", "*S-1-1-0"], { stdio: "ignore" });
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });
 
-async function build(files: Record<string, string>): Promise<void> {
-	for (const [path, content] of Object.entries(files)) {
+async function build(project: Record<string, string>): Promise<void> {
+	for (const [path, content] of Object.entries(project)) {
 		await mkdir(join(root, path, ".."), { recursive: true });
 		await writeFile(join(root, path), content);
 	}
 }
 
-/** Reads the project and checks the graph against the published graph shape, faulty projects included. */
-async function readGraph(): Promise<ComponentGraph> {
+/** Reads the project and checks every readable node, port and edge against its public schema. */
+async function readReading(): Promise<Reading> {
 	const { data, error } = await read({ root });
 	expect(error).toBeUndefined();
 	expect(data).toBeDefined();
-	const parsed = componentGraphSchema.safeParse(data);
-	expect(parsed.success, parsed.success ? "" : parsed.error.message).toBe(true);
-	seen.push(...data!.faults);
+	const { graph } = data!;
+
+	if (!("broken" in graph.system)) expect(systemSchema.safeParse(withoutStrategy(graph.system)).success).toBe(true);
+	for (const node of graph.nodes) if (!("broken" in node)) expect(componentNode.safeParse(node).success, node.keyPath).toBe(true);
+	for (const port of graph.ports) {
+		const schema = "type" in port ? (port.type === "surface" ? surfacePort : channelPort) : publishesPort;
+		expect(schema.safeParse(port).success, `${port.node}#${port.key}`).toBe(true);
+	}
+	for (const found of graph.edges) expect(edge.safeParse(found).success, `${found.source} ${found.relation} ${found.target}`).toBe(true);
 	return data!;
+}
+
+function withoutStrategy<Value extends { strategy: string[] }>(value: Value): Omit<Value, "strategy"> {
+	const { strategy: _strategy, ...rest } = value;
+	return rest;
+}
+
+/** The nodes a world must produce: each component's fields under its key path, sorted by key path. */
+function nodesOf(world: World): unknown[] {
+	return Object.keys(world.components)
+		.sort()
+		.map((keyPath) => ({ keyPath, ...world.components[keyPath] }));
 }
 
 /** Every file under the project with its bytes, keyed by project-relative path. */
 async function snapshot(): Promise<Record<string, string>> {
 	const entries = await readdir(root, { recursive: true, withFileTypes: true });
-	const files = entries.filter((entry) => entry.isFile());
+	const found = entries.filter((entry) => entry.isFile());
 	const pairs = await Promise.all(
-		files.map(async (entry) => {
+		found.map(async (entry) => {
 			const full = join(entry.parentPath, entry.name);
 			return [full.slice(root.length + 1).replaceAll("\\", "/"), await readFile(full, "utf8")] as const;
 		}),
@@ -126,182 +252,177 @@ async function snapshot(): Promise<Record<string, string>> {
 }
 
 describe("read", () => {
-	it("reads the full suite with no faults and every consume resolved", async () => {
-		await build(suite());
-		const graph = await readGraph();
+	it("reads the aidemd-suite shape with no issues, its exact nodes, ports and edges", async () => {
+		const world = suite();
+		await build(files(world));
+		const { graph, issues } = await readReading();
 
-		expect(graph.faults).toEqual([]);
-		expect(graph.components.map((component) => component.path)).toEqual([
-			"aidemd-cloud",
-			"aidemd-cloud/api",
-			"aidemd-mcp",
-			"aidemd-supervisor",
-			"aidemd-supervisor/api",
-			"aidemd-supervisor/bridge",
-			"aidemd-supervisor/cli",
-			"aidemd-supervisor/dashboard",
-			"brain-md",
+		expect(issues).toEqual([]);
+		expect(graph.system).toEqual({ ...world.system, strategy: world.strategy });
+		expect(graph.nodes).toEqual(nodesOf(world));
+		expect(graph.ports).toEqual([
+			{ node: "aidemd-cloud/api", ...surface("cloud-api", "http", "bearer") },
+			{ node: "aidemd-mcp", ...surface("session-records", "files", "local-user") },
+			{ node: "aidemd-mcp", ...surface("tools", "mcp") },
+			{ node: "aidemd-mcp", ...CONTRACT },
+			{ node: "aidemd-supervisor/api", ...surface("supervisor-api", "http", "api-key") },
+			{ node: "aidemd-supervisor/bridge", ...surface("notice", "http", "local-user") },
+			{ node: "aidemd-supervisor/cli", ...surface("supervisor-cli", "cli", "local-user") },
+			{ node: "brain-md", ...surface("brain-tools", "mcp") },
 		]);
-		const bridge = graph.components.find((component) => component.path === "aidemd-supervisor/bridge");
-		expect(bridge).toMatchObject({
-			parent: "aidemd-supervisor",
-			file: chain("aidemd-supervisor/bridge"),
-		});
-		expect(bridge?.page?.provides[0]?.name).toBe("notice");
-		expect(graph.components.find((component) => component.path === "aidemd-mcp")?.parent).toBeNull();
-
-		expect(graph.system?.file).toBe(".aide/system.aide");
-		expect(graph.system?.document).toMatchObject({
-			name: "aidemd-suite",
-			description: "The AIDE suite of products",
-			intent: "Keep specs honest from the first line to the shipped code",
-		});
-		expect(graph.system?.interactionSequences).toEqual([
-			"aidemd-mcp asks aidemd-supervisor/bridge for a notice",
-			"the bridge answers aidemd-mcp",
+		expect(graph.edges).toEqual([
+			{ source: "aidemd-mcp", target: "aidemd-supervisor/bridge#provides/notice", relation: "consumes" },
+			{ source: "aidemd-mcp", target: "brain-md#provides/brain-tools", relation: "consumes" },
+			{ source: "aidemd-supervisor/bridge", target: "aidemd-mcp#provides/session-records", relation: "consumes" },
+			{ source: "aidemd-supervisor/bridge", target: "aidemd-supervisor/api#provides/supervisor-api", relation: "consumes" },
+			{ source: "aidemd-supervisor/cli", target: "aidemd-supervisor/api#provides/supervisor-api", relation: "consumes" },
+			{ source: "aidemd-supervisor/dashboard", target: "aidemd-supervisor/api#provides/supervisor-api", relation: "consumes" },
+			{ source: "aidemd-supervisor/dashboard", target: "aidemd-mcp#publishes/system-specification-graph-contract", relation: "installs" },
 		]);
-
-		expect(graph.consumes).toHaveLength(4);
-		expect(graph.consumes.every((consume) => consume.resolution === "resolved")).toBe(true);
-		expect(graph.consumes).toContainEqual({
-			consumer: "aidemd-mcp",
-			reference: "aidemd-supervisor/bridge/surface/notice",
-			provider: "aidemd-supervisor/bridge",
-			surface: "notice",
-			resolution: "resolved",
-		});
 	});
 
-	it("keeps two components named api under different parents apart", async () => {
-		await build(suite());
-		const graph = await readGraph();
-		const apis = graph.components.filter((component) => component.path.endsWith("/api"));
+	it("reads the audits system with no issues, its exact nodes, ports and edges, and its two sequences", async () => {
+		const world = audits();
+		await build(files(world));
+		const { graph, issues } = await readReading();
 
-		expect(apis.map((component) => component.path)).toEqual(["aidemd-cloud/api", "aidemd-supervisor/api"]);
-		expect(apis.map((component) => component.page?.provides[0]?.name)).toEqual(["cloud-api", "supervisor-api"]);
-		expect(graph.consumes.find((consume) => consume.consumer === "brain-md")?.provider).toBe("aidemd-cloud/api");
+		expect(issues).toEqual([]);
+		expect(graph.system).toEqual({ ...world.system, strategy: world.strategy });
+		expect(graph.system).toHaveProperty("strategy", expect.arrayContaining([expect.stringContaining("audit-website-dead"), expect.stringContaining("rescore leads")]));
+		expect(graph.nodes).toEqual(nodesOf(world));
+		expect(graph.ports).toEqual([
+			{ node: "audits/rabbitmq", ...channel("audit-website") },
+			{ node: "audits/rabbitmq", ...channel("audit-website-dead", ["audits/rabbitmq#provides/audit-website"]) },
+			{ node: "audits/rabbitmq", ...channel("score-leads") },
+			{ node: "audits/worker-api", ...surface("enqueue-jobs", "http", "api-key") },
+		]);
+		expect(graph.edges).toEqual([
+			{ source: "audits/web", target: "audits/worker-api#provides/enqueue-jobs", relation: "consumes" },
+			{ source: "audits/worker", target: "audits/rabbitmq#provides/audit-website", relation: "dequeues" },
+			{ source: "audits/worker", target: "audits/rabbitmq#provides/score-leads", relation: "dequeues" },
+			{ source: "audits/worker-api", target: "audits/rabbitmq#provides/audit-website", relation: "enqueues" },
+			{ source: "audits/worker-api", target: "audits/rabbitmq#provides/score-leads", relation: "enqueues" },
+		]);
 	});
 
-	it("names a bad kind by file and field and still reads every other component", async () => {
-		const files = suite();
-		files[chain("aidemd-cloud/api")] = page({ provides: [{ name: "cloud-api", kind: "carrier-pigeon" }] });
-		await build(files);
-		const graph = await readGraph();
+	it("reports an unreadable component file as one issue and keeps its node, as broken", async () => {
+		const world = suite();
+		await build(files(world));
+		failure.unreadable.add(chain("aidemd-cloud/api"));
+		const { graph, issues } = await readReading();
 
-		expect(graph.faults).toHaveLength(1);
-		expect(graph.faults).toContainEqual(
-			expect.objectContaining({
+		expect(issues).toEqual([
+			{
+				kind: "broken-rule",
+				rule: "unreadable-file",
 				file: chain("aidemd-cloud/api"),
-				rule: "invalid-field",
-				field: "provides.0.kind",
 				component: "aidemd-cloud/api",
-			}),
-		);
-		expect(graph.components).toHaveLength(9);
-		expect(graph.components.find((component) => component.path === "aidemd-cloud/api")?.page).toBeNull();
-		expect(graph.components.filter((component) => component.page !== null)).toHaveLength(8);
-		expect(graph.consumes.find((consume) => consume.consumer === "brain-md")?.resolution).toBe("provider-invalid");
+				message: "The file could not be read (EACCES).",
+			},
+		]);
+		expect(graph.nodes).toHaveLength(9);
+		expect(graph.nodes).toContainEqual({ keyPath: "aidemd-cloud/api", broken: true });
+		expect(graph.ports.some((port) => port.node === "aidemd-cloud/api")).toBe(false);
+		expect(graph.edges).toHaveLength(7);
 	});
 
-	it("reports a dangling consumes reference and keeps its edge as unresolved", async () => {
-		const files = suite();
-		files[chain("brain-md")] = page({ consumes: ["aidemd-cloud/api/surface/missing"] });
-		await build(files);
-		const graph = await readGraph();
-
-		expect(graph.faults).toEqual([
-			expect.objectContaining({
-				file: chain("brain-md"),
-				rule: "unresolved-consume",
-				component: "brain-md",
-				surface: "aidemd-cloud/api/surface/missing",
-			}),
-		]);
-		expect(graph.consumes).toContainEqual({
-			consumer: "brain-md",
-			reference: "aidemd-cloud/api/surface/missing",
-			provider: "aidemd-cloud/api",
-			surface: "missing",
-			resolution: "unresolved",
+	it("reports a misplaced component file and a misplaced system file, and leaves both out of the graph", async () => {
+		const world = suite();
+		await build({
+			...files(world),
+			"stray/component.aide": text(piece("subcomponent", "Stray")),
+			"docs/system.aide": text(world.system, "\n## Strategy\n\n- one\n"),
 		});
-	});
+		const { graph, issues } = await readReading();
 
-	it("faults a component body", async () => {
-		const files = suite();
-		files[chain("brain-md")] = `${page({ provides: [{ name: "brain-files", kind: "files" }] })}\nSome prose.\n`;
-		await build(files);
-		const graph = await readGraph();
-
-		expect(graph.faults).toEqual([expect.objectContaining({ file: chain("brain-md"), rule: "component-body" })]);
-		expect(graph.components.find((component) => component.path === "brain-md")?.page).not.toBeNull();
-	});
-
-	it("faults a system file with no Strategy", async () => {
-		const files = suite();
-		files[".aide/system.aide"] = SYSTEM.split("## Strategy")[0]!;
-		await build(files);
-		const graph = await readGraph();
-
-		expect(graph.faults).toEqual([
-			expect.objectContaining({ file: ".aide/system.aide", rule: "missing-strategy" }),
+		expect(issues.map(({ kind, rule, file }) => ({ kind, rule, file }))).toEqual([
+			{ kind: "broken-rule", rule: "misplaced-file", file: "docs/system.aide" },
+			{ kind: "broken-rule", rule: "misplaced-file", file: "stray/component.aide" },
 		]);
-		expect(graph.system?.document).not.toBeNull();
+		expect(issues.every((issue) => issue.message !== "")).toBe(true);
+		expect(graph.nodes).toEqual(nodesOf(world));
+		expect(graph.system).toEqual({ ...world.system, strategy: world.strategy });
 	});
 
-	it("faults a system file with a ## Notes section", async () => {
-		const files = suite();
-		files[".aide/system.aide"] = `${SYSTEM}\n## Notes\n\nSomething else.\n`;
-		await build(files);
-		const graph = await readGraph();
+	describe("a folder that could not be listed", () => {
+		const refusal = (code: string) => Object.assign(new Error(`${code}: refused`), { code });
 
-		expect(graph.faults).toEqual([expect.objectContaining({ file: ".aide/system.aide", rule: "extra-section" })]);
-		expect(graph.system?.interactionSequences).toHaveLength(2);
-	});
+		/** A project with a, a/b and a/c: three components, one folder to refuse. */
+		const threeComponents = (): World => ({
+			system: suite().system,
+			strategy: suite().strategy,
+			components: {
+				a: piece("project", "A"),
+				"a/b": piece("subcomponent", "B"),
+				"a/c": piece("subcomponent", "C"),
+			},
+		});
 
-	it("faults a misplaced component.aide and leaves it out of components", async () => {
-		const files = suite();
-		files["stray/component.aide"] = page();
-		await build(files);
-		const graph = await readGraph();
+		const unlisted = (file: string, code: string) => ({
+			kind: "broken-rule",
+			rule: "unreadable-folder",
+			file,
+			message: `The folder ${file} could not be listed (${code}), so nothing in it was read.`,
+		});
 
-		expect(graph.faults).toEqual([expect.objectContaining({ file: "stray/component.aide", rule: "misplaced-file" })]);
-		expect(graph.components).toHaveLength(9);
-		expect(graph.components.some((component) => component.file === "stray/component.aide")).toBe(false);
-	});
+		it("answers the components it could read and one issue for the refused folder", async () => {
+			await build(files(threeComponents()));
+			failure.refused.set(join(root, chain("a/b").replace("/component.aide", "")), refusal("EACCES"));
+			const { graph, issues } = await readReading();
 
-	it("faults a local-folder source", async () => {
-		const files = suite();
-		files[chain("brain-md")] = page({ source: "../brain-md", provides: [{ name: "brain-files", kind: "files" }] });
-		await build(files);
-		const graph = await readGraph();
+			expect(graph.nodes.map((node) => node.keyPath)).toEqual(["a", "a/c"]);
+			expect(issues).toEqual([unlisted("component/a/component/b", "EACCES")]);
+		});
 
-		expect(graph.faults).toEqual([
-			expect.objectContaining({ file: chain("brain-md"), rule: "invalid-field", field: "source", component: "brain-md" }),
-		]);
-	});
+		it("answers an empty graph and one issue when the component folder is refused", async () => {
+			await build(files(threeComponents()));
+			failure.refused.set(join(root, "component"), refusal("EPERM"));
+			const { graph, issues } = await readReading();
 
-	it("faults a component folder whose name breaks the rule and keeps the path as written", async () => {
-		const files = suite();
-		files[chain("Brain_MD")] = page();
-		await build(files);
-		const graph = await readGraph();
+			expect(graph.nodes).toEqual([]);
+			expect(graph.ports).toEqual([]);
+			expect(graph.edges).toEqual([]);
+			expect(issues).toEqual([unlisted("component", "EPERM")]);
+		});
 
-		expect(graph.faults).toEqual([
-			expect.objectContaining({ file: chain("Brain_MD"), rule: "invalid-folder-name", component: "Brain_MD" }),
-		]);
-		expect(graph.components.some((component) => component.path === "Brain_MD")).toBe(true);
-	});
+		it("answers UNEXPECTED with the original error as its cause when the root cannot be listed", async () => {
+			await build(files(threeComponents()));
+			const error = refusal("EACCES");
+			failure.refused.set(root, error);
+			const result = await read({ root });
 
-	it("faults a component whose parent folder has no component.aide and still lists the child", async () => {
-		const files = suite();
-		files[chain("ghost/child")] = page();
-		await build(files);
-		const graph = await readGraph();
+			expect(result.data).toBeUndefined();
+			expect(result.error?.code).toBe("UNEXPECTED");
+			expect(result.error?.cause).toBe(error);
+		});
 
-		expect(graph.faults).toEqual([
-			expect.objectContaining({ file: chain("ghost/child"), rule: "missing-parent", component: "ghost/child" }),
-		]);
-		expect(graph.components.find((component) => component.path === "ghost/child")?.parent).toBe("ghost");
+		it.skipIf(process.platform !== "win32")("answers the same for a folder the disk really refuses (list rights denied)", async () => {
+			await build(files(threeComponents()));
+			const folder = join(root, "component", "a", "component", "b");
+			execFileSync("icacls", [folder, "/deny", "*S-1-1-0:(RD,X)"], { stdio: "ignore" });
+			denied.push(folder);
+			const { graph, issues } = await readReading();
+
+			expect(graph.nodes.map((node) => node.keyPath)).toEqual(["a", "a/c"]);
+			expect(issues).toHaveLength(1);
+			expect(issues[0]).toMatchObject({ kind: "broken-rule", rule: "unreadable-folder", file: "component/a/component/b" });
+		});
+
+		it("reads a component named build with a child, and resolves a reference to the child", async () => {
+			const world = threeComponents();
+			world.components = {
+				a: piece("project", "A"),
+				"a/build": piece("subcomponent", "Build"),
+				"a/build/child": piece("subcomponent", "Child", { provides: [surface("child-api", "http")] }),
+				"a/c": piece("subcomponent", "C", { consumes: ["a/build/child#provides/child-api"] }),
+			};
+			await build(files(world));
+			const { graph, issues } = await readReading();
+
+			expect(issues).toEqual([]);
+			expect(graph.nodes.map((node) => node.keyPath)).toEqual(["a", "a/build", "a/build/child", "a/c"]);
+			expect(graph.edges).toEqual([{ source: "a/c", target: "a/build/child#provides/child-api", relation: "consumes" }]);
+		});
 	});
 
 	it("returns NOT_A_SYSTEM_PROJECT, with the root as context, for a folder with no system.aide", async () => {
@@ -313,8 +434,20 @@ describe("read", () => {
 		expect(error?.context).toEqual({ root });
 	});
 
+	it("returns NOT_A_SYSTEM_PROJECT for a root that does not exist and for a root that is a file", async () => {
+		await build({ "a-file.txt": "text" });
+
+		for (const missing of [join(root, "nowhere"), join(root, "a-file.txt")]) {
+			const { data, error } = await read({ root: missing });
+
+			expect(data).toBeUndefined();
+			expect(error?.code).toBe(ServiceError.error.systemGraph.NOT_A_SYSTEM_PROJECT.code);
+			expect(error?.context).toEqual({ root: missing });
+		}
+	});
+
 	it("returns UNEXPECTED, keeping the thrown error as cause, when readProjectType fails, and does not throw", async () => {
-		await build(suite());
+		await build(files(suite()));
 		const boom = new Error("disk gone");
 		failure.error = boom;
 		const result = await read({ root });
@@ -324,89 +457,30 @@ describe("read", () => {
 		expect(result.error?.cause).toBe(boom);
 	});
 
-	it("leaves every file's bytes unchanged after a read that found faults", async () => {
-		const files = suite();
-		files[chain("brain-md")] = `${page({ consumes: ["aidemd-cloud/api/surface/missing"] })}\nProse.\n`;
-		files[chain("Brain_MD")] = page({ source: "../x" });
-		files["stray/component.aide"] = page();
-		files[".aide/system.aide"] = `${SYSTEM}\n## Notes\n\nx\n`;
-		await build(files);
+	it("leaves every file's bytes unchanged after a read that found issues", async () => {
+		const world = suite();
+		world.components["brain-md"] = piece("project", "Brain MD", { consumes: ["aidemd-cloud/api#provides/missing"] });
+		world.components["Brain_MD"] = piece("project", "Bad folder name", { source: "../x" });
+		await build({ ...files(world), "stray/component.aide": text(piece("subcomponent", "Stray")) });
 
 		const before = await snapshot();
-		const graph = await readGraph();
-		expect(graph.faults.length).toBeGreaterThan(3);
+		const { issues } = await readReading();
+		expect(issues.length).toBeGreaterThan(3);
 		expect(await snapshot()).toEqual(before);
 	});
 
-	it("sorts faults by file and reads the same project identically twice", async () => {
-		const files = suite();
-		files[chain("brain-md")] = page({ consumes: ["aidemd-cloud/api/surface/missing"] });
-		files[chain("aidemd-cloud")] = `${page({ provides: [{ name: "cloud" }] })}\nProse.\n`;
-		files["stray/component.aide"] = page();
-		files[".aide/system.aide"] = `${SYSTEM}\n## Notes\n\nx\n`;
-		await build(files);
+	it("reads the same project identically twice, its issues sorted by file", async () => {
+		const world = audits();
+		world.components["audits/web"] = piece("subcomponent", "Web", { consumes: ["audits/worker-api#provides/nothing"] });
+		world.components["audits/worker"] = piece("subcomponent", "Audit Worker", { source: "../x" });
+		await build({ ...files(world), "stray/component.aide": text(piece("subcomponent", "Stray")) });
 
-		const first = await readGraph();
-		const second = await readGraph();
-		const names = first.faults.map((fault) => fault.file);
+		const first = await readReading();
+		const second = await readReading();
+		const names = first.issues.map((issue) => issue.file);
 
-		expect(names.length).toBeGreaterThanOrEqual(4);
+		expect(names.length).toBeGreaterThanOrEqual(3);
 		expect(names).toEqual([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 		expect(second).toEqual(first);
 	});
-
-	it("gives each fault only the optional fields its rule allows (field, surface, component)", async () => {
-		const files = suite();
-		files[chain("aidemd-cloud/api")] = page({ provides: [{ name: "cloud-api", kind: "carrier-pigeon" }] });
-		files[chain("brain-md")] = `${page({ consumes: ["aidemd-cloud/api/surface/missing", "nowhere/surface/x"] })}\nProse.\n`;
-		files[chain("Brain_MD")] = page();
-		files[chain("ghost/child")] = page({ source: "../x" });
-		files["stray/component.aide"] = page();
-		files[".aide/system.aide"] = `${SYSTEM}\n## Notes\n\nx\n`;
-		await build(files);
-		const graph = await readGraph();
-
-		const rules = new Set(graph.faults.map((fault) => fault.rule));
-		for (const rule of [
-			"invalid-field",
-			"unresolved-consume",
-			"component-body",
-			"extra-section",
-			"misplaced-file",
-			"invalid-folder-name",
-			"missing-parent",
-		]) {
-			expect(rules.has(rule as Fault["rule"]), rule).toBe(true);
-		}
-		expectOptionalFields(graph.faults);
-	});
-
-	it("keeps the optional-field rule across every fault any test above produced", () => {
-		expect(seen.length).toBeGreaterThan(0);
-		expectOptionalFields(seen);
-	});
 });
-
-/** Brief #17: `field` only on invalid-field, `surface` only on unresolved-consume, `component` on every fault about one. */
-function expectOptionalFields(faults: Fault[]): void {
-	const aboutAComponent = new Set<Fault["rule"]>([
-		"unreadable",
-		"no-frontmatter",
-		"frontmatter-syntax",
-		"invalid-field",
-		"component-body",
-		"invalid-folder-name",
-		"missing-parent",
-		"unresolved-consume",
-	]);
-	for (const fault of faults) {
-		const isComponentFile = fault.file.endsWith("component.aide");
-		if (fault.field !== undefined) expect(fault.rule).toBe("invalid-field");
-		if (fault.surface !== undefined) expect(fault.rule).toBe("unresolved-consume");
-		if (fault.rule === "unresolved-consume") expect(fault.surface).toBeDefined();
-		if (isComponentFile && aboutAComponent.has(fault.rule)) {
-			expect(fault.component, `${fault.rule} component`).toBeDefined();
-		}
-		if (!isComponentFile) expect(fault.component).toBeUndefined();
-	}
-}

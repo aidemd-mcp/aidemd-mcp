@@ -16,9 +16,6 @@
  * - What is built from them: the graph. `node` and `componentNode`, `port` with the
  *   surface, channel and publishes ports, and `edge` with the consumes, enqueues,
  *   dequeues and installs edges.
- *
- * The older model lives in `./legacy/`, behind its own index, and is not exported
- * here.
  */
 
 // What people write.

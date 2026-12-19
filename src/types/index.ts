@@ -84,6 +84,8 @@ export interface ScanResult {
 	root: string;
 	/** All discovered .aide files. */
 	files: AideFile[];
+	/** The folders whose listing the filesystem refused, so nothing in them was read: one entry per folder, with its path relative to the project root in `/` form (`""` for the root) and the error as thrown. */
+	refusedFolders: { path: string; error: unknown }[];
 }
 
 /** A validation warning found by aide_validate. */

@@ -56,8 +56,8 @@ describe("system specification graph types", () => {
 		],
 		["a hand-written type is added", () => `${realSource}\nexport type Extra = { key: string };\n`],
 		["a type is exported twice", () => `${realSource}\nexport type Key = z.output<typeof schemas.key>;\n`],
-		["the legacy types are re-exported", () => `${realSource}\nexport type * from "./legacy/index.js";\n`],
-		["the schemas import points at the legacy index", () => changed('"@/schemas/systemGraph/index.js"', '"@/schemas/systemGraph/legacy/index.js"')],
+		["the schemas are re-exported as types", () => `${realSource}\nexport type * from "@/schemas/systemGraph/index.js";\n`],
+		["the schemas import points at the schemas root", () => changed('"@/schemas/systemGraph/index.js"', '"@/schemas/index.js"')],
 		["the schemas import is a value import", () => changed("import type * as schemas", "import * as schemas")],
 	])("fails when %s", (_label, makeSource) => {
 		expect(readStatements(makeSource())).not.toEqual(expected);

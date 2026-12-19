@@ -15,7 +15,7 @@ intent: >
   after parsing; failure is a shape that drifts or gets copied.
 outcomes:
   desired:
-    - Every public schema has exactly one type, named as the schema with a capital letter (`surface` gives `Surface`), and every type has a public schema. A test fails when either side is missing its match.
+    - Every public schema has exactly one type, named as the schema with a capital letter (`surface` gives `Surface`), and every type in this folder's public index has a public schema; the read subfolder has its own spec and never ships in the package. A test fails when either side is missing its match.
     - The types cover both files and the three component types, provides and publishes items, surfaces, channels and their kinds, auth, references, nodes, ports, the consumes, enqueues, dequeues and installs edges, and the single values they are made of.
     - Each type matches what its schema hands back after parsing, with no field the schema lacks and none missing. A value the schema accepts always fits its type.
     - The surface kind, channel kind and auth types are exactly the schemas' closed lists, so adding a value is one edit to the schemas that every user of these types sees.
@@ -27,5 +27,4 @@ outcomes:
     - A module or a user of the package re-declares a shape or its own list of kinds or auth values, which then disagrees with this one.
     - A type that describes what a schema takes in rather than what it hands back, so callers are told a field is optional or loose when the parsed value guarantees it.
     - The closed lists, defaults or checks restated here as runtime values, so the graph has two sources instead of one.
-    - A type of the old model, its fault type included, shipped in the package or reachable beside these, so a caller can mix the two models. Old types stay apart, for the reader only, until it moves to the new model.
 ---

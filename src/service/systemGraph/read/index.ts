@@ -1,32 +1,28 @@
 import ServiceError, { type ErrorCode, type ServiceResult } from "@/error/index.js";
-import type { ComponentGraph } from "@/types/systemGraph/legacy/index.js";
+import type { Reading } from "@/types/systemGraph/read/index.js";
 import { readProjectType } from "@/util/classify/index.js";
+import buildReading from "./buildReading/index.js";
 import findFiles from "./findFiles/index.js";
-import findMissingParents from "./findMissingParents/index.js";
-import readComponent from "./readComponent/index.js";
-import readSystem from "./readSystem/index.js";
-import resolveConsumes from "./resolveConsumes/index.js";
+import readText from "./readText/index.js";
 
-/** Orders two strings by code unit, so the same project always reads the same on every machine. */
-function byCodeUnit(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
+const SYSTEM_FILE = ".aide/system.aide";
 
 /**
- * Reads a system documentation project into its component graph: the system intent from
- * `.aide/system.aide`, every `component.aide` of the chain at any depth under its full component
- * path with its parent, and each component's consumes resolved against the surfaces the other
- * components provide. `root` is an absolute folder, used as given.
+ * Reads a system specification project into its graph: the system from `.aide/system.aide`, every
+ * `component.aide` of the chain at any depth as a node under its key path, their ports and the edges
+ * between them, and every broken rule and suspect item found as one flat list of issues. `root` is an
+ * absolute folder, used as given.
  *
- * Every fault found in a file is data in `faults`, named by file and rule, and the graph is still
- * returned: one bad file never fails the read, and no `consumes` edge is dropped. Components come
- * sorted by path and faults by file, in code-unit order, so two reads of one project are identical.
- * It only reads: no file is written, repaired, normalized or reordered. Callers settle where `root`
- * may be read from (inside the project, or a folder `readAccess.find` allowed) before calling.
+ * Every problem in a file is data in `issues`, named by file and rule, and the graph is still returned:
+ * one bad or unreadable file, or a folder that cannot be listed, never fails the read, and no edge is dropped. Nodes come sorted by key
+ * path and issues by file, in code-unit order, so two reads of one project are identical. It only
+ * reads: no file is written, repaired, normalized or reordered. Callers settle where `root` may be
+ * read from (inside the project, or a folder `readAccess.find` allowed) before calling.
  *
  * Returns these error codes:
- * - `NOT_A_SYSTEM_PROJECT`: the folder's .aide folder holds no system.aide.
- * - `UNEXPECTED`: anything else, such as a root that cannot be read; the thrown value is kept as its cause.
+ * - `NOT_A_SYSTEM_PROJECT`: the folder's .aide folder holds no system.aide, or `root` does not exist or
+ *   is a file.
+ * - `UNEXPECTED`: anything else, such as a root that cannot be listed; the thrown value is kept as its cause.
  *
  * It never throws.
  */
@@ -34,30 +30,19 @@ export default async function read({
 	root,
 }: {
 	root: string;
-}): Promise<ServiceResult<ComponentGraph, ErrorCode<"systemGraph">>> {
+}): Promise<ServiceResult<Reading, ErrorCode<"systemGraph">>> {
 	try {
 		if ((await readProjectType({ root })) === "app") {
 			return { error: new ServiceError(ServiceError.error.systemGraph.NOT_A_SYSTEM_PROJECT, { context: { root } }) };
 		}
 
-		const { components: files, faults: placementFaults } = await findFiles({ root });
-		const [{ system, faults: systemFaults }, readComponents] = await Promise.all([
-			readSystem({ root }),
-			Promise.all(files.map((file) => readComponent({ root, file }))),
+		const { components: files, misplaced, unreadableFolders } = await findFiles({ root });
+		const [system, components] = await Promise.all([
+			readText({ root, path: SYSTEM_FILE }),
+			Promise.all(files.map((path) => readText({ root, path }))),
 		]);
 
-		const components = readComponents.map(({ component }) => component).sort((a, b) => byCodeUnit(a.path, b.path));
-		const { consumes, faults: consumeFaults } = resolveConsumes({ components });
-
-		const faults = [
-			...placementFaults,
-			...systemFaults,
-			...readComponents.flatMap(({ faults }) => faults),
-			...consumeFaults,
-			...findMissingParents({ components }),
-		].sort((a, b) => byCodeUnit(a.file, b.file));
-
-		return { data: { system, components, consumes, faults } };
+		return { data: buildReading({ system, components, misplaced, unreadableFolders }) };
 	} catch (err) {
 		return { error: ServiceError.from(err) };
 	}

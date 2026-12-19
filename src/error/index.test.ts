@@ -14,7 +14,7 @@ const readAccessTexts = [
 ] as const;
 
 const systemGraphTexts = [
-	["NOT_A_SYSTEM_PROJECT", "Not a system documentation project: its .aide folder holds no system.aide."],
+	["NOT_A_SYSTEM_PROJECT", "Not a system specification project: its .aide folder holds no system.aide."],
 ] as const;
 
 describe("the app's entry map", () => {

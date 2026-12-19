@@ -163,16 +163,26 @@ function deriveDescription(frontmatter: AideFrontmatter | null | undefined): str
 	return "";
 }
 
+/** What one walk collects: the .aide files it read and the folders it could not list. */
+type Collected = { files: AideFile[]; refusedFolders: ScanResult["refusedFolders"] };
+
+/** What one walk is told: whether to read the head only, and which skipped folders to walk after all. */
+type WalkOptions = { shallow: boolean; keep?: (folder: string) => boolean };
+
 /**
  * Recursively walk a directory and collect all .aide files, reading each file's
  * description and governed value (alignment on intent specs, workStatus on plans
- * and todo lists) by its kind.
+ * and todo lists) by its kind. A folder whose listing fails is recorded with its
+ * error, and the walk goes on with the rest.
  */
-async function walk(dir: string, root: string, files: AideFile[], shallow: boolean): Promise<void> {
+async function walk(dir: string, root: string, collected: Collected, options: WalkOptions): Promise<void> {
+	const { files, refusedFolders } = collected;
+	const { shallow, keep } = options;
 	let entries;
 	try {
 		entries = await readdir(dir, { withFileTypes: true });
-	} catch {
+	} catch (error) {
+		refusedFolders.push({ path: toPosix(relative(root, dir)), error });
 		return;
 	}
 
@@ -180,8 +190,9 @@ async function walk(dir: string, root: string, files: AideFile[], shallow: boole
 		const fullPath = join(dir, entry.name);
 
 		if (entry.isDirectory()) {
-			if (SKIP_DIRS.includes(entry.name as (typeof SKIP_DIRS)[number])) continue;
-			await walk(fullPath, root, files, shallow);
+			const skipped = SKIP_DIRS.includes(entry.name as (typeof SKIP_DIRS)[number]);
+			if (skipped && !keep?.(toPosix(relative(root, fullPath)))) continue;
+			await walk(fullPath, root, collected, options);
 			continue;
 		}
 
@@ -246,7 +257,12 @@ async function walk(dir: string, root: string, files: AideFile[], shallow: boole
 
 /**
  * Recursively walk the filesystem from `root` and collect all .aide files.
- * Skips node_modules, .git, dist, build, .next, coverage, __pycache__.
+ * Skips node_modules, .git, dist, build, .next, coverage, __pycache__, except a folder
+ * `options.keep` accepts: it is asked only about a folder with one of those names, with the
+ * folder's project-relative path in `/` form, and the folder is walked when it answers true.
+ * A folder the filesystem refuses to list is skipped and comes back in `refusedFolders`
+ * with its project-relative path (`""` for the root) and the error as thrown; scan itself
+ * never throws.
  * In deep mode: reads full content to extract summary, description, and the governed
  * value (`alignment` on intent specs, `workStatus` on plan.aide and todo.aide).
  * In shallow mode: reads only the first 500 characters of each file (a bounded read, never the whole file) to extract frontmatter
@@ -254,9 +270,14 @@ async function walk(dir: string, root: string, files: AideFile[], shallow: boole
  * unconditionally. When the head holds no closed frontmatter block, a regex fallback
  * reads the governed key lines instead.
  */
-export default async function scan(root: string, path?: string, shallow?: boolean): Promise<ScanResult> {
+export default async function scan(
+	root: string,
+	path?: string,
+	shallow?: boolean,
+	options?: { keep?: (folder: string) => boolean },
+): Promise<ScanResult> {
 	const scanRoot = path ? join(root, path) : root;
-	const files: AideFile[] = [];
-	await walk(scanRoot, root, files, !!shallow);
-	return { root, files };
+	const collected: Collected = { files: [], refusedFolders: [] };
+	await walk(scanRoot, root, collected, { shallow: !!shallow, keep: options?.keep });
+	return { root, ...collected };
 }
