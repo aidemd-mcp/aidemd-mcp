@@ -98,6 +98,9 @@ describe("component accepts", () => {
 		["a subcomponent with publishes and installs", makeSubcomponent({ publishes: [makePublishes()], installs: ["aidemd-mcp#publishes/contract"] })],
 		["a project with empty publishes and installs", makeProject({ publishes: [], installs: [] })],
 		["a subcomponent with empty publishes and installs", makeSubcomponent({ publishes: [], installs: [] })],
+		["a project with no source", makeProject({ source: undefined })],
+		["a subcomponent with no source", makeSubcomponent({ source: undefined })],
+		["a queue with no source", makeQueue({ source: undefined })],
 	])("%s", (_name, value) => {
 		expect(component.safeParse(value).success).toBe(true);
 	});
@@ -109,7 +112,7 @@ describe("component refuses", () => {
 		["a missing name", makeProject({ name: undefined })],
 		["an unknown type", makeProject({ type: "library" })],
 		["a missing type", makeProject({ type: undefined })],
-		["a missing source", makeProject({ source: undefined })],
+		["an empty source", makeProject({ source: "" })],
 		["a source that is a local folder", makeProject({ source: "./local" })],
 		["a project with a channel in provides", makeProject({ provides: [makeChannel()] })],
 		["a subcomponent with a channel in provides", makeSubcomponent({ provides: [makeChannel()] })],
@@ -193,6 +196,12 @@ describe("component emission", () => {
 		expect(Object.keys(def.properties)).toEqual(expect.arrayContaining(["publishes", "installs"]));
 		expect(def.required).not.toContain("publishes");
 		expect(def.required).not.toContain("installs");
+	});
+
+	it.each(["Project", "Subcomponent", "Queue"])("%s lists source as an optional property", (name) => {
+		const def = emitted.$defs[name] as { properties: Record<string, unknown>; required: string[] };
+		expect(def.properties).toHaveProperty("source");
+		expect(def.required).not.toContain("source");
 	});
 
 	it("Queue has neither publishes nor installs", () => {

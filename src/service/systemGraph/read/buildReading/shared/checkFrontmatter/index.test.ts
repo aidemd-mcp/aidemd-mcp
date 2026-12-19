@@ -34,10 +34,15 @@ describe("checkFrontmatter", () => {
 	});
 
 	it("reports a missing field with its path", () => {
-		const { source: _source, ...withoutSource } = page;
-		const problems = problemsOf(checkFrontmatter({ schema: component, frontmatter: withoutSource }));
+		const { description: _description, ...withoutDescription } = page;
+		const problems = problemsOf(checkFrontmatter({ schema: component, frontmatter: withoutDescription }));
 		expect(problems).toHaveLength(1);
-		expect(problems[0]).toMatchObject({ rule: "invalid-field", path: ["source"], unknown: false, message: "`source` is missing." });
+		expect(problems[0]).toMatchObject({ rule: "invalid-field", path: ["description"], unknown: false, message: "`description` is missing." });
+	});
+
+	it("accepts a component with no source, whose repository does not exist yet", () => {
+		const { source: _source, ...withoutSource } = page;
+		expect(checkFrontmatter({ schema: component, frontmatter: withoutSource })).toEqual({ kind: "valid", value: withoutSource });
 	});
 
 	it("reports a missing field of a system file with its name", () => {

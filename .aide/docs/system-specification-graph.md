@@ -4,7 +4,7 @@ In AIDE, a distributed system is documented as a **system specification graph**:
 
 At the root of the system specification graph is the system intent. It describes, at a high level, the purpose of the system and its Strategy. The Strategy is a list of interaction sequences: each one follows the components, in order, through the surfaces and channels between them. Each sequence ends by stating how the system handles a hand-off between components that is late, duplicated or lost.
 
-The system specification graph lives on its own, in what AIDE defines as a **system specification project**. It holds no app code: only a single root `system.aide` spec and `component.aide` specs, each holding a pointer (`source`) to the git repository where its code resides. The system intent names the system with its **system key**, and an app project names the system it belongs to by that key, in its root intent's `componentOf`. Every agent that works across projects (the spec writer drafting it, the aligner walking it, an architect planning a change that crosses projects) reads it the same way, with the vocabulary below.
+The system specification graph lives on its own, in what AIDE defines as a **system specification project**. It holds no app code: only a single root `system.aide` spec and `component.aide` specs, each holding a pointer (`source`) to the git repository where its code resides, once it has one. The system intent names the system with its **system key**, and an app project names the system it belongs to by that key, in its root intent's `componentOf`. Every agent that works across projects (the spec writer drafting it, the aligner walking it, an architect planning a change that crosses projects) reads it the same way, with the vocabulary below.
 
 ## The parts
 
@@ -174,7 +174,7 @@ All of that is documented in the project's own repository: its root intent, its 
 
 ## The files
 
-Neither file carries a status. They are the project itself, as code is in an app, so git says what is approved: what is committed on the main branch is approved, and a change not yet there is a proposal. Commit a change to the main branch only once the user has approved it.
+The graph describes what the system should do, in the present tense, whether or not it is built yet: it is what agents build to. Neither file carries a status. They are the project itself, as code is in an app, so git says what is approved: what is committed on the main branch is approved, and a change not yet there is a proposal. Commit a change to the main branch only once the user has approved it.
 
 ### `.aide/system.aide`
 
@@ -204,7 +204,7 @@ Frontmatter only, no body. The component's key is its folder, so it is not a fie
 
 - `name`: the component's readable name, for people and pages; required. Nothing references it.
 - `type`: `project`, `subcomponent` or `queue`. `project` only at the top level, `subcomponent` and `queue` only under a project, directly or inside one of its subcomponents, and nothing under a queue: a queue sits under the project where its definition, the code that declares its channels, is stored.
-- `source`: the repository URL the component is built in (for a queue, the repository where its channels are declared).
+- `source`: the repository URL the component is built in (for a queue, the repository where its channels are declared); optional, because a component is in the graph before its repository exists. Leave it out until then, rather than writing an address that does not exist yet.
 - `description`: what it does, provides or allows, naming no other component.
 - `consumes`: the surfaces it uses, as `<key path>#provides/<key>`; required, may be empty. Never on a `queue`.
 - `provides`: what it offers. Each item states its `type`, `surface` or `channel`. A surface has `key` (what references find it by, unique within the component), `description` (what crosses it and what for, naming no component), `kind` (a list from `http`, `websocket`, `grpc`, `files`, `cli`, `mcp`, `other`), `auth` (a list from `none`, `api-key`, `basic`, `bearer`, `session`, `oauth2`, `oidc`, `iam`, `mtls`, `signature`, `one-time-code`, `local-user`, `other`; `none` only alone) and an optional `docs` link; required, may be empty. On a `queue`, every item is a `channel`, with at least one: a queue's channels are its purpose; on any other type, every item is a `surface`. A channel has `key`, `description` (the payload, naming no component), `kind` (a list from `poll`, `listen`), `auth` (as for a surface), `schema` (a link to the published payload schema: an AsyncAPI document or a JSON Schema), and optional `docs` and `deadLettersFrom` (a list of `<queue key path>#provides/<key>`: the channels whose failures this channel receives).
@@ -235,7 +235,7 @@ The files' frontmatter has types of its own, built the same way. Everything a fr
 An array of numbers, of arrays, or of mixed values cannot be keyed, so no frontmatter has one. On these bases:
 
 - **System frontmatter** (`system.aide`): `key`, `name`, `description`, `intent`.
-- **Component frontmatter** (`component.aide`): `name`, `type`, `source`, `description`, `provides`. Its `type` picks the subtype. **Project frontmatter** and **Subcomponent frontmatter** add `consumes` (required) and `enqueues`, `dequeues`, `publishes` and `installs` (optional), and their `provides` holds surfaces. **Queue frontmatter** adds nothing, and its `provides` holds channels, at least one.
+- **Component frontmatter** (`component.aide`): `name`, `type`, an optional `source`, `description`, `provides`. Its `type` picks the subtype. **Project frontmatter** and **Subcomponent frontmatter** add `consumes` (required) and `enqueues`, `dequeues`, `publishes` and `installs` (optional), and their `provides` holds surfaces. **Queue frontmatter** adds nothing, and its `provides` holds channels, at least one.
 - **Provides item:** an Item with `type`, `description`, `kind`, `auth`, optional `docs`. Its `type` picks the subtype. A **Surface** takes its `kind` from the surface list. A **Channel** takes its `kind` from `poll` and `listen`, and adds `schema` and an optional `deadLettersFrom`.
 - **Publishes item:** an Item with `description`, `location`, optional `docs`.
 - **Reference:** a string, `<key path>#<frontmatter path>`. `consumes`, `enqueues`, `dequeues`, `installs` and `deadLettersFrom` are arrays of references; `kind` and `auth` are arrays of their lists' values.

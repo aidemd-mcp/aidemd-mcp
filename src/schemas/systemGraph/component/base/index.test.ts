@@ -15,6 +15,7 @@ describe("componentBase", () => {
 		["a subcomponent", {}],
 		["each type value", { type: "queue" }],
 		["empty provides", { provides: [] }],
+		["no source", { source: undefined }],
 	])("accepts %s", (_name, overrides) => {
 		expect(componentBase.safeParse(makeBase(overrides)).success).toBe(true);
 	});
@@ -23,7 +24,7 @@ describe("componentBase", () => {
 		["a key field", { key: "worker-api" }],
 		["a missing name", { name: undefined }],
 		["an unknown type", { type: "library" }],
-		["a missing source", { source: undefined }],
+		["an empty source", { source: "" }],
 		["a missing description", { description: undefined }],
 		["a missing provides", { provides: undefined }],
 		["consumes", { consumes: [] }],
