@@ -1,0 +1,32 @@
+---
+scope: src/entry/buildContract
+alignment: unreviewed
+approval: proposed
+description: "The build:contract process: finishes the system specification graph contract package from compiled schemas and types, adds its JSON Schemas, manifest and guide, and fails if anything else would ship."
+intent: >
+  <what this module does and the conditions of success>
+outcomes:
+  desired:
+    - <observable success criterion>
+  undesired:
+    - <failure mode that looks correct but violates the intent>
+---
+
+## Context
+
+
+
+## Strategy
+
+
+
+## Good examples
+
+
+
+## Bad examples
+
+
+
+## References
+

@@ -1,0 +1,31 @@
+---
+scope: src/types/systemGraph
+alignment: unreviewed
+approval: approved
+description: The system specification graph's types — the two files people write and the nodes, ports and edges built from them — one for every public schema and each derived from it.
+intent: >
+  The vocabulary for working with the system specification graph. People
+  write system.aide and component.aide; nodes, ports and edges are the graph
+  built from them. Every schema the schemas module makes public has one type
+  here under the same name, from whole files down to single values. Every
+  type is derived and none is written by hand, so a schema change needs no
+  second edit. The types ship beside the schemas in
+  `@aidemd-mcp/system-specification-graph-contract`, which is assembled
+  elsewhere. Success is each type saying exactly what its schema hands back
+  after parsing; failure is a shape that drifts or gets copied.
+outcomes:
+  desired:
+    - Every public schema has exactly one type, named as the schema with a capital letter (`surface` gives `Surface`), and every type has a public schema. A test fails when either side is missing its match.
+    - The types cover both files and the three component types, provides and publishes items, surfaces, channels and their kinds, auth, references, nodes, ports, the consumes, enqueues, dequeues and installs edges, and the single values they are made of.
+    - Each type matches what its schema hands back after parsing, with no field the schema lacks and none missing. A value the schema accepts always fits its type.
+    - The surface kind, channel kind and auth types are exactly the schemas' closed lists, so adding a value is one edit to the schemas that every user of these types sees.
+    - Anyone who installs the contract package gets these types with the schemas and never needs to copy a shape.
+    - Every module that works with the system specification graph uses these types, and none declares its own copy of a shape.
+  undesired:
+    - A public schema with no type, a type with no public schema, or a type whose name does not match its schema's.
+    - A hand-written type that matches its schema today and silently drifts the next time the schema changes.
+    - A module or a user of the package re-declares a shape or its own list of kinds or auth values, which then disagrees with this one.
+    - A type that describes what a schema takes in rather than what it hands back, so callers are told a field is optional or loose when the parsed value guarantees it.
+    - The closed lists, defaults or checks restated here as runtime values, so the graph has two sources instead of one.
+    - A type of the old model, its fault type included, shipped in the package or reachable beside these, so a caller can mix the two models. Old types stay apart, for the reader only, until it moves to the new model.
+---

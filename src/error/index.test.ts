@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import ServiceError, { type ErrorCode, type ServiceResult } from "./index.js";
 import readAccessList from "./readAccess/index.js";
 import sharedList from "./shared/index.js";
+import systemGraphList from "./systemGraph/index.js";
 
 const readAccessTexts = [
 	["NOT_A_FOLDER", "Not allowed: the path is not an existing folder."],
@@ -12,9 +13,13 @@ const readAccessTexts = [
 	["NOT_RECORDED", "Not allowed: the allow could not be recorded in the session log, so it was not kept."],
 ] as const;
 
+const systemGraphTexts = [
+	["NOT_A_SYSTEM_PROJECT", "Not a system documentation project: its .aide folder holds no system.aide."],
+] as const;
+
 describe("the app's entry map", () => {
 	it("holds UNEXPECTED at the top and one key per domain, nothing else", () => {
-		expect(Object.keys(ServiceError.error).sort()).toEqual(["UNEXPECTED", "readAccess", "shared"]);
+		expect(Object.keys(ServiceError.error).sort()).toEqual(["UNEXPECTED", "readAccess", "shared", "systemGraph"]);
 		expect(ServiceError.error.UNEXPECTED).toEqual({ code: "UNEXPECTED", details: { en: "Unexpected error" } });
 	});
 
@@ -28,21 +33,34 @@ describe("the app's entry map", () => {
 		expect(entries[code]).toEqual({ code, details: { en: text } });
 	});
 
-	it("keeps every readAccess text free of placeholders and values", () => {
+	it("gives systemGraph exactly the codes of its table, in order", () => {
+		expect(Object.keys(ServiceError.error.systemGraph)).toEqual(systemGraphTexts.map(([code]) => code));
+	});
+
+	it.each(systemGraphTexts)("maps %s to its fixed English text and nothing else", (code, text) => {
+		const entries = ServiceError.error.systemGraph as unknown as Record<string, unknown>;
+		expect(entries[code]).toEqual({ code, details: { en: text } });
+	});
+
+	it("keeps every readAccess and systemGraph text free of placeholders and values", () => {
 		for (const [, text] of readAccessTexts) expect(text).not.toMatch(/[<>{}$]/);
 		for (const entry of Object.values(ServiceError.error.readAccess)) expect(entry.details.en).not.toMatch(/[<>{}$]/);
+		for (const [, text] of systemGraphTexts) expect(text).not.toMatch(/[<>{}$]/);
+		for (const entry of Object.values(ServiceError.error.systemGraph)) expect(entry.details.en).not.toMatch(/[<>{}$]/);
 	});
 
 	it("is frozen at every level", () => {
 		expect(Object.isFrozen(ServiceError.error)).toBe(true);
 		expect(Object.isFrozen(ServiceError.error.readAccess)).toBe(true);
 		expect(Object.isFrozen(ServiceError.error.shared)).toBe(true);
-		for (const entry of Object.values(ServiceError.error.readAccess)) {
+		expect(Object.isFrozen(ServiceError.error.systemGraph)).toBe(true);
+		for (const entry of [...Object.values(ServiceError.error.readAccess), ...Object.values(ServiceError.error.systemGraph)]) {
 			expect(Object.isFrozen(entry)).toBe(true);
 			expect(Object.isFrozen(entry.details)).toBe(true);
 		}
 		expect(Object.isFrozen(readAccessList)).toBe(true);
 		expect(Object.isFrozen(sharedList)).toBe(true);
+		expect(Object.isFrozen(systemGraphList)).toBe(true);
 	});
 
 	it("refuses an added, overwritten, deleted or replaced entry and stays unchanged", () => {
@@ -143,7 +161,19 @@ function typedEntryChecks(err: unknown): void {
 	const wrapped: ServiceResult<null, ErrorCode<"readAccess">> = { error: ServiceError.from(err) };
 	const success: ServiceResult<null, ErrorCode<"readAccess">> = { data: null };
 	const unexpected: ErrorCode<"readAccess"> = "UNEXPECTED";
-	void [notAFolder, wrapped, success, unexpected];
+	const notASystemGraphProject: ServiceResult<null, ErrorCode<"systemGraph">> = {
+		error: new ServiceError(ServiceError.error.systemGraph.NOT_A_SYSTEM_PROJECT, { context: { root: "/x" } }),
+	};
+	const systemGraphUnexpected: ErrorCode<"systemGraph"> = "UNEXPECTED";
+	void [notAFolder, wrapped, success, unexpected, notASystemGraphProject, systemGraphUnexpected];
+
+	// @ts-expect-error a misspelled systemGraph code does not compile
+	void ServiceError.error.systemGraph.NOT_A_SYSTEM_PROJCT;
+	// @ts-expect-error a readAccess code is not a systemGraph code
+	const notSystemGraph: ErrorCode<"systemGraph"> = "NOT_A_FOLDER";
+	// @ts-expect-error a systemGraph code is not a readAccess code
+	const notReadAccess: ErrorCode<"readAccess"> = "NOT_A_SYSTEM_PROJECT";
+	void [notSystemGraph, notReadAccess];
 
 	// @ts-expect-error a misspelled code does not compile
 	void ServiceError.error.readAccess.NOT_A_FOLDR;

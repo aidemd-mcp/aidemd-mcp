@@ -1,0 +1,20 @@
+import * as z from "zod";
+import list from "../../shared/list/index.js";
+import providesItemBase from "../provides/base/index.js";
+import source from "../source/index.js";
+import text from "../../shared/text/index.js";
+
+/**
+ * The base of every `component.aide` frontmatter: name, type, source, description and provides.
+ * There is no `key` field because the component's folder is its key. Each type narrows `type` and
+ * `provides` when it extends this; it carries no id because it never appears in a published schema.
+ */
+const componentBase = z.strictObject({
+	name: text,
+	type: z.enum(["project", "subcomponent", "queue"]),
+	source,
+	description: text,
+	provides: list({ item: providesItemBase }),
+});
+
+export default componentBase;

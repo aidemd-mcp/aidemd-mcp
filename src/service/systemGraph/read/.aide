@@ -1,0 +1,31 @@
+---
+scope: src/service/systemGraph/read
+alignment: unreviewed
+approval: approved
+description: Reads a system specification project into one system specification graph of system intent, nodes, ports and edges, and reports every broken rule and suspect item as data.
+intent: >
+  The one reader of a system specification project. It reads the system
+  file and every component file, at any depth, into the system
+  specification graph: the system intent with its Strategy, a node per
+  component, a port per surface, channel and published package, and an
+  edge per reference. Every issue comes with the graph as data, marked
+  as a broken rule or as suspect. It checks the rules that cross files
+  and folders; the published schemas define each file's format. It
+  leaves prose, other repositories and the brain unjudged. Discovery and
+  validation work from its result. It only reads.
+outcomes:
+  desired:
+    - The graph holds the system intent with its Strategy, a node per component found by its key path, a port per surface, channel and published package, and an edge per reference in consumes, enqueues, dequeues and installs. It carries the system's key, so each component's full key can be formed, and reading an unchanged project twice gives the same result.
+    - A file that breaks the format the published schemas define is named with the field and the rule, its component keeps its place in the graph marked as broken, and the rest of the project still reads into the graph. An edge or port with a problem stays in the graph with its issue, but a reference that cannot be confirmed only because the file it points to is broken is not reported as unresolved and is checked once that file is fixed.
+    - "Every reference finds an existing component and, in it, an item of the type its field needs, or is a broken rule: a surface for consumes, a channel for enqueues, dequeues and deadLettersFrom, a published package for installs. So is a component's consumes, enqueues, dequeues or installs naming its own item, a dead-letter channel that names itself, a channel named by two dead-letter channels, and dead letters that loop back to where they came from."
+    - Projects sit only at the top level, and subcomponents and queues sit under a project or a subcomponent, at any depth, with nothing under a queue. Each breach is named by file and rule, as are a component folder name that is not a valid key, a folder on a component's path with no component file, a component file outside the component folder chain or with a body, and a system file without its Strategy or with any other section.
+    - Every issue says whether it is a broken rule, which makes the graph wrong, or suspect, which is legal but probably stale or missing a half. Suspect are a channel enqueued but never dequeued and a channel nothing enqueues, dead-letter channels excepted in both, and a published package nothing installs.
+    - "The service always answers with a result and never raises an error to its caller: either its data, or a failure carrying a code from its own area, the shared codes or the unexpected code. When a library it uses fails, it recognises that failure and, as each workflow requires, returns its own area code with the library failure kept as the cause, logs it and carries on, or returns the unexpected code."
+  undesired:
+    - A second reader of system or component files elsewhere in the project, such as discovery or validation parsing them itself, so the map one shows and the issues the other reports drift apart.
+    - One bad file failing the whole read, dropping its component from the graph or reported again through each reference to it, or an issue that does not name the file and the rule. Equally wrong is an edge, port or misplaced component file dropped without an issue, or same-named components under different parents hiding one another, so the project looks complete when it is not.
+    - The reader writing, fixing, normalizing or reordering any file it reads.
+    - Format rules restated here instead of taken from the published schemas, so this reader and the format disagree on what is valid.
+    - A suspect item reported as a broken rule, or an issue that leaves an agent to guess which of the two it is. Equally wrong is a verdict on whether the interaction sequences match the edges, or on anything that needs another repository or the brain, such as a system key registered once.
+    - The service lets an error escape to its caller, answers with a code outside its own area, the shared codes and the unexpected code, or drops the library failure that caused its answer. It also fails if it re-checks input its types already guarantee, or ever answers with the invalid-input code.
+---

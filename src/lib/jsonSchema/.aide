@@ -1,0 +1,28 @@
+---
+scope: src/lib/jsonSchema
+alignment: unreviewed
+approval: proposed
+description: Turns any Zod schema into the text of a JSON Schema document (Draft 2020-12) with its id and title, the same bytes every run, knowing nothing about AIDE's formats.
+intent: >
+  Lets the app publish its Zod schemas as standard JSON Schema documents, so a
+  format is documented by a recognized standard rather than something made up,
+  and the documented rules are exactly the rules the code enforces. Given any
+  Zod schema with an id and title, it returns the document's text,
+  describing what the schema accepts as input. The same input always renders
+  the same bytes, so a committed copy can be checked against a fresh render.
+  Written as its own package, it knows nothing about the app's
+  formats, files or paths, and writes nothing to disk.
+outcomes:
+  desired:
+    - Any Zod schema, given with an id and a title, renders as a Draft 2020-12 JSON Schema document carrying exactly that id and title.
+    - Rendering the same schema twice gives byte-identical text, with stable key order, fixed formatting and a trailing newline, so a committed copy differs from a fresh render only when the schema changed.
+    - The document describes what the schema accepts as input, so a field with a default is optional and a transformed value is described by what it takes in, not what it produces.
+    - Annotations the schema carries, such as custom keys and uniqueness of list items, and its named shared definitions appear in the document unchanged.
+    - Every rule the schema enforces appears in the document, none dropped and none loosened, and each document stands complete on its own.
+    - It works on whatever Zod schema the caller passes, depends on nothing but Zod, and returns text without writing anything.
+  undesired:
+    - Output that changes between runs on the same schema, such as reordered keys or shifted spacing, so the drift check fails with no schema change.
+    - A document that looks valid but has silently dropped or loosened an annotation, a named definition or a rule the schema carries.
+    - A document that describes output instead of input, where a default or transform changes which values it accepts compared with the schema.
+    - The lib naming the app's formats, files, ids or paths, or writing to disk, so it could no longer be lifted out as its own package.
+---

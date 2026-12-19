@@ -1,0 +1,31 @@
+---
+scope: src/schemas/systemGraph
+alignment: unreviewed
+approval: approved
+description: "The system specification graph defined once: base graph and keyed types and the system.aide and component.aide frontmatter built on them, the source of the tools' checks and the contract package."
+intent: >
+  Defines the system specification graph once, as the definitions every
+  AIDE tool reads and writes system.aide and component.aide with. They are
+  the source of their own npm package, `@aidemd-mcp/system-specification-graph-contract`,
+  which holds a JSON Schema for each file. Every field's type, whether it is
+  required and its allowed values live here, so an agent or tool reads them
+  instead of guessing or copying the rules. The graph's types inherit from
+  base graph types (node, port, edge) and base keyed types, so every
+  frontmatter value can be addressed by a key. Rules that cross files belong
+  to the reader, not here.
+outcomes:
+  desired:
+    - Every field of a system document and a component page, with its type, whether it is required and its allowed values, is defined here; surface kind, channel kind and auth are closed lists, with none allowed only alone. An agent or tool reads each from the published schema without consulting prose.
+    - The tools and the published JSON Schemas can never disagree, because the schemas are generated from the same definitions the tools use and built into the contract package. A release fails when the published contract is missing or differs from this source.
+    - "Every frontmatter value is addressable by a key: a field by its name, an object in a list by its `key` field, a string in a list by itself. Every list holds one kind of item, no two items share a key, and the published schema marks the key."
+    - Component, surface, channel, published package and the consumes, enqueues, dequeues and installs links are built on base node, port and edge types, an installs link pointing at a published package and the others at a provides item. Each type in a published schema is complete on its own and validates without its base, with a component's type picking project, subcomponent or queue and a provides item's type picking surface or channel.
+    - A project or subcomponent may list the packages it publishes, each with a key, a description, a location (registry and name, never a version) and an optional docs link, and the published packages its code includes, as references to other components' publishes items. A queue provides at least one channel and nothing else, and has no consumes, enqueues, dequeues, publishes or installs.
+    - A system document carries only its scope, approval, key, name, description and intent, and a component's key is its folder, never a field. Both files require a free-text name.
+  undesired:
+    - A field's type, required-ness or allowed values restated by hand in the doc or in another module, where it silently drifts from this definition.
+    - A published JSON Schema that is hand-written, or a release whose contract is missing or differs from the definitions the tools use. The package carrying the old model, a test, or any dependency but zod.
+    - Inheritance published as an intersection of a base and its subtype, which no file can satisfy.
+    - "A list whose items can only be found by position: numbers, nested lists, mixed values, or objects without a key."
+    - This module checking rules that cross files, such as whether a reference resolves, the item it finds has the right type or a component's folder name is a valid key, which belong to the reader.
+    - A system document that accepts outcomes or a version, or a surface kind or auth method accepted as free text, so spelling variants read as different contracts.
+---
