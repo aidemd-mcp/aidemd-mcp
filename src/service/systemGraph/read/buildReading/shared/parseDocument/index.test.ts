@@ -33,7 +33,7 @@ describe("parseDocument", () => {
 	});
 
 	it("returns the system value for a system file", () => {
-		const text = "---\nscope: system\napproval: approved\nkey: audits\nname: Audits\ndescription: D.\nintent: I.\n---\n";
+		const text = "---\nkey: audits\nname: Audits\ndescription: D.\nintent: I.\n---\n";
 		const result = parseDocument({ source: makeSource(text), schema: system });
 		expect(result.value).toMatchObject({ key: "audits" });
 		expect(result.problems).toEqual([]);

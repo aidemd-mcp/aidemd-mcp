@@ -1,0 +1,11 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"outDir": "packages/system-specification-graph-contract/dist"
+	},
+	"files": [
+		"src/schemas/systemGraph/index.ts",
+		"src/types/systemGraph/index.ts"
+	],
+	"include": []
+}

@@ -27,13 +27,12 @@ function sortFiles(files: AideFile[]): AideFile[] {
 	});
 }
 
-/** Build the bracketed type tag; only a proposed intent, system or component spec, or a plan or todo with a workStatus, carries a status inside it. */
+/** Build the bracketed type tag; only a proposed intent spec, or a plan or todo with a workStatus, carries a status inside it. */
 function tagFor(file: AideFile): string {
 	if ((file.type === "plan" || file.type === "todo") && file.workStatus) {
 		return `[${file.type}: ${file.workStatus}]`;
 	}
-	const isSpec = file.type === "intent" || file.type === "system" || file.type === "component";
-	if (isSpec && file.approval === "proposed") return `[${file.type}: proposed]`;
+	if (file.type === "intent" && file.approval === "proposed") return "[intent: proposed]";
 	return `[${file.type}]`;
 }
 
@@ -43,9 +42,9 @@ function tagFor(file: AideFile): string {
  * - Relative path with tree-drawing characters
  * - File type tag in brackets: [system], [component], [intent], [research],
  *   [plan], [todo]; a plan or todo that carries a workStatus shows it inside the
- *   tag, e.g. [plan: approved], and a system, component or intent spec awaiting
- *   approval reads [<type>: proposed] (approved, unreadable and unknown
- *   approvals stay [<type>])
+ *   tag, e.g. [plan: approved], and an intent spec awaiting approval reads
+ *   [intent: proposed] (approved, unreadable and unknown approvals stay
+ *   [intent]); a system or component spec never shows a status
  * - The description for every kind except plan and todo, which show their
  *   checkbox summary
  */

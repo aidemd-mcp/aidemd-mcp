@@ -174,14 +174,14 @@ All of that is documented in the project's own repository: its root intent, its 
 
 ## The files
 
+Neither file carries a status. They are the project itself, as code is in an app, so git says what is approved: what is committed on the main branch is approved, and a change not yet there is a proposal. Commit a change to the main branch only once the user has approved it.
+
 ### `.aide/system.aide`
 
-Frontmatter: `scope`, `approval`, `key` (the system key), `name` (the system's readable name), `description`, `intent`. The intent says, in plain language, what the system does and what it is for. No outcomes and no version field. Its body is a `## Strategy` and nothing else: one interaction sequence per bullet, each ≤ ~150 words, the file ≤ ~200 lines. No References section, no member list, no repository URLs: those live in each `component.aide`'s `source`.
+Frontmatter: `key` (the system key), `name` (the system's readable name), `description`, `intent`. The intent says, in plain language, what the system does and what it is for. No outcomes, no version and no status. Its body is a `## Strategy` and nothing else: one interaction sequence per bullet, each ≤ ~150 words, the file ≤ ~200 lines. No References section, no member list, no repository URLs: those live in each `component.aide`'s `source`.
 
 ```markdown
 ---
-scope: .
-approval: approved
 key: audits
 name: Audits
 description: "Audits the websites of local service businesses and scores them as leads."
@@ -234,7 +234,7 @@ The files' frontmatter has types of its own, built the same way. Everything a fr
 
 An array of numbers, of arrays, or of mixed values cannot be keyed, so no frontmatter has one. On these bases:
 
-- **System frontmatter** (`system.aide`): `scope`, `approval`, `key`, `name`, `description`, `intent`.
+- **System frontmatter** (`system.aide`): `key`, `name`, `description`, `intent`.
 - **Component frontmatter** (`component.aide`): `name`, `type`, `source`, `description`, `provides`. Its `type` picks the subtype. **Project frontmatter** and **Subcomponent frontmatter** add `consumes` (required) and `enqueues`, `dequeues`, `publishes` and `installs` (optional), and their `provides` holds surfaces. **Queue frontmatter** adds nothing, and its `provides` holds channels, at least one.
 - **Provides item:** an Item with `type`, `description`, `kind`, `auth`, optional `docs`. Its `type` picks the subtype. A **Surface** takes its `kind` from the surface list. A **Channel** takes its `kind` from `poll` and `listen`, and adds `schema` and an optional `deadLettersFrom`.
 - **Publishes item:** an Item with `description`, `location`, optional `docs`.

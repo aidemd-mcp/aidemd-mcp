@@ -13,6 +13,7 @@
 	"scripts": {
 		"clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
 		"build": "npm run clean && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json && npm run build:page && npm run build:versions",
+		"build:contract": "node -e \"require('node:fs').rmSync('packages/system-specification-graph-contract/dist',{recursive:true,force:true})\" && tsc -p tsconfig.contract.json && tsc-alias -p tsconfig.contract.json && tsx src/entry/buildContract/index.ts",
 		"build:page": "tsx scripts/buildPage/index.ts",
 		"build:readme": "tsx scripts/buildReadme/index.ts",
 		"observer:fixtures": "tsx scripts/seedObserver/index.ts",

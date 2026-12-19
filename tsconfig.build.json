@@ -6,6 +6,7 @@
 		"src/**/*.test.ts",
 		"src/**/*.test.tsx",
 		"src/observer/page",
-		"src/observer/seedFixtures"
+		"src/observer/seedFixtures",
+		"src/entry/buildContract"
 	]
 }

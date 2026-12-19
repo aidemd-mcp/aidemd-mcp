@@ -8,7 +8,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ### Added
 
-- AIDE recognizes the files of a system documentation project: `.aide/system.aide` (the system's root) and `component/<name>/component.aide` (one component, nesting as `component/<name>/component/<name>/component.aide`). `aide_discover` tags them `[system]` and `[component]` with their descriptions, sorted ahead of intent specs, and a proposed one reads `[system: proposed]` or `[component: proposed]`. A project whose `.aide` folder holds `system.aide` is a system project: `aide_discover` and `aide_validate` report no missing or orphaned specs there, and in any project they report a system or component spec out of place as `misplaced-spec`.
+- AIDE recognizes the files of a system documentation project: `.aide/system.aide` (the system's root) and `component/<name>/component.aide` (one component, nesting as `component/<name>/component/<name>/component.aide`). `aide_discover` tags them `[system]` and `[component]` with their descriptions, sorted ahead of intent specs. Neither file carries a status: git says what is approved. A project whose `.aide` folder holds `system.aide` is a system project: `aide_discover` and `aide_validate` report no missing or orphaned specs there, and in any project they report a system or component spec out of place as `misplaced-spec`.
 
 ### Changed
 

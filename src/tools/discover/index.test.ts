@@ -240,11 +240,10 @@ describe("discover — system documentation projects", () => {
 	}
 
 	/** Writes a system project: .aide/system.aide plus one component spec at component/api. */
-	async function writeSystemProject(overrides: { approval?: string; extra?: string } = {}): Promise<void> {
-		const approval = overrides.approval ?? "approved";
+	async function writeSystemProject(overrides: { extra?: string } = {}): Promise<void> {
 		await writeAt(
 			".aide/system.aide",
-			`---\nname: payments\ndescription: Payments system\napproval: ${approval}\n${overrides.extra ?? "intent: Take payments"}\n---\n`,
+			`---\nname: payments\ndescription: Payments system\n${overrides.extra ?? "intent: Take payments"}\n---\n`,
 		);
 		await writeAt(
 			"component/api/component.aide",
@@ -262,24 +261,26 @@ describe("discover — system documentation projects", () => {
 	});
 
 	it.each([[undefined], [".aide"]])(
-		"tags a proposed system spec (path %s)",
+		"shows no status tag for system and component specs that carry an approval (path %s)",
 		async (path) => {
-			await writeSystemProject({ approval: "proposed" });
+			await writeAt(".aide/system.aide", "---\ndescription: Payments system\napproval: proposed\n---\n");
+			await writeAt(".aide/component.aide", "---\ndescription: Takes card payments\napproval: proposed\n---\n");
 
 			const result = await discover(tempDir, path);
 
-			expect(result).toContain("system.aide [system: proposed] — Payments system");
+			expect(result).toContain("system.aide [system] — Payments system");
+			expect(result).toContain("component.aide [component] — Takes card payments");
 		},
 	);
 
 	it.each([[undefined], [".aide"]])(
-		"tags a proposed system spec whose frontmatter runs past 500 characters (path %s)",
+		"tags a system spec whose frontmatter runs past 500 characters (path %s)",
 		async (path) => {
-			await writeSystemProject({ approval: "proposed", extra: LONG_INTENT });
+			await writeSystemProject({ extra: LONG_INTENT });
 
 			const result = await discover(tempDir, path);
 
-			expect(result).toContain("system.aide [system: proposed] — Payments system");
+			expect(result).toContain("system.aide [system] — Payments system");
 		},
 	);
 
@@ -288,12 +289,12 @@ describe("discover — system documentation projects", () => {
 		async (path) => {
 			await writeAt(
 				".aide/system.aide",
-				`---\nname: payments\ndescription: "The payments system: takes cards and refunds."\napproval: proposed\n${LONG_INTENT}\n---\n`,
+				`---\nname: payments\ndescription: "The payments system: takes cards and refunds."\n${LONG_INTENT}\n---\n`,
 			);
 
 			const result = await discover(tempDir, path);
 
-			expect(result).toContain("system.aide [system: proposed] — The payments system: takes cards and refunds.");
+			expect(result).toContain("system.aide [system] — The payments system: takes cards and refunds.");
 			expect(result).not.toContain('— "The payments system');
 		},
 	);

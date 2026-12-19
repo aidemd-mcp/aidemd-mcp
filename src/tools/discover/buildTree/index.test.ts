@@ -179,15 +179,9 @@ describe("buildTree", () => {
 			expect(buildTree(files, "/project")).toContain(`${type}.aide [${type}] — Payments system`);
 		});
 
-		it.each(["system", "component"] as const)("tags a proposed %s spec as [%s: proposed]", (type) => {
-			const files = [makeAideFile(`a/${type}.aide`, type, "", "Payments system", undefined, "proposed")];
-
-			expect(buildTree(files, "/project")).toContain(`${type}.aide [${type}: proposed] — Payments system`);
-		});
-
 		it.each(
 			(["system", "component"] as const).flatMap((type) =>
-				(["approved", "unreadable", undefined] as const).map((approval) => [type, approval] as const),
+				(["proposed", "approved", "unreadable", undefined] as const).map((approval) => [type, approval] as const),
 			),
 		)("keeps a %s spec whose approval is %s as a plain tag", (type, approval) => {
 			const files = [makeAideFile(`a/${type}.aide`, type, "", "Payments system", undefined, approval)];

@@ -6,8 +6,6 @@ import parseSystem from "./index.js";
 const file = ".aide/system.aide";
 const FRONTMATTER = [
 	"---",
-	"scope: Everything in the suite",
-	"approval: approved",
 	"key: aidemd-suite",
 	"name: aidemd-suite",
 	"description: The AIDE suite",
@@ -35,8 +33,6 @@ describe("parseSystem", () => {
 		const { strategy, ...fields } = system;
 
 		expect(fields).toEqual({
-			scope: "Everything in the suite",
-			approval: "approved",
 			key: "aidemd-suite",
 			name: "aidemd-suite",
 			description: "The AIDE suite",
@@ -63,16 +59,16 @@ describe("parseSystem", () => {
 		expect(issues).toEqual([{ kind: "broken-rule", rule: "invalid-field", file, field: "key", message: "`key` is missing." }]);
 	});
 
-	it("reports an unknown field", () => {
-		const { issues } = parseSystem({ source: makeSource(FRONTMATTER.replace("\n---", "\noutcomes: x\n---") + STRATEGY) });
+	it.each(["outcomes", "scope", "approval"])("reports the unknown field %s", (field) => {
+		const { issues } = parseSystem({ source: makeSource(FRONTMATTER.replace("\n---", `\n${field}: x\n---`) + STRATEGY) });
 
 		expect(issues).toEqual([
 			{
 				kind: "broken-rule",
 				rule: "invalid-field",
 				file,
-				field: "outcomes",
-				message: "`outcomes` is not a field of the format.",
+				field,
+				message: `\`${field}\` is not a field of the format.`,
 			},
 		]);
 	});

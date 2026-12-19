@@ -7,7 +7,7 @@ import buildReading from "./index.js";
 type Parts = { system: SourceFile; components: Record<string, SourceFile>; misplaced: MisplacedFile[]; unreadableFolders: UnreadableFolder[] };
 
 const systemPath = ".aide/system.aide";
-const SYSTEM_LINES = ["---", "scope: Everything in the app", "approval: approved", "key: app", "name: The app", "description: An app", "intent: Work", "---"];
+const SYSTEM_LINES = ["---", "key: app", "name: The app", "description: An app", "intent: Work", "---"];
 const STRATEGY = "\n## Strategy\n\n- app/web calls app\n";
 
 const SURFACE = ["  - key: http", "    type: surface", "    kind: [http]", "    description: A surface.", "    auth: [none]"];

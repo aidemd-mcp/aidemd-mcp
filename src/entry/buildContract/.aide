@@ -1,32 +1,22 @@
 ---
 scope: src/entry/buildContract
 alignment: unreviewed
-approval: proposed
-description: "The build:contract process: finishes the system specification graph contract package from compiled schemas and types, adds its JSON Schemas, manifest and guide, and fails if anything else would ship."
+approval: approved
+description: "The last step of build:contract: a one-run script that writes the JSON Schemas for system.aide and component.aide into the built contract package."
 intent: >
-  <what this module does and the conditions of success>
+  Adds to `@aidemd-mcp/system-specification-graph-contract` the one thing the
+  compiler and npm cannot produce: a JSON Schema document for each of the two
+  files people write, system.aide and component.aide. It runs once, as the last
+  step of the build, and stops. Zod's own converter does the conversion; this
+  script only gives each document its `$id` and title and writes it.
 outcomes:
   desired:
-    - <observable success criterion>
+    - After the build, the package's output holds `system.schema.json` and `component.schema.json`, each valid Draft 2020-12. Building the same source again gives the same files.
+    - Each document accepts and refuses the same files as the schema it comes from, judged as what an author may write, so a field with a default is optional. The one exception is a repeated key in a list of objects, which JSON Schema can only note.
+    - Each `$id` is the address its file will have once published, with the package name and version taken from the package's own manifest. A version bump changes both ids with no second place to edit.
   undesired:
-    - <failure mode that looks correct but violates the intent>
+    - An `$id` carrying an old or hard-coded version, so a valid-looking document points at another release.
+    - Documents made from anything other than the schemas the package ships, or describing a file after its defaults are filled in, so an author is refused for leaving out an optional field.
+    - A converter, wrapper, guard or check of its own that repeats what Zod, the compiler or npm already provides.
+    - A missing output folder or manifest that ends as success, or anything written outside the package's output, including a generated document committed to the repo.
 ---
-
-## Context
-
-
-
-## Strategy
-
-
-
-## Good examples
-
-
-
-## Bad examples
-
-
-
-## References
-

@@ -13,8 +13,6 @@ const page = {
 };
 
 const document = {
-	scope: "system",
-	approval: "approved",
 	key: "aidemd-suite",
 	name: "AIDE suite",
 	description: "The suite.",

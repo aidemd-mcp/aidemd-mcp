@@ -1,0 +1,36 @@
+{
+	"name": "@aidemd-mcp/system-specification-graph-contract",
+	"version": "0.1.0",
+	"description": "The system specification graph: zod schemas, types and JSON Schemas for system.aide and component.aide.",
+	"license": "MIT",
+	"author": "Lowmeadow LLC",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/aidemd-mcp/aidemd-mcp.git",
+		"directory": "packages/system-specification-graph-contract"
+	},
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/schemas/systemGraph/index.d.ts",
+			"import": "./dist/schemas/systemGraph/index.js"
+		},
+		"./types": {
+			"types": "./dist/types/systemGraph/index.d.ts",
+			"import": "./dist/types/systemGraph/index.js"
+		},
+		"./system.schema.json": "./dist/system.schema.json",
+		"./component.schema.json": "./dist/component.schema.json"
+	},
+	"files": ["dist", "CHANGELOG.md"],
+	"sideEffects": false,
+	"engines": {
+		"node": ">=20"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"peerDependencies": {
+		"zod": "^4.6.7"
+	}
+}

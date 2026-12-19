@@ -100,8 +100,6 @@ const CONTRACT = {
 function suite(): World {
 	return {
 		system: {
-			scope: ".",
-			approval: "approved",
 			key: "aidemd-suite",
 			name: "AIDE suite",
 			description: "The AIDE suite of products.",
@@ -141,8 +139,6 @@ function suite(): World {
 function audits(): World {
 	return {
 		system: {
-			scope: ".",
-			approval: "approved",
 			key: "audits",
 			name: "Audits",
 			description: "Audits the websites of local service businesses and scores them as leads.",
