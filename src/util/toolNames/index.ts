@@ -6,6 +6,7 @@
 const toolNames = [
 	"aide_discover",
 	"aide_read",
+	"aide_allow_path_read",
 	"aide_scaffold",
 	"aide_cleanup",
 	"aide_move",

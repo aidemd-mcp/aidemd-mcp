@@ -6,6 +6,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import discover, { DiscoverInput } from "@/tools/discover/index.js";
 import read, { ReadInput } from "@/tools/read/index.js";
+import allowPathRead from "@/tools/allowPathRead/index.js";
+import reasonMeaning from "@/tools/allowPathRead/reasonMeaning/index.js";
 import scaffold, { ScaffoldInput } from "@/tools/scaffold/index.js";
 import cleanup, { CleanupInput } from "@/tools/cleanup/index.js";
 import formatReport from "@/tools/cleanup/formatReport/index.js";
@@ -116,6 +118,40 @@ export default async function startServer(): Promise<void> {
 						},
 					},
 					required: ["path"],
+				},
+			},
+			{
+				name: "aide_allow_path_read",
+				description:
+					"Let aide_discover and aide_read read one folder outside this project, read-only. A folder inside this project needs no allow.\n\nCall it when the work needs another folder's specs: at /aide boot, for each related project once its note in the brain gave you the folder; or when the user asks you to read a folder. You decide from the brain whether a folder is related. This tool does not check that, so never allow a folder on a guess. Allow the exact folder you need, because an allow covers everything inside it.\n\nThe allow lasts until this server process ends and is never saved, so a new session allows its folders again. It never lets anything be written. This tool records each allow in the session log itself, so never report one with aide_session_event; it works only after aide_orchestration_begin recorded that this session ran /aide.\n\nThe reply is `Allowed: <folder>`, `Already allowed: <folder>` when a folder that holds it is allowed, or, as an error, `Not allowed:` and the rule that refused it: not an existing folder, inside this project, holding this project, an unknown reason, a user-request without details, invalid input, or an allow that could not be recorded. A refusal allows nothing.",
+				inputSchema: {
+					type: "object" as const,
+					additionalProperties: false,
+					properties: {
+						path: {
+							type: "string",
+							description:
+								"The folder to allow: an absolute path, or one relative to this project's root. For a project, its root, the folder that holds .aide/.",
+						},
+						label: {
+							type: "string",
+							description:
+								"A short name for the folder, shown to the user in the session's history, such as aidemd-suite. At most 200 characters.",
+						},
+						reason: {
+							type: "string",
+							enum: Object.keys(reasonMeaning),
+							description: `Why the folder is needed. ${Object.entries(reasonMeaning)
+								.map(([reason, meaning]) => `${reason}: ${meaning}`)
+								.join("; ")}.`,
+						},
+						details: {
+							type: "string",
+							description:
+								"Required for user-request: the user's actual request, in the user's own words, never your reasoning or a summary. Optional for the other reasons, such as which component this is. At most 4000 characters.",
+						},
+					},
+					required: ["path", "label", "reason"],
 				},
 			},
 			{
@@ -453,6 +489,10 @@ export default async function startServer(): Promise<void> {
 						},
 					],
 				};
+			}
+			case "aide_allow_path_read": {
+				const { text, isError } = await allowPathRead({ root, input: args });
+				return { content: [{ type: "text", text }], isError };
 			}
 			case "aide_scaffold": {
 				const { directory, type, ...frontmatter } = ScaffoldInput.parse(args);

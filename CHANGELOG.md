@@ -8,6 +8,7 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ### Added
 
+- `aide_allow_path_read`, a tool that lets `aide_discover` and `aide_read` read one folder outside the project, read-only, until the server process ends. The agent names the folder, a label and a reason (`system-root`, `system-component`, `contract` or `user-request`, which needs the user's own words); every allow is recorded in the session's history, and one that cannot be recorded is refused.
 - AIDE recognizes the files of a system documentation project: `.aide/system.aide` (the system's root) and `component/<name>/component.aide` (one component, nesting as `component/<name>/component/<name>/component.aide`). `aide_discover` tags them `[system]` and `[component]` with their descriptions, sorted ahead of intent specs. Neither file carries a status: git says what is approved. A project whose `.aide` folder holds `system.aide` is a system project: `aide_discover` and `aide_validate` report no missing or orphaned specs there, and in any project they report a system or component spec out of place as `misplaced-spec`.
 
 ### Changed

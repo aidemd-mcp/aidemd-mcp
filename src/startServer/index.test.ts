@@ -3,7 +3,7 @@ import type { CleanupResult } from "@/types/index.js";
 
 // Registered request handlers keyed by their (mocked) schema object. A map, not
 // mock.calls, so afterEach(vi.clearAllMocks) cannot erase the capture.
-const { handlers, serverInfo, serverRef, mockCount, mockRecordAgent, mockPersistOffSwitch, mockCleanup, mockScaffold, mockMove, mockDiscard, mockFrontmatter, mockBrainCategory, mockUpgrade, mockBrain, mockReadTemplateSection, mockListContract, mockValidateDraft, mockOrchestrationBegin, mockSessionEvent, mockSessionEnd } =
+const { handlers, serverInfo, serverRef, mockCount, mockRecordAgent, mockPersistOffSwitch, mockCleanup, mockScaffold, mockMove, mockDiscard, mockFrontmatter, mockBrainCategory, mockUpgrade, mockBrain, mockReadTemplateSection, mockListContract, mockValidateDraft, mockOrchestrationBegin, mockSessionEvent, mockSessionEnd, mockAllowPathRead } =
 	vi.hoisted(() => ({
 		handlers: new Map<unknown, (request?: unknown) => Promise<any>>(),
 		// The Server constructor's first argument, captured for the same reason as `handlers`.
@@ -28,6 +28,7 @@ const { handlers, serverInfo, serverRef, mockCount, mockRecordAgent, mockPersist
 		mockOrchestrationBegin: vi.fn(),
 		mockSessionEvent: vi.fn(),
 		mockSessionEnd: vi.fn(),
+		mockAllowPathRead: vi.fn(async (_input: unknown): Promise<{ text: string; isError: boolean }> => ({ text: "", isError: false })),
 	}));
 
 // The conversation binding and the ancestry read: observed, never run for real (the read spawns PowerShell).
@@ -103,6 +104,12 @@ vi.mock("@/tools/discard/index.js", async (importOriginal) => {
 	return { ...original, default: mockDiscard };
 });
 
+// Keep the real AllowPathReadInput (zod) so the advertised properties are compared with it; stub the work.
+vi.mock("@/tools/allowPathRead/index.js", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/tools/allowPathRead/index.js")>();
+	return { ...original, default: mockAllowPathRead };
+});
+
 // Keep the real FrontmatterInput (zod) and formatResult so parsing and report text are exercised; stub the work.
 vi.mock("@/tools/frontmatter/index.js", async (importOriginal) => {
 	const original = await importOriginal<typeof import("@/tools/frontmatter/index.js")>();
@@ -147,6 +154,8 @@ import { InitInput } from "@/service/install/index.js";
 import { UpgradeInput } from "@/tools/upgrade/index.js";
 import { MoveInput } from "@/tools/move/index.js";
 import { DiscardInput } from "@/tools/discard/index.js";
+import { AllowPathReadInput } from "@/tools/allowPathRead/index.js";
+import reasonMeaning from "@/tools/allowPathRead/reasonMeaning/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1264,6 +1273,90 @@ describe("aide_move and aide_discard registration", () => {
 		expect(description).toContain("plan.aide");
 		expect(description).toContain("brief.aide");
 		expect(description).toContain("todo.aide");
+	});
+});
+
+describe("aide_allow_path_read registration", () => {
+	const root = process.cwd();
+
+	type ListedAllow = {
+		description: string;
+		inputSchema: { properties: Record<string, { type: string; description: string; enum?: string[] }>; required: string[]; additionalProperties: boolean };
+	};
+
+	async function listedAllow(): Promise<ListedAllow> {
+		return (await findTool("aide_allow_path_read")) as unknown as ListedAllow;
+	}
+
+	it("advertises exactly the properties AllowPathReadInput accepts, requiring path, label and reason, and no others", async () => {
+		const { inputSchema } = await listedAllow();
+
+		expect(Object.keys(inputSchema.properties)).toEqual(Object.keys(AllowPathReadInput.shape));
+		expect(inputSchema.required).toEqual(["path", "label", "reason"]);
+		expect(inputSchema.additionalProperties).toBe(false);
+		for (const property of Object.values(inputSchema.properties)) expect(property.type).toBe("string");
+	});
+
+	it("advertises the reasons the tool holds, each with its meaning", async () => {
+		const { inputSchema } = await listedAllow();
+
+		expect(inputSchema.properties.reason.enum).toEqual(Object.keys(reasonMeaning));
+		for (const [reason, meaning] of Object.entries(reasonMeaning)) {
+			expect(inputSchema.properties.reason.description).toContain(`${reason}: ${meaning}`);
+		}
+	});
+
+	it("lists it directly after aide_read", async () => {
+		const names = (await listTools()).map((tool) => tool.name);
+		const at = names.indexOf("aide_read");
+
+		expect(names[at + 1]).toBe("aide_allow_path_read");
+	});
+
+	it("passes the root and the very same arguments object to the tool, and replies with a success unchanged", async () => {
+		mockAllowPathRead.mockResolvedValue({ text: "Allowed: /other/suite", isError: false });
+		const args = { path: "/other/suite", label: "suite", reason: "contract" };
+
+		const response = await callTool("aide_allow_path_read", args);
+
+		expect(mockAllowPathRead).toHaveBeenCalledTimes(1);
+		expect(mockAllowPathRead.mock.calls[0][0]).toEqual({ root, input: args });
+		expect((mockAllowPathRead.mock.calls[0][0] as { input: unknown }).input).toBe(args);
+		expect(response.content).toEqual([{ type: "text", text: "Allowed: /other/suite" }]);
+		expect(response.isError).toBe(false);
+	});
+
+	it("replies with a refusal as an error carrying its text unchanged", async () => {
+		mockAllowPathRead.mockResolvedValue({ text: "Not allowed: inside this project. Nothing was allowed.", isError: true });
+
+		const response = await callTool("aide_allow_path_read", { path: "src" });
+
+		expect(response.content).toEqual([{ type: "text", text: "Not allowed: inside this project. Nothing was allowed." }]);
+		expect(response.isError).toBe(true);
+	});
+
+	it("passes arguments the schema would refuse to the tool, which answers its own bad input", async () => {
+		const args = { path: "x", stray: true };
+
+		await callTool("aide_allow_path_read", args);
+
+		expect((mockAllowPathRead.mock.calls[0][0] as { input: unknown }).input).toBe(args);
+	});
+
+	it("describes read-only, that the allow ends with the server process, that relatedness is not checked, and never to report an allow", async () => {
+		const { description } = await listedAllow();
+
+		expect(description).toContain("read-only");
+		expect(description).toContain("until this server process ends and is never saved");
+		expect(description).toContain("This tool does not check that");
+		expect(description).toContain("never allow a folder on a guess");
+		expect(description).toContain("never report one with aide_session_event");
+	});
+
+	it("says the details are the user's own words", async () => {
+		const { inputSchema } = await listedAllow();
+
+		expect(inputSchema.properties.details.description).toContain("in the user's own words");
 	});
 });
 

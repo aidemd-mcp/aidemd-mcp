@@ -12,6 +12,7 @@ The `@aidemd-mcp/aidemd-mcp` package runs as an MCP server named `aide`. Agents 
 | [aide_info](./aide_info.md) | Boot-time report: is the server behind, are the project's AIDE files or hooks out of date, is the brain wired. |
 | [aide_discover](./aide_discover.md) | Maps where the project's `.aide` specs live, or one module's ancestor chain and subtree. |
 | [aide_read](./aide_read.md) | Reads one `.aide` file with its type, sibling specs and links. |
+| [aide_allow_path_read](./aide_allow_path_read.md) | Opens one folder outside the project to `aide_discover` and `aide_read`, read-only. |
 | [aide_inspect](./aide_inspect.md) | Returns a code symbol's documentation, signature and kind without opening its file. |
 | [aide_validate](./aide_validate.md) | Health check for the spec layout: orphaned or missing specs, plans with no spec, broken links. |
 | [aide_scaffold](./aide_scaffold.md) | Creates an AIDE working file under its canonical name, never over an existing one. |
