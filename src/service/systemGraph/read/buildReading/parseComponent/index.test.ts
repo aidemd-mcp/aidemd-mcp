@@ -26,7 +26,7 @@ const CHANNEL = [
 function project(extra: string[] = [], source = "git@github.com:aidemd-mcp/aidemd-mcp.git"): string[] {
 	return [
 		"name: The MCP server",
-		"type: project",
+		"role: project",
 		`source: "${source}"`,
 		"description: The MCP server.",
 		"consumes: []",
@@ -46,7 +46,7 @@ describe("parseComponent", () => {
 
 		expect(issues).toEqual([]);
 		expect(knownLists).toBeNull();
-		expect(node).toMatchObject({ keyPath: "aidemd-mcp", type: "project", name: "The MCP server" });
+		expect(node).toMatchObject({ keyPath: "aidemd-mcp", role: "project", name: "The MCP server" });
 		expect(node).not.toHaveProperty("broken");
 		expect(componentNode.safeParse(node).success).toBe(true);
 	});
@@ -54,11 +54,11 @@ describe("parseComponent", () => {
 	it("reads a subcomponent under its full key path", () => {
 		const path = "component/aidemd-supervisor/component/bridge/component.aide";
 		const { node, issues } = parseComponent({
-			source: makeSource(project().map((line) => line.replace("type: project", "type: subcomponent")), { path }),
+			source: makeSource(project().map((line) => line.replace("role: project", "role: subcomponent")), { path }),
 		});
 
 		expect(issues).toEqual([]);
-		expect(node).toMatchObject({ keyPath: "aidemd-supervisor/bridge", type: "subcomponent" });
+		expect(node).toMatchObject({ keyPath: "aidemd-supervisor/bridge", role: "subcomponent" });
 		expect(componentNode.safeParse(node).success).toBe(true);
 	});
 
@@ -66,7 +66,7 @@ describe("parseComponent", () => {
 		const path = "component/audits/component/rabbitmq/component.aide";
 		const lines = [
 			"name: RabbitMQ",
-			"type: queue",
+			"role: queue",
 			"source: git@github.com:owner/repo.git",
 			"description: The broker.",
 			"provides:",
@@ -75,7 +75,7 @@ describe("parseComponent", () => {
 		const { node, issues } = parseComponent({ source: makeSource(lines, { path }) });
 
 		expect(issues).toEqual([]);
-		expect(node).toMatchObject({ keyPath: "audits/rabbitmq", type: "queue" });
+		expect(node).toMatchObject({ keyPath: "audits/rabbitmq", role: "queue" });
 		expect(componentNode.safeParse(node).success).toBe(true);
 	});
 
@@ -103,7 +103,7 @@ describe("parseComponent", () => {
 		const path = "component/audits/component/rabbitmq/component.aide";
 		const lines = [
 			"name: RabbitMQ",
-			"type: queue",
+			"role: queue",
 			"source: git@github.com:owner/repo.git",
 			"description: The broker.",
 			"consumes: []",
@@ -185,7 +185,7 @@ describe("parseComponent", () => {
 	it("reports a body and keeps the node as read", () => {
 		const { node, knownLists, issues } = parseComponent({ source: makeSource(project(), { body: "\nSome prose.\n" }) });
 
-		expect(node).toMatchObject({ keyPath: "aidemd-mcp", type: "project" });
+		expect(node).toMatchObject({ keyPath: "aidemd-mcp", role: "project" });
 		expect(knownLists).toBeNull();
 		expect(issues).toEqual([
 			{
@@ -272,57 +272,68 @@ describe("parseComponent", () => {
 	});
 });
 
-describe("parseComponent: a missing or wrong type", () => {
-	const dropType = (lines: string[]) => lines.filter((line) => line !== "type: project");
+describe("parseComponent: a missing or wrong role", () => {
+	const dropRole = (lines: string[]) => lines.filter((line) => line !== "role: project");
 	const drop = (prefix: string) => (lines: string[]) => lines.filter((line) => !line.startsWith(prefix));
 	const replace = (from: string, to: string) => (lines: string[]) => lines.map((line) => (line === from ? to : line));
 	const fieldsOf = (lines: string[]) =>
 		parseComponent({ source: makeSource(lines) }).issues.map((issue) => (issue.rule === "invalid-field" ? issue.field : issue.rule));
 
-	it("reports a file with no type, no name and a bad source as three issues, the type first", () => {
-		const lines = replace("name: The MCP server", "")(dropType(project([], "nowhere"))).filter((line) => line !== "");
+	it("reports a file with no role, no name and a bad source as three issues, the role first", () => {
+		const lines = replace("name: The MCP server", "")(dropRole(project([], "nowhere"))).filter((line) => line !== "");
 		const { node, knownLists, issues } = parseComponent({ source: makeSource(lines) });
 
 		expect(node).toEqual({ keyPath: "aidemd-mcp", broken: true });
 		expect(knownLists).toEqual({ enqueues: null, dequeues: null, installs: null });
 		expect(issues.map((issue) => (issue.rule === "invalid-field" ? [issue.field, issue.message.slice(0, issue.field.length + 2)] : issue.rule))).toEqual([
-			["type", "`type`"],
+			["role", "`role`"],
 			["name", "`name`"],
 			["source", "`source`"],
 		]);
-		expect(issues[0]).toMatchObject({ message: "`type` is missing." });
+		expect(issues[0]).toMatchObject({ message: "`role` is missing." });
 		expect(issues[1]).toMatchObject({ message: "`name` is missing." });
 	});
 
-	it("reports a file whose only fault is a missing type as one issue", () => {
-		const { issues } = parseComponent({ source: makeSource(dropType(project())) });
+	it("reports a file whose only fault is a missing role as one issue", () => {
+		const { issues } = parseComponent({ source: makeSource(dropRole(project())) });
 
 		expect(issues).toEqual([
-			{ kind: "broken-rule", rule: "invalid-field", file, component: "aidemd-mcp", field: "type", message: "`type` is missing." },
+			{ kind: "broken-rule", rule: "invalid-field", file, component: "aidemd-mcp", field: "role", message: "`role` is missing." },
 		]);
 	});
 
-	it("reports a wrong type, then what is wrong whatever the type is", () => {
-		const lines = replace("type: project", "type: service")(project([], "nowhere"));
+	it("reports a file that still says `type` where `role` belongs as role missing, then type unknown", () => {
+		const lines = replace("role: project", "type: project")(project());
+		const { node, issues } = parseComponent({ source: makeSource(lines) });
 
-		expect(fieldsOf(lines)).toEqual(["type", "source"]);
+		expect(node).toEqual({ keyPath: "aidemd-mcp", broken: true });
+		expect(issues).toEqual([
+			{ kind: "broken-rule", rule: "invalid-field", file, component: "aidemd-mcp", field: "role", message: "`role` is missing." },
+			{ kind: "broken-rule", rule: "invalid-field", file, component: "aidemd-mcp", field: "type", message: "`type` is not a field of the format." },
+		]);
+	});
+
+	it("reports a wrong role, then what is wrong whatever the role is", () => {
+		const lines = replace("role: project", "role: service")(project([], "nowhere"));
+
+		expect(fieldsOf(lines)).toEqual(["role", "source"]);
 		expect(parseComponent({ source: makeSource(lines) }).issues[0]).toMatchObject({
-			message: "`type`: Invalid discriminator value. Expected 'project' | 'subcomponent' | 'queue'",
+			message: "`role`: Invalid discriminator value. Expected 'project' | 'subcomponent' | 'queue'",
 		});
 	});
 
-	it("does not report consumes, which a queue refuses, in a file with no type", () => {
-		expect(fieldsOf(replace("consumes: []", "consumes: [other#provides/tools]")(dropType(project())))).toEqual(["type"]);
+	it("does not report consumes, which a queue refuses, in a file with no role", () => {
+		expect(fieldsOf(replace("consumes: []", "consumes: [other#provides/tools]")(dropRole(project())))).toEqual(["role"]);
 	});
 
-	it("does not report a poll channel, which a project refuses, in a file with no type", () => {
-		const lines = dropType(project()).filter((line) => !SURFACE.includes(line)).concat(CHANNEL);
+	it("does not report a poll channel, which a project refuses, in a file with no role", () => {
+		const lines = dropRole(project()).filter((line) => !SURFACE.includes(line)).concat(CHANNEL);
 
-		expect(fieldsOf(lines)).toEqual(["type"]);
+		expect(fieldsOf(lines)).toEqual(["role"]);
 	});
 
-	it("does not report a missing consumes, which a queue refuses, in a file with no type", () => {
-		expect(fieldsOf(drop("consumes")(dropType(project())))).toEqual(["type"]);
+	it("does not report a missing consumes, which a queue refuses, in a file with no role", () => {
+		expect(fieldsOf(drop("consumes")(dropRole(project())))).toEqual(["role"]);
 	});
 
 	it.each([
@@ -332,21 +343,21 @@ describe("parseComponent: a missing or wrong type", () => {
 		["an unknown field", (lines: string[]) => [...lines, "colour: red"]],
 		["a name of the wrong type", replace("name: The MCP server", "name: 7")],
 		["a missing auth in a provides item", drop("    auth:")],
-	])("still gives every issue it gave without a type when type is set to each value in turn: %s", (_label, mutate) => {
+	])("still gives every issue it gave without a role when role is set to each value in turn: %s", (_label, mutate) => {
 		const broken = mutate(project());
-		const without = fieldsOf(dropType(broken));
-		expect(without[0]).toBe("type");
+		const without = fieldsOf(dropRole(broken));
+		expect(without[0]).toBe("role");
 		const common = without.slice(1);
 		expect(common.length).toBeGreaterThan(0);
 
-		for (const type of ["project", "subcomponent", "queue"]) {
-			const withType = fieldsOf(broken.map((line) => (line === "type: project" ? `type: ${type}` : line)));
-			expect(withType).toEqual(expect.arrayContaining(common));
+		for (const role of ["project", "subcomponent", "queue"]) {
+			const withRole = fieldsOf(broken.map((line) => (line === "role: project" ? `role: ${role}` : line)));
+			expect(withRole).toEqual(expect.arrayContaining(common));
 		}
 	});
 
 	it("names its field in every invalid-field message", () => {
-		const lines = [...replace("type: project", "type: service")(project(["colour: red"], "nowhere")), "extra: 1"];
+		const lines = [...replace("role: project", "role: service")(project(["colour: red"], "nowhere")), "extra: 1"];
 		const { issues } = parseComponent({ source: makeSource(lines) });
 
 		expect(issues.length).toBeGreaterThan(2);

@@ -11,6 +11,19 @@ intent: >
   earns its place on the merits of how the methodology shapes their work,
   not through lock-in: a team can use it on a slice of their codebase and
   walk away from it without their work becoming illegible.
+system:
+  graph:
+    - key: aidemd-suite
+      source: https://github.com/aidemd-mcp/aidemd-suite
+      component:
+        - key: aidemd-mcp
+          role: project
+          provides:
+            - key: session-records
+              module: src/service/session/records
+          publishes:
+            - key: system-specification-graph-contract
+              module: src/entry/buildContract
 outcomes:
   desired:
     - A team adopting AIDE receives the methodology fully formed — they don't author the doctrine, the spec format, the agent roles, or the playbook structure themselves, and they have a single canonical authority to point at when settling questions about what AIDE says.

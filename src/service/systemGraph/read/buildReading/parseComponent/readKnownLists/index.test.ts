@@ -7,7 +7,7 @@ const path = "component/api/component.aide";
 
 const BASE = [
 	"name: Api",
-	"type: project",
+	"role: project",
 	"source: git@github.com:owner/repo.git",
 	"description: The thing.",
 	"consumes: []",
@@ -50,14 +50,14 @@ describe("readKnownLists", () => {
 		expect(lists).toEqual({ enqueues: null, dequeues: null, installs: null });
 	});
 
-	it("knows no list when type is wrong", () => {
-		const { lists } = read([...BASE.filter((line) => !line.startsWith("type")), "type: service"]);
+	it("knows no list when role is wrong", () => {
+		const { lists } = read([...BASE.filter((line) => !line.startsWith("role")), "role: service"]);
 
 		expect(lists).toEqual({ enqueues: null, dequeues: null, installs: null });
 	});
 
-	it("knows no list when type is missing", () => {
-		const { lists } = read(BASE.filter((line) => !line.startsWith("type")));
+	it("knows no list when role is missing", () => {
+		const { lists } = read(BASE.filter((line) => !line.startsWith("role")));
 
 		expect(lists).toEqual({ enqueues: null, dequeues: null, installs: null });
 	});

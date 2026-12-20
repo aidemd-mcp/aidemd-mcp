@@ -3,7 +3,7 @@ import componentBase from "./index.js";
 
 const makeBase = (overrides: Record<string, unknown> = {}) => ({
 	name: "Worker API",
-	type: "subcomponent",
+	role: "subcomponent",
 	source: "https://github.com/aidemd-mcp/aidemd-mcp",
 	description: "Takes job requests.",
 	provides: [{ key: "enqueue-jobs", type: "surface", description: "Takes job requests.", kind: ["http"], auth: ["api-key"] }],
@@ -13,7 +13,7 @@ const makeBase = (overrides: Record<string, unknown> = {}) => ({
 describe("componentBase", () => {
 	it.each([
 		["a subcomponent", {}],
-		["each type value", { type: "queue" }],
+		["each role value", { role: "queue" }],
 		["empty provides", { provides: [] }],
 		["no source", { source: undefined }],
 	])("accepts %s", (_name, overrides) => {
@@ -23,7 +23,7 @@ describe("componentBase", () => {
 	it.each([
 		["a key field", { key: "worker-api" }],
 		["a missing name", { name: undefined }],
-		["an unknown type", { type: "library" }],
+		["an unknown role", { role: "library" }],
 		["an empty source", { source: "" }],
 		["a missing description", { description: undefined }],
 		["a missing provides", { provides: undefined }],

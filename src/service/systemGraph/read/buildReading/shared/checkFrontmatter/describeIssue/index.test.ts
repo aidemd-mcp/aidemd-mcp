@@ -4,7 +4,7 @@ import describeIssue from "./index.js";
 
 const page = {
 	name: "Api",
-	type: "project",
+	role: "project",
 	source: "git@github.com:owner/repo.git",
 	description: "The thing.",
 	consumes: [],
@@ -32,14 +32,14 @@ describe("describeIssue", () => {
 		expect(describeComponent(withoutName)).toBe("`name` is missing.");
 	});
 
-	it("says a missing type is missing, though zod says only that the discriminator is invalid", () => {
-		const { type: _type, ...withoutType } = page;
+	it("says a missing role is missing, though zod says only that the discriminator is invalid", () => {
+		const { role: _role, ...withoutRole } = page;
 
-		expect(describeComponent(withoutType)).toBe("`type` is missing.");
+		expect(describeComponent(withoutRole)).toBe("`role` is missing.");
 	});
 
 	it("says a field set to undefined is missing", () => {
-		expect(describeComponent({ ...page, type: undefined })).toBe("`type` is missing.");
+		expect(describeComponent({ ...page, role: undefined })).toBe("`role` is missing.");
 	});
 
 	it("says a nested field is missing with its dotted path", () => {
@@ -56,10 +56,10 @@ describe("describeIssue", () => {
 		expect(describeIssue({ issue, frontmatter: withoutKey })).toBe("`key` is missing.");
 	});
 
-	it("gives a wrong type as the field, then the discriminator's own message", () => {
-		const bad = { ...page, type: "service" };
+	it("gives a wrong role as the field, then the discriminator's own message", () => {
+		const bad = { ...page, role: "service" };
 
-		expect(describeComponent(bad)).toBe("`type`: Invalid discriminator value. Expected 'project' | 'subcomponent' | 'queue'");
+		expect(describeComponent(bad)).toBe("`role`: Invalid discriminator value. Expected 'project' | 'subcomponent' | 'queue'");
 	});
 
 	it("gives an unknown key as not a field of the format, at the issue's path", () => {

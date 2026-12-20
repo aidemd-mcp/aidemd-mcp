@@ -75,9 +75,9 @@ const channel = (key: string, deadLettersFrom: string[] = []) => ({
 });
 
 /** A project or a subcomponent: consumes and provides, each empty unless given. */
-const piece = (type: "project" | "subcomponent", name: string, extra: Fields = {}): Fields => ({
+const piece = (role: "project" | "subcomponent", name: string, extra: Fields = {}): Fields => ({
 	name,
-	type,
+	role,
 	source: SOURCE,
 	description: `${name}.`,
 	consumes: [],
@@ -85,7 +85,7 @@ const piece = (type: "project" | "subcomponent", name: string, extra: Fields = {
 	...extra,
 });
 
-const queue = (name: string, provides: Fields[]): Fields => ({ name, type: "queue", source: SOURCE, description: `${name}.`, provides });
+const queue = (name: string, provides: Fields[]): Fields => ({ name, role: "queue", source: SOURCE, description: `${name}.`, provides });
 
 /** A whole project as the doc describes it: the system's frontmatter and Strategy, and every component by key path. */
 type World = { system: Fields; strategy: string[]; components: Record<string, Fields> };

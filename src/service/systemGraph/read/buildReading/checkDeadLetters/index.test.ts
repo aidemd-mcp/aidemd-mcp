@@ -19,7 +19,7 @@ function makeQueue(keyPath: string, channels: Record<string, string[]>): Compone
 	}));
 	return {
 		keyPath,
-		type: "queue",
+		role: "queue",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A queue.",

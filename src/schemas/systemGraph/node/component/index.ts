@@ -6,10 +6,10 @@ import queue from "../../component/queue/index.js";
 
 /**
  * A component of the graph: a node carrying every field of its component.aide frontmatter, as a union
- * on `type`. Each variant extends the node from the frontmatter type's `.shape`, never from the
+ * on `role`. Each variant extends the node from the frontmatter role's `.shape`, never from the
  * schema itself, so no id is carried over.
  */
-const componentNode = z.discriminatedUnion("type", [
+const componentNode = z.discriminatedUnion("role", [
 	node.extend(project.shape),
 	node.extend(subcomponent.shape),
 	node.extend(queue.shape),

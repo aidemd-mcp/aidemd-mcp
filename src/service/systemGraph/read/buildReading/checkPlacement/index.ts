@@ -5,8 +5,8 @@ import deriveFile from "../shared/deriveFile/index.js";
 /**
  * Checks where each component sits, judging it against the node directly above it: projects sit only
  * at the top level (`nested-project`), only projects sit there (`outside-project`), and nothing sits
- * under a queue (`under-queue`). A broken node is not judged on its own type, and a node is not judged
- * on a broken parent's type, but a broken node under a readable queue is still `under-queue`. A
+ * under a queue (`under-queue`). A broken node is not judged on its own role, and a node is not judged
+ * on a broken parent's role, but a broken node under a readable queue is still `under-queue`. A
  * component deeper under a queue is not reported again, because the one directly under it already is,
  * and a project under a queue gets both of its issues. Pure.
  */
@@ -20,7 +20,7 @@ export default function checkPlacement({ nodes }: { nodes: (ComponentNode | Brok
 		const component = node.keyPath;
 
 		if (!("broken" in node)) {
-			if (node.type === "project" && segments.length > 1) {
+			if (node.role === "project" && segments.length > 1) {
 				issues.push({
 					kind: "broken-rule",
 					rule: "nested-project",
@@ -29,19 +29,19 @@ export default function checkPlacement({ nodes }: { nodes: (ComponentNode | Brok
 					message: `${component} is a project, and projects sit only at the top level.`,
 				});
 			}
-			if (node.type !== "project" && segments.length === 1) {
+			if (node.role !== "project" && segments.length === 1) {
 				issues.push({
 					kind: "broken-rule",
 					rule: "outside-project",
 					file,
 					component,
-					message: `${component} is a ${node.type}, and only projects sit at the top level.`,
+					message: `${component} is a ${node.role}, and only projects sit at the top level.`,
 				});
 			}
 		}
 
 		const parent = byKeyPath.get(segments.slice(0, -1).join("/"));
-		if (parent !== undefined && !("broken" in parent) && parent.type === "queue") {
+		if (parent !== undefined && !("broken" in parent) && parent.role === "queue") {
 			issues.push({
 				kind: "broken-rule",
 				rule: "under-queue",

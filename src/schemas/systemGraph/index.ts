@@ -5,7 +5,7 @@
  * checker validates against the same thing.
  *
  * - What people write: `system` is the frontmatter of system.aide, and `component` the
- *   frontmatter of component.aide, a union on `type` of `project`, `subcomponent` and
+ *   frontmatter of component.aide, a union on `role` of `project`, `subcomponent` and
  *   `queue`, all three built on `componentBase`.
  * - What a component offers: `providesItem` (a `surface` or a `channel`, on
  *   `providesItemBase`, with their kinds) and `providesReference`, a pointer to one.

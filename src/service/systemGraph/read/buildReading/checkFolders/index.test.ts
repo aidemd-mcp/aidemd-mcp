@@ -6,7 +6,7 @@ import checkFolders from "./index.js";
 function makeNode(keyPath: string): ComponentNode {
 	return {
 		keyPath,
-		type: "project",
+		role: "project",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A component.",

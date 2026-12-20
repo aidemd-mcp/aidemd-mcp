@@ -3,7 +3,7 @@ import consumer from "./index.js";
 
 const makeConsumer = (overrides: Record<string, unknown> = {}) => ({
 	name: "AIDE MCP Server",
-	type: "project",
+	role: "project",
 	source: "https://github.com/aidemd-mcp/aidemd-mcp",
 	description: "Serves AIDE's tools.",
 	consumes: ["brain-md#provides/brain-tools"],

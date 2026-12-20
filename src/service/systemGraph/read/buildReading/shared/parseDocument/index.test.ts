@@ -7,7 +7,7 @@ const path = "component/a/component.aide";
 
 const frontmatter = [
 	"name: Api",
-	"type: project",
+	"role: project",
 	"source: git@github.com:owner/repo.git",
 	"description: The thing.",
 	"consumes: []",
@@ -27,7 +27,7 @@ describe("parseDocument", () => {
 	it("returns the value, the mapping and the body for a valid file", () => {
 		const result = parseDocument({ source: makeSource(`---\n${frontmatter}\n---\nbody\n`), schema: component });
 		expect(result.problems).toEqual([]);
-		expect(result.value).toMatchObject({ name: "Api", type: "project" });
+		expect(result.value).toMatchObject({ name: "Api", role: "project" });
 		expect(result.raw).toMatchObject({ name: "Api" });
 		expect(result.body).toBe("body\n");
 	});
@@ -113,7 +113,7 @@ describe("parseDocument", () => {
 	});
 
 	it("reports every problem of one file, in the schema's order", () => {
-		const text = "---\nname: Api\ntype: project\nsource: nope\ndescription: D.\nowns: 1\n---\n";
+		const text = "---\nname: Api\nrole: project\nsource: nope\ndescription: D.\nowns: 1\n---\n";
 		const result = parseDocument({ source: makeSource(text), schema: component });
 		expect(result.problems.length).toBeGreaterThan(2);
 		expect(result.problems.every((p) => p.rule === "invalid-field")).toBe(true);

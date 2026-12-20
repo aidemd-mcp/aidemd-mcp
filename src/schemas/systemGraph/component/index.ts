@@ -4,10 +4,10 @@ import queue from "./queue/index.js";
 import subcomponent from "./subcomponent/index.js";
 
 /**
- * The frontmatter of `component.aide`: a union on `type` of project, subcomponent and queue.
+ * The frontmatter of `component.aide`: a union on `role` of project, subcomponent and queue.
  * It carries no id because the schema generator names the root.
  */
-const component = z.discriminatedUnion("type", [
+const component = z.discriminatedUnion("role", [
 	project,
 	subcomponent,
 	queue,

@@ -12,8 +12,8 @@ import readKnownLists from "./readKnownLists/index.js";
  * gives a `BrokenNode` and the lists `readKnownLists` can still read. A body that is not blank is
  * `component-body`, and the node stays as read. Every issue carries the component's key path, and an
  * `invalid-field` names its field by the problem's path joined with dots (`provides.0.kind`). When
- * `type` itself is missing or wrong the schema reports nothing else, so the problems are the one
- * about `type` followed by what `findCommonProblems` finds wrong whatever the type is. Pure: the
+ * `role` itself is missing or wrong the schema reports nothing else, so the problems are the one
+ * about `role` followed by what `findCommonProblems` finds wrong whatever the role is. Pure: the
  * text is already read.
  */
 export default function parseComponent({ source }: { source: SourceFile }): ParsedComponent {
@@ -42,11 +42,11 @@ export default function parseComponent({ source }: { source: SourceFile }): Pars
 	return { node: { keyPath, ...document.value }, knownLists: null, issues };
 }
 
-/** The problems with those every type shares added behind the one about `type`, when `type` is what is wrong. */
+/** The problems with those every role shares added behind the one about `role`, when `role` is what is wrong. */
 function withCommonProblems({ problems, raw }: { problems: FormatProblem[]; raw: Record<string, unknown> | null }): FormatProblem[] {
-	const typeProblems = problems.filter((problem) => problem.rule === "invalid-field" && problem.path[0] === "type");
-	if (raw === null || typeProblems.length === 0) return problems;
-	return [...typeProblems, ...findCommonProblems({ raw })];
+	const roleProblems = problems.filter((problem) => problem.rule === "invalid-field" && problem.path[0] === "role");
+	if (raw === null || roleProblems.length === 0) return problems;
+	return [...roleProblems, ...findCommonProblems({ raw })];
 }
 
 /** One format problem as an issue about a component's file: `invalid-field` names the field by its dotted path. */

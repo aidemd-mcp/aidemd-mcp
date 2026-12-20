@@ -6,7 +6,7 @@ import checkReferences from "./index.js";
 
 const system: BrokenSystem = { broken: true, strategy: [] };
 
-type Subcomponent = Extract<ComponentNode, { type: "subcomponent" }>;
+type Subcomponent = Extract<ComponentNode, { role: "subcomponent" }>;
 
 function makeSurface(key: string) {
 	return { key, type: "surface" as const, kind: ["http" as const], description: "A surface.", auth: ["none" as const] };
@@ -19,7 +19,7 @@ function makePackage(key: string) {
 function makeComponent(keyPath: string, overrides: Partial<Subcomponent> = {}): ComponentNode {
 	return {
 		keyPath,
-		type: "subcomponent",
+		role: "subcomponent",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A component.",
@@ -42,7 +42,7 @@ function makeQueue(keyPath: string, channels: Record<string, string[]>): Compone
 	}));
 	return {
 		keyPath,
-		type: "queue",
+		role: "queue",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A queue.",

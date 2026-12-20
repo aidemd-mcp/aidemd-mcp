@@ -22,7 +22,7 @@ const result = component.safeParse(frontmatter);
 if (!result.success) console.error(result.error.issues);
 else {
 	const parsed: Component = result.data;
-	console.log(parsed.type, parsed.name);
+	console.log(parsed.role, parsed.name);
 }
 ```
 

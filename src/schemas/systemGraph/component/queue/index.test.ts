@@ -4,7 +4,7 @@ import queue from "./index.js";
 
 const makeQueue = (overrides: Record<string, unknown> = {}) => ({
 	name: "Audit Job Channels",
-	type: "queue",
+	role: "queue",
 	source: "https://github.com/aidemd-mcp/aidemd-mcp",
 	description: "The audits job channels.",
 	provides: [
@@ -26,7 +26,7 @@ describe("queue", () => {
 		["installs []", { installs: [] }],
 		["provides []", { provides: [] }],
 		["a surface item", { provides: [{ key: "s", type: "surface", description: "d", kind: ["http"], auth: ["none"] }] }],
-		["type project", { type: "project" }],
+		["role project", { role: "project" }],
 	])("refuses %s", (_name, overrides) => {
 		expect(queue.safeParse(makeQueue(overrides)).success).toBe(false);
 	});

@@ -9,7 +9,7 @@ import componentBase from "../base/index.js";
  */
 const queue = componentBase
 	.extend({
-		type: z.literal("queue"),
+		role: z.literal("queue"),
 		provides: list({ item: channel, min: 1 }),
 	})
 	.meta({ id: "Queue", description: "The frontmatter of a queue: a medium that provides channels, with no consumes, enqueues, dequeues, publishes or installs." });

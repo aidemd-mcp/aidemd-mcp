@@ -25,10 +25,10 @@ function makePackage(key: string) {
 	return { key, description: "A package.", location: `npm:@owner/${key}` };
 }
 
-function makeConsumer(keyPath: string, overrides: Partial<Extract<ComponentNode, { type: "project" }>> = {}): ComponentNode {
+function makeConsumer(keyPath: string, overrides: Partial<Extract<ComponentNode, { role: "project" }>> = {}): ComponentNode {
 	return {
 		keyPath,
-		type: "project",
+		role: "project",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A component.",
@@ -41,7 +41,7 @@ function makeConsumer(keyPath: string, overrides: Partial<Extract<ComponentNode,
 function makeQueue(keyPath: string, keys: string[]): ComponentNode {
 	return {
 		keyPath,
-		type: "queue",
+		role: "queue",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A queue.",

@@ -5,7 +5,7 @@ import checkFrontmatter from "./index.js";
 
 const page = {
 	name: "Api",
-	type: "project",
+	role: "project",
 	source: "git@github.com:owner/repo.git",
 	description: "The thing.",
 	consumes: [],

@@ -4,7 +4,7 @@ import project from "./index.js";
 
 const make = (overrides: Record<string, unknown> = {}) => ({
 	name: "A Component",
-	type: "project",
+	role: "project",
 	source: "https://github.com/aidemd-mcp/aidemd-mcp",
 	description: "Does a thing.",
 	consumes: [],
@@ -13,12 +13,12 @@ const make = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("project", () => {
-	it("accepts its own type", () => {
+	it("accepts its own role", () => {
 		expect(project.safeParse(make()).success).toBe(true);
 	});
 
-	it.each([["queue"], ["project"], ["subcomponent"]].filter(([type]) => type !== "project"))("refuses type %s", (type) => {
-		expect(project.safeParse(make({ type })).success).toBe(false);
+	it.each([["queue"], ["project"], ["subcomponent"]].filter(([role]) => role !== "project"))("refuses role %s", (role) => {
+		expect(project.safeParse(make({ role })).success).toBe(false);
 	});
 
 	it("carries its id", () => {

@@ -42,20 +42,20 @@ function make(keyPath: string, lines: string[], body = ""): SourceFile {
 const SOURCE = 'source: "git@github.com:owner/repo.git"';
 
 function projectLines({ extra = [], provides = SURFACE }: { extra?: string[]; provides?: string[] } = {}): string[] {
-	return ["name: The app", "type: project", SOURCE, "description: The app.", "consumes: []", "provides:", ...provides, ...extra];
+	return ["name: The app", "role: project", SOURCE, "description: The app.", "consumes: []", "provides:", ...provides, ...extra];
 }
 
 function subLines(extra: string[] = []): string[] {
-	return ["name: A component", "type: subcomponent", SOURCE, "description: A component.", "consumes: []", "provides: []", ...extra];
+	return ["name: A component", "role: subcomponent", SOURCE, "description: A component.", "consumes: []", "provides: []", ...extra];
 }
 
 function queueLines(channels: string[][]): string[] {
-	return ["name: The queue", "type: queue", SOURCE, "description: A queue.", "provides:", ...channels.flat()];
+	return ["name: The queue", "role: queue", SOURCE, "description: A queue.", "provides:", ...channels.flat()];
 }
 
 const jobs = (key: string) => `app/jobs#provides/${key}`;
 
-type WebOptions = { source?: string; consumes?: string[]; enqueues?: string[]; installs?: string[]; provides?: string[]; type?: string };
+type WebOptions = { source?: string; consumes?: string[]; enqueues?: string[]; installs?: string[]; provides?: string[]; role?: string };
 
 /** The web component's lines: by default it consumes the app's surface, enqueues the work channel and installs the contract. */
 function webLines({
@@ -64,11 +64,11 @@ function webLines({
 	enqueues = [jobs("work")],
 	installs = ["app#publishes/contract"],
 	provides = [],
-	type = "subcomponent",
+	role = "subcomponent",
 }: WebOptions = {}): string[] {
 	return [
 		"name: A component",
-		`type: ${type}`,
+		`role: ${role}`,
 		source,
 		"description: A component.",
 		`consumes: [${consumes.join(", ")}]`,
@@ -200,7 +200,7 @@ const CASES: Record<Issue["rule"], { change: (clean: Parts) => Parts; expected: 
 		},
 	},
 	"nested-project": {
-		change: (clean) => put(clean, web({ type: "project" })),
+		change: (clean) => put(clean, web({ role: "project" })),
 		expected: {
 			kind: "broken-rule",
 			rule: "nested-project",

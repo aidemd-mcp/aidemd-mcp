@@ -6,7 +6,7 @@ import findSuspects from "./index.js";
 
 const system: BrokenSystem = { broken: true, strategy: [] };
 
-type Subcomponent = Extract<ComponentNode, { type: "subcomponent" }>;
+type Subcomponent = Extract<ComponentNode, { role: "subcomponent" }>;
 
 function makePackage(key: string) {
 	return { key, description: "A package.", location: `npm:@owner/${key}` };
@@ -15,7 +15,7 @@ function makePackage(key: string) {
 function makeComponent(keyPath: string, overrides: Partial<Subcomponent> = {}): ComponentNode {
 	return {
 		keyPath,
-		type: "subcomponent",
+		role: "subcomponent",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A component.",
@@ -38,7 +38,7 @@ function makeQueue(keyPath: string, channels: Record<string, string[] | undefine
 	}));
 	return {
 		keyPath,
-		type: "queue",
+		role: "queue",
 		name: keyPath,
 		source: "git@github.com:owner/repo.git",
 		description: "A queue.",

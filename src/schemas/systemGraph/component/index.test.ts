@@ -33,7 +33,7 @@ const makePublishes = (overrides: Record<string, unknown> = {}) => ({
 
 const makeProject = (overrides: Record<string, unknown> = {}) => ({
 	name: "AIDE MCP Server",
-	type: "project",
+	role: "project",
 	source: SOURCE,
 	description: "Serves AIDE's tools to coding agents.",
 	consumes: ["aidemd-supervisor/bridge#provides/notice", "brain-md#provides/brain-tools"],
@@ -43,7 +43,7 @@ const makeProject = (overrides: Record<string, unknown> = {}) => ({
 
 const makeSubcomponent = (overrides: Record<string, unknown> = {}) => ({
 	name: "Worker API",
-	type: "subcomponent",
+	role: "subcomponent",
 	source: SOURCE,
 	description: "Takes job requests and puts them on the audit channels.",
 	consumes: [],
@@ -71,7 +71,7 @@ const makeWorker = (overrides: Record<string, unknown> = {}) =>
 
 const makeQueue = (overrides: Record<string, unknown> = {}) => ({
 	name: "Audit Job Channels",
-	type: "queue",
+	role: "queue",
 	source: SOURCE,
 	description: "The audits job channels, run on RabbitMQ.",
 	provides: [
@@ -110,8 +110,10 @@ describe("component refuses", () => {
 	it.each([
 		["a key field", makeProject({ key: "aidemd-mcp" })],
 		["a missing name", makeProject({ name: undefined })],
-		["an unknown type", makeProject({ type: "library" })],
-		["a missing type", makeProject({ type: undefined })],
+		["an unknown role", makeProject({ role: "library" })],
+		["a missing role", makeProject({ role: undefined })],
+		["a project with type in place of role", makeProject({ role: undefined, type: "project" })],
+		["a project with both role and type", makeProject({ type: "project" })],
 		["an empty source", makeProject({ source: "" })],
 		["a source that is a local folder", makeProject({ source: "./local" })],
 		["a project with a channel in provides", makeProject({ provides: [makeChannel()] })],
@@ -179,9 +181,9 @@ describe("component emission", () => {
 	});
 
 	it.each([
-		["Project", ["name", "type", "source", "description", "provides", "consumes", "enqueues", "dequeues", "publishes", "installs"]],
-		["Subcomponent", ["name", "type", "source", "description", "provides", "consumes", "enqueues", "dequeues", "publishes", "installs"]],
-		["Queue", ["name", "type", "source", "description", "provides"]],
+		["Project", ["name", "role", "source", "description", "provides", "consumes", "enqueues", "dequeues", "publishes", "installs"]],
+		["Subcomponent", ["name", "role", "source", "description", "provides", "consumes", "enqueues", "dequeues", "publishes", "installs"]],
+		["Queue", ["name", "role", "source", "description", "provides"]],
 		["Surface", ["key", "type", "description", "kind", "auth", "docs"]],
 		["Channel", ["key", "type", "description", "kind", "auth", "docs", "schema", "deadLettersFrom"]],
 		["PublishesItem", ["key", "description", "location", "docs"]],

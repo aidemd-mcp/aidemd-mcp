@@ -1,26 +1,53 @@
 # System Specification Graph
 
-In AIDE, a distributed system is documented as a **system specification graph**: each node is a component of the system, and the components work together toward a single purpose. A component provides surfaces, and consumes the surfaces of other components in the system; each of those links is an edge of the graph. Components come in types. A project is itself a component of the system, and may contain subcomponents of its own. A queue is a special type of component that acts as a medium: it provides channels of asynchronous communication between other nodes in the system. Its channels are enqueued to and dequeued from, and each of those links is an edge too: an indirect one, because the queue sits between the components. When one component enqueues messages on a channel and another dequeues them, the second consumes the first's messages through the channel, so their two indirect edges link the two components.
+In AIDE, a distributed system is documented as a **system specification graph**: each node is a component of the system, and the components work together toward a single purpose. A component provides surfaces, and consumes the surfaces of other components in the system; each of those links is an edge of the graph. Every component plays a role. A project is itself a component of the system, and may contain subcomponents of its own. A queue is a special component that acts as a medium: it provides channels of asynchronous communication between other nodes in the system. Its channels are enqueued to and dequeued from, and each of those links is an edge too: an indirect one, because the queue sits between the components. When one component enqueues messages on a channel and another dequeues them, the second consumes the first's messages through the channel, so their two indirect edges link the two components.
 
 At the root of the system specification graph is the system intent. It describes, at a high level, the purpose of the system and its Strategy. The Strategy is a list of interaction sequences: each one follows the components, in order, through the surfaces and channels between them. Each sequence ends by stating how the system handles a hand-off between components that is late, duplicated or lost.
 
-The system specification graph lives on its own, in what AIDE defines as a **system specification project**. It holds no app code: only a single root `system.aide` spec and `component.aide` specs, each holding a pointer (`source`) to the git repository where its code resides, once it has one. The system intent names the system with its **system key**, and an app project names the system it belongs to by that key, in its root intent's `componentOf`. Every agent that works across projects (the spec writer drafting it, the aligner walking it, an architect planning a change that crosses projects) reads it the same way, with the vocabulary below.
+The system specification graph lives on its own, in what AIDE defines as a **system specification project**. It holds no app code: only a single root `system.aide` spec and `component.aide` specs, each holding a pointer (`source`) to the git repository where its code resides, once it has one. The system intent names the system with its **system key**. An app project says where it fits in its root intent's `system` field. It lists the graphs the project is part of and, for each, the components of that graph that this project holds and where they are in the code:
+
+```yaml
+system:
+  graph:
+    - key: aidemd-suite
+      source: https://github.com/aidemd-mcp/aidemd-suite
+      component:
+        - key: aidemd-supervisor
+          role: project
+        - key: aidemd-supervisor/bridge
+          role: subcomponent
+          module: src/entry/bridge
+          provides:
+            - key: notice
+              module: src/entry/bridge/notice
+```
+
+- `graph[].key`: the system key, which is what finds the system.
+- `graph[].source`: the address of the system specification project's repository, so anyone reading a public repository knows which system is meant; left out until that repository exists.
+- `component[].key`: the component's key path in that graph.
+- `component[].role`: the part it plays, the same `role` its `component.aide` has: `project`, `subcomponent` or `queue`.
+- `component[].module`: the folder in this project where a subcomponent or queue starts. A project has none: it starts where its `.aide/` folder is. Work under a component's module is work on that component; work anywhere else is work on the project.
+- `component[].provides` and `component[].publishes` (optional): for a surface, channel or package of that component, its `key` in the graph and the `module` that is its entry point. One that is not built yet is left out, and so is a package that is the whole project. The imports show the rest: following them down from the module gives everything behind the surface, and following them up from any other module shows which surfaces a change there can reach.
+
+Only keys and places are written here. What a component does, offers and consumes is read from the graph. Most projects are part of one graph. One can be part of several: each system has its own graph, and none of them needs to know about the others. No graph is listed twice, and no component twice within a graph.
+
+Every agent that works across projects (the spec writer drafting it, the aligner walking it, an architect planning a change that crosses projects) reads it the same way, with the vocabulary below.
 
 ## The parts
 
 | Part | Where | What it is |
 |---|---|---|
 | **System specification graph** | the system specification project | How AIDE documents a distributed system: a graph whose nodes are components and whose edges are component consumes. Taken together, it is the system: components working together through the surfaces and channels between them. |
-| **System key** | `key` in `system.aide` | The one word that identifies a system (`aidemd-suite`); its readable name is `name`. Any number of app projects name the same key in their `componentOf`, but only one system intent may hold it: the key is unique on the system root, so it always resolves to exactly one system. Lowercase kebab case. |
+| **System key** | `key` in `system.aide` | The one word that identifies a system (`aidemd-suite`); its readable name is `name`. Any number of app projects name the same key in their `system`, but only one system intent may hold it: the key is unique on the system root, so it always resolves to exactly one system. Lowercase kebab case. |
 | **System intent** | `.aide/system.aide` | The top of the graph: a short, plain-language statement of what the system does and what it is for. The north star every component and interaction sequence serves. |
 | **Strategy** | `## Strategy` in `system.aide`, next to the system intent | A list of interaction sequences, each bullet describing the order of events where hand-offs flow between components of the system. |
 | **Interaction sequence** | one bullet of the Strategy | An ordered chain of interactions between components, across their component consumes: which component acts first, which acts next, in what order and with what timing, and how the system handles a hand-off between components that is late, duplicated or lost. |
-| **Project** | a top-level component | A container of components: the node for one app project, a unit of code that ships as a whole. It is itself a component of the system. Its `source` names the repository the app project is kept in. |
+| **Project** | a top-level component | A container of components: the node for one AIDE project, a folder with its own `.aide/` and root intent. That is usually a whole repository, but one repository can hold several projects. Two apps under one `.aide/` are one project with two subcomponents. It is itself a component of the system. Its `source` names the repository the project is kept in. |
 | **Component** | `component/<key>/component.aide`, and `component/<key>/component/<key>/component.aide` for one inside a project | A node: a part of the system that runs on its own. Either a piece of an app project (one module, or a collection of modules that makes up a logical section of the app), or a queue. It provides surfaces and may consume surfaces other components provide. |
 | **Component key** | the component's folder | What identifies a component: its folder name, lowercase kebab case, never written as a field. Its key path is the folders from its project down, without the `component/` folders (`aidemd-supervisor/bridge`); its readable name is `name` in its `component.aide`. |
 | **Reference** | an item of `consumes`, `enqueues`, `dequeues`, `installs` or `deadLettersFrom`, and the target of a link in an interaction sequence | How the graph points at something: `<key path>#<frontmatter path>`. Before `#` is the component's key path, its folders; after it is a path into that `component.aide`'s frontmatter, one step per level. Through an object, a step is a field name (`#description`). Through an array of objects, a step is the item's `key`: every object in an array has one, and the file type's JSON Schema marks it as the array's key, so an agent reads it from the schema instead of guessing (`#provides/audit-website`). Through an array of strings, a value is its own key: the step is the string itself, and it is always the last step. A runtime edge points at a surface or channel, so it is written `<key path>#provides/<key>`; an `installs` edge points at a published package, written `<key path>#publishes/<key>`. The field an edge sits in says what it must find. |
-| **Component type** | `type` in `component.aide` | What kind of node a component is: `project` (top level only), `subcomponent` (a piece of an app project, under its project or under another subcomponent), or `queue` (a logical component of channels, under the project where it is defined). Nothing sits under a queue. |
-| **Surface** | an item of a component's `provides` with `type: surface`, on any type but a queue | The face a component owns for other components to act upon directly (calling it, reading it, writing to it), through a protocol (`kind`) and an auth method (`auth`): an HTTP API, a CLI, an MCP server, a file layout. Only the components that act upon it have an edge to it. A surface is not a channel: what a component does after a call (writing data, enqueuing a job) stays behind its surface, and a component that later takes that job off a channel never touches the surface. Its asynchronous API is that channel instead: the channel's published payload schema, an AsyncAPI document, is to a channel what an OpenAPI document is to an HTTP surface. |
+| **Component role** | `role` in `component.aide` | The part a component plays in the system: `project` (top level only), `subcomponent` (a piece of an app project, under its project or under another subcomponent), or `queue` (a logical component of channels, under the project where it is defined). Nothing sits under a queue. |
+| **Surface** | an item of a component's `provides` with `type: surface`, on any component but a queue | The face a component owns for other components to act upon directly (calling it, reading it, writing to it), through a protocol (`kind`) and an auth method (`auth`): an HTTP API, a CLI, an MCP server, a file layout. Only the components that act upon it have an edge to it. A surface is not a channel: what a component does after a call (writing data, enqueuing a job) stays behind its surface, and a component that later takes that job off a channel never touches the surface. Its asynchronous API is that channel instead: the channel's published payload schema, an AsyncAPI document, is to a channel what an OpenAPI document is to an HTTP surface. |
 | **Provides** | `provides` in `component.aide` | The list of what a component offers the rest of the system: its surfaces, or, on a queue, its channels. |
 | **Consumes** | `consumes` in `component.aide` | The opposite of provides: the list of surfaces a component uses from other components. *Consumes* means the component reaches out to the surface (reads it, calls it, posts to it) and breaks if its contract changes. It implies no response and no timing; the surface's `kind` and the interaction sequence say those. |
 | **Component consumes** | the items of every component's `consumes`, `enqueues`, `dequeues` and `installs` | The edges of the graph: together, the system's network of links between its nodes. Each one is the logical connection from a component to a surface or a channel another component provides. The name is short for what it says: the component consumes something, and the item's reference is the link that takes you to it. Each item is one **edge**, a direct or an indirect link. A `consumes` item is a **direct** edge: it uses a surface, through its protocol and auth method, written `<key path>#provides/<key>`. An `enqueues` or `dequeues` item is an **indirect** edge: it uses a queue's channel, written `<queue key path>#provides/<key>`. When one component enqueues a channel and another dequeues it, their two indirect edges link those two components: the second consumes the first's messages through the channel. An `installs` item is a **build-time** edge: the component's code includes something another component publishes, written `<key path>#publishes/<key>`. It is not a runtime link: once installed, the component runs that code itself and never reaches the publisher. |
@@ -33,21 +60,21 @@ The system specification graph lives on its own, in what AIDE defines as a **sys
 
 ### System specification project folder structure
 
-The system intent spec, `.aide/system.aide`, sits at the root of the folder tree, above the `component/` folder. Top-level components are projects. Each project node represents a real software project that lives in its own git repository. A project directory contains a `component.aide` spec and any number of subcomponents and queues, each defined as a `component.aide` spec under the project's `component/` folder:
+The system intent spec, `.aide/system.aide`, sits at the root of the folder tree, above the `component/` folder. Top-level components are projects. Each project node represents a real software project with a root intent of its own. A project directory contains a `component.aide` spec and any number of subcomponents and queues, each defined as a `component.aide` spec under the project's `component/` folder:
 
 ```
 aidemd-suite/                                 ← the system specification project (the system root)
 ├── .aide/system.aide                         ← system key, system intent and Strategy
 └── component/
-    ├── aidemd-mcp/component.aide             ← type: project, with no subcomponents
-    ├── aidemd-supervisor/component.aide      ← type: project…
+    ├── aidemd-mcp/component.aide             ← role: project, with no subcomponents
+    ├── aidemd-supervisor/component.aide      ← role: project…
     │   └── component/
     │       ├── api/component.aide            ← …with four subcomponents
     │       ├── bridge/component.aide
     │       ├── cli/component.aide
     │       └── dashboard/component.aide
-    └── aidemd-cloud/component.aide           ← type: project
-        └── component/api/component.aide      ← type: subcomponent
+    └── aidemd-cloud/component.aide           ← role: project
+        └── component/api/component.aide      ← role: subcomponent
 ```
 
 A component's folder is its key, and its readable name is the `name` field in its `component.aide`. Its full key is the system key, a colon, then its key path, the folders without the `component/` folders: the subcomponent node at `aidemd-suite/component/aidemd-supervisor/component/bridge` is `aidemd-suite:aidemd-supervisor/bridge`. A reference adds `#` and a path into that component's frontmatter: `aidemd-suite:aidemd-supervisor/bridge#provides/notice` is the bridge's `notice` surface, the item of its `provides` whose `key` is `notice`. Everything before `#` is folders; everything after it is frontmatter, field by field, with an array item named by its `key`. Inside the graph, references leave out the `aidemd-suite:` prefix: `aidemd-supervisor/bridge#provides/notice`. A path can go deeper (`audits/rabbitmq#provides/audit-website-dead/deadLettersFrom`), and into an array of strings by the string itself, as its last step: `audits/rabbitmq#provides/audit-website-dead/deadLettersFrom/audits/rabbitmq#provides/audit-website`.
@@ -101,7 +128,7 @@ Here the web app calls the worker API, the API puts the job on RabbitMQ, and the
 ```yaml
 # component/audits/component/rabbitmq/component.aide
 name: Audit Job Channels
-type: queue
+role: queue
 source: <the audits repository, where the channels are declared>
 description: The audits job channels, run on RabbitMQ. Each job type has its own durable queue.
 provides:
@@ -121,7 +148,7 @@ provides:
 
 # component/audits/component/worker-api/component.aide
 name: Worker API
-type: subcomponent
+role: subcomponent
 provides:
   - key: enqueue-jobs
     type: surface
@@ -133,7 +160,7 @@ enqueues:
 
 # component/audits/component/worker/component.aide
 name: Audit Worker
-type: subcomponent
+role: subcomponent
 dequeues:
   - audits/rabbitmq#provides/audit-website
 ```
@@ -209,11 +236,11 @@ intent: >
 Frontmatter only, no body. The component's key is its folder, so it is not a field.
 
 - `name`: the component's readable name, for people and pages; required. Nothing references it.
-- `type`: `project`, `subcomponent` or `queue`. `project` only at the top level, `subcomponent` and `queue` only under a project, directly or inside one of its subcomponents, and nothing under a queue: a queue sits under the project where its definition, the code that declares its channels, is stored.
-- `source`: the repository URL the component is built in (for a queue, the repository where its channels are declared); optional, because a component is in the graph before its repository exists. Leave it out until then, rather than writing an address that does not exist yet.
+- `role`: `project`, `subcomponent` or `queue`. `project` only at the top level, `subcomponent` and `queue` only under a project, directly or inside one of its subcomponents, and nothing under a queue: a queue sits under the project where its definition, the code that declares its channels, is stored.
+- `source`: the repository URL the component is built in (for a queue, the repository where its channels are declared). Several components can share one; a subcomponent usually has its project's. It is optional, because a component is in the graph before its repository exists. Leave it out until then, rather than writing an address that does not exist yet.
 - `description`: what it does, provides or allows, naming no other component.
 - `consumes`: the surfaces it uses, as `<key path>#provides/<key>`; required, may be empty. Never on a `queue`.
-- `provides`: what it offers. Each item states its `type`, `surface` or `channel`. A surface has `key` (what references find it by, unique within the component), `description` (what crosses it and what for, naming no component), `kind` (a list from `http`, `websocket`, `grpc`, `files`, `cli`, `mcp`, `other`), `auth` (a list from `none`, `api-key`, `basic`, `bearer`, `session`, `oauth2`, `oidc`, `iam`, `mtls`, `signature`, `one-time-code`, `local-user`, `other`; `none` only alone) and an optional `docs` link; required, may be empty. On a `queue`, every item is a `channel`, with at least one: a queue's channels are its purpose; on any other type, every item is a `surface`. A channel has `key`, `description` (the payload, naming no component), `kind` (a list from `poll`, `listen`), `auth` (as for a surface), `schema` (a link to the published payload schema: an AsyncAPI document or a JSON Schema), and optional `docs` and `deadLettersFrom` (a list of `<queue key path>#provides/<key>`: the channels whose failures this channel receives).
+- `provides`: what it offers. Each item states its `type`, `surface` or `channel`. A surface has `key` (what references find it by, unique within the component), `description` (what crosses it and what for, naming no component), `kind` (a list from `http`, `websocket`, `grpc`, `files`, `cli`, `mcp`, `other`), `auth` (a list from `none`, `api-key`, `basic`, `bearer`, `session`, `oauth2`, `oidc`, `iam`, `mtls`, `signature`, `one-time-code`, `local-user`, `other`; `none` only alone) and an optional `docs` link; required, may be empty. On a `queue`, every item is a `channel`, with at least one: a queue's channels are its purpose; on any other component, every item is a `surface`. A channel has `key`, `description` (the payload, naming no component), `kind` (a list from `poll`, `listen`), `auth` (as for a surface), `schema` (a link to the published payload schema: an AsyncAPI document or a JSON Schema), and optional `docs` and `deadLettersFrom` (a list of `<queue key path>#provides/<key>`: the channels whose failures this channel receives).
 - `enqueues`: the channels it puts messages on, as `<queue key path>#provides/<key>`; optional.
 - `dequeues`: the channels it takes messages off, as `<queue key path>#provides/<key>`; optional. Neither `enqueues` nor `dequeues` is ever on a `queue`.
 - `publishes`: the packages it publishes for other components' code to include; packages only. Each item has `key`, `description` (what it holds and what for, naming no component), `location` (`<registry>:<name>`, such as `npm:@aidemd-mcp/system-specification-graph-contract`, never a version) and an optional `docs` link; optional. Never on a `queue`.
@@ -229,7 +256,7 @@ Each file type, `system.aide` and `component.aide`, has a published JSON Schema 
 
 The files are what people write; the graph is what AIDE's reader builds from them. Its types follow the usual graph conventions: JSON Graph Format's nodes and edges, each edge with a `source` and a `target`, and PG-Schema's node and edge types that inherit from base types. It adds ports, as graph layout formats such as Eclipse ELK's do, because an edge here ends at a surface, a channel or a published package, not at a whole component.
 
-- **Node:** identified by its key path. **Component** inherits from it, and its `type` picks the subtype: **Project**, **Subcomponent** or **Queue**.
+- **Node:** identified by its key path. **Component** inherits from it, and its `role` picks the subtype: **Project**, **Subcomponent** or **Queue**.
 - **Port:** a named point on a node, found by `<key path>#provides/<key>` or `<key path>#publishes/<key>`. **Surface**, **Channel** and **Published package** inherit from it.
 - **Edge:** a `source` node, a `target` port and a `relation`. Every component consume is one. The source is the component whose file holds the item, the target is the item's reference, and the relation is `consumes` (direct: the target must be a surface), `enqueues` or `dequeues` (indirect: the target must be a channel) or `installs` (build-time: the target must be a published package). `deadLettersFrom` is a field of a channel, not an edge.
 
@@ -241,7 +268,7 @@ The files' frontmatter has types of its own, built the same way. Everything a fr
 An array of numbers, of arrays, or of mixed values cannot be keyed, so no frontmatter has one. On these bases:
 
 - **System frontmatter** (`system.aide`): `key`, `name`, `description`, `intent`.
-- **Component frontmatter** (`component.aide`): `name`, `type`, an optional `source`, `description`, `provides`. Its `type` picks the subtype. **Project frontmatter** and **Subcomponent frontmatter** add `consumes` (required) and `enqueues`, `dequeues`, `publishes` and `installs` (optional), and their `provides` holds surfaces. **Queue frontmatter** adds nothing, and its `provides` holds channels, at least one.
+- **Component frontmatter** (`component.aide`): `name`, `role`, an optional `source`, `description`, `provides`. Its `role` picks the subtype. **Project frontmatter** and **Subcomponent frontmatter** add `consumes` (required) and `enqueues`, `dequeues`, `publishes` and `installs` (optional), and their `provides` holds surfaces. **Queue frontmatter** adds nothing, and its `provides` holds channels, at least one.
 - **Provides item:** an Item with `type`, `description`, `kind`, `auth`, optional `docs`. Its `type` picks the subtype. A **Surface** takes its `kind` from the surface list. A **Channel** takes its `kind` from `poll` and `listen`, and adds `schema` and an optional `deadLettersFrom`.
 - **Publishes item:** an Item with `description`, `location`, optional `docs`.
 - **Reference:** a string, `<key path>#<frontmatter path>`. `consumes`, `enqueues`, `dequeues`, `installs` and `deadLettersFrom` are arrays of references; `kind` and `auth` are arrays of their lists' values.
@@ -262,7 +289,7 @@ The package defines the base types once and builds each AIDE type on them, and t
 - **Only a queue provides channels, a queue provides nothing but channels, and every queue provides at least one.** A queue consumes, enqueues, dequeues, publishes and installs nothing, so it has no `consumes`, `enqueues`, `dequeues`, `publishes` or `installs`.
 - **No node is infrastructure:** no database, file storage, search index or cache. Shared data is told in the interaction sequences.
 - **Every component sits under its project.** `project` only at the top level; `subcomponent` and `queue` only under a project, directly or inside one of its subcomponents, at any depth; nothing sits under a queue. Each folder on a component's path has its own `component.aide`, up to its project: `aidemd-supervisor/bridge` needs `aidemd-supervisor`'s. A component under a folder with no `component.aide` has no project to belong to.
-- **A system key belongs to exactly one system root.** Any number of app projects name it in their `componentOf`, but no two system roots hold the same key. Where keys are registered and how that is enforced belongs to the brain, not to this doc.
+- **A system key belongs to exactly one system root.** Any number of app projects name it in their `system`, but no two system roots hold the same key. Where keys are registered and how that is enforced belongs to the brain, not to this doc.
 - **The graph holds only what the system's components exchange.** Anything else is the project's own documentation.
 - **Settled decisions of the system** go in the system specification project's own `session.aide`, and the durable ones become interaction sequences.
 

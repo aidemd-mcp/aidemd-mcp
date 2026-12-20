@@ -656,10 +656,23 @@ describe("shipped docs' relative links", () => {
 
 	it("every relative link resolves to a file that exists", () => {
 		const broken: string[] = [];
+		const unclosed: string[] = [];
 		for (const file of shippedRoots.flatMap(collectShippedDocs)) {
+			// A fenced code block holds examples, not links: lines inside one are skipped. A fence closes
+			// only with the same character, at least as long as the one that opened it.
+			let fence: { char: string; length: number } | null = null;
 			readFileSync(file, "utf8")
 				.split("\n")
 				.forEach((line, index) => {
+					const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+					if (fence === null && marker !== null && !(marker[1][0] === "`" && marker[2].includes("`"))) {
+						fence = { char: marker[1][0], length: marker[1].length };
+						return;
+					}
+					if (fence !== null) {
+						if (marker !== null && marker[1][0] === fence.char && marker[1].length >= fence.length && marker[2].trim() === "") fence = null;
+						return;
+					}
 					for (const match of line.matchAll(/\]\(([^)\s]+)\)/g)) {
 						const href = match[1];
 						if (/^(https?:|mailto:|#)/.test(href)) continue;
@@ -668,7 +681,9 @@ describe("shipped docs' relative links", () => {
 						if (!existsSync(resolved)) broken.push(`${relative(REPO_ROOT, file).split(sep).join("/")}:${index + 1} -> ${href}`);
 					}
 				});
+			if (fence !== null) unclosed.push(relative(REPO_ROOT, file).split(sep).join("/"));
 		}
+		expect(unclosed, `docs that end inside a code fence:\n${unclosed.join("\n")}`).toEqual([]);
 		expect(broken, `broken relative links:\n${broken.join("\n")}`).toEqual([]);
 	});
 });

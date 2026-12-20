@@ -3,12 +3,12 @@ import type { ComponentNode } from "@/types/systemGraph/index.js";
 import type { BrokenNode, Issue } from "@/types/systemGraph/read/index.js";
 import checkPlacement from "./index.js";
 
-function makeNode(keyPath: string, type: "project" | "subcomponent" | "queue"): ComponentNode {
+function makeNode(keyPath: string, role: "project" | "subcomponent" | "queue"): ComponentNode {
 	const base = { keyPath, name: keyPath, source: "git@github.com:owner/repo.git", description: "A component." };
-	if (type === "queue") {
+	if (role === "queue") {
 		return {
 			...base,
-			type,
+			role,
 			provides: [
 				{
 					key: "jobs",
@@ -21,7 +21,7 @@ function makeNode(keyPath: string, type: "project" | "subcomponent" | "queue"): 
 			],
 		};
 	}
-	return { ...base, type, consumes: [], provides: [] };
+	return { ...base, role, consumes: [], provides: [] };
 }
 
 function makeBroken(keyPath: string): BrokenNode {
@@ -48,8 +48,8 @@ describe("checkPlacement", () => {
 		]);
 	});
 
-	it.each(["subcomponent", "queue"] as const)("reports a %s at the top level", (type) => {
-		const issues = checkPlacement({ nodes: [makeNode("a", type)] });
+	it.each(["subcomponent", "queue"] as const)("reports a %s at the top level", (role) => {
+		const issues = checkPlacement({ nodes: [makeNode("a", role)] });
 
 		expect(issues).toEqual([
 			{
@@ -57,7 +57,7 @@ describe("checkPlacement", () => {
 				rule: "outside-project",
 				file: "component/a/component.aide",
 				component: "a",
-				message: `a is a ${type}, and only projects sit at the top level.`,
+				message: `a is a ${role}, and only projects sit at the top level.`,
 			},
 		]);
 	});
@@ -93,13 +93,13 @@ describe("checkPlacement", () => {
 		]);
 	});
 
-	it("does not judge a child of a broken component on its parent's type", () => {
+	it("does not judge a child of a broken component on its parent's role", () => {
 		const issues = checkPlacement({ nodes: [makeBroken("a"), makeNode("a/b", "subcomponent")] });
 
 		expect(issues).toEqual([]);
 	});
 
-	it("does not judge a broken component on its own type", () => {
+	it("does not judge a broken component on its own role", () => {
 		expect(checkPlacement({ nodes: [makeBroken("a")] })).toEqual([]);
 		expect(checkPlacement({ nodes: [makeNode("a", "project"), makeBroken("a/b")] })).toEqual([]);
 	});
@@ -110,7 +110,7 @@ describe("checkPlacement", () => {
 		expect(about(issues)).toEqual([["under-queue", "a/q/x"]]);
 	});
 
-	it("reports a nested project under a broken parent, since its own type is what breaks the rule", () => {
+	it("reports a nested project under a broken parent, since its own role is what breaks the rule", () => {
 		const issues = checkPlacement({ nodes: [makeBroken("a"), makeNode("a/p", "project")] });
 
 		expect(about(issues)).toEqual([["nested-project", "a/p"]]);

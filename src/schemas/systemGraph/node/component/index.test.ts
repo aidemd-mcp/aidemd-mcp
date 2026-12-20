@@ -5,7 +5,7 @@ import componentNode from "./index.js";
 const makeProjectNode = (overrides: Record<string, unknown> = {}) => ({
 	keyPath: "aidemd-mcp",
 	name: "AIDE MCP",
-	type: "project",
+	role: "project",
 	source: "https://github.com/aidemd-mcp/aidemd-mcp",
 	description: "The AIDE MCP server.",
 	provides: [],
@@ -16,7 +16,7 @@ const makeProjectNode = (overrides: Record<string, unknown> = {}) => ({
 const makeQueueNode = (overrides: Record<string, unknown> = {}) => ({
 	keyPath: "audits/rabbitmq",
 	name: "RabbitMQ",
-	type: "queue",
+	role: "queue",
 	source: "https://github.com/aidemd-mcp/audits",
 	description: "The audit queues.",
 	provides: [
@@ -38,7 +38,7 @@ describe("componentNode", () => {
 	});
 
 	it("accepts a subcomponent node", () => {
-		const node = makeProjectNode({ keyPath: "audits/worker", type: "subcomponent", enqueues: ["audits/rabbitmq#provides/audit-website"] });
+		const node = makeProjectNode({ keyPath: "audits/worker", role: "subcomponent", enqueues: ["audits/rabbitmq#provides/audit-website"] });
 		expect(componentNode.safeParse(node).success).toBe(true);
 	});
 
@@ -67,7 +67,7 @@ describe("componentNode", () => {
 		["consumes on a queue", makeQueueNode({ consumes: [] })],
 		["publishes on a queue", makeQueueNode({ publishes: [] })],
 		["installs on a queue", makeQueueNode({ installs: [] })],
-		["an unknown type", makeProjectNode({ type: "service" })],
+		["an unknown role", makeProjectNode({ role: "service" })],
 		["an unknown field", makeProjectNode({ extra: 1 })],
 	])("refuses %s", (_name, value) => {
 		expect(componentNode.safeParse(value).success).toBe(false);
