@@ -11,6 +11,7 @@
 - [agent-readable-code.md](./agent-readable-code.md)
 - [automated-qa.md](./automated-qa.md)
 - [cascading-alignment.md](./cascading-alignment.md)
+- [system-specification-graph.md](./system-specification-graph.md) — how a distributed system is documented, and the `system` field an app's root intent carries
 - [changelog.md](./changelog.md) — what changed in each release; its `[migration]` entries tell `aide-upgrader` which project files are on an older format
 
 ## Pipeline Agents

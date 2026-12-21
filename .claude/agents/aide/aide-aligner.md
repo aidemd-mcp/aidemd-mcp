@@ -52,7 +52,7 @@ The aligner runs three passes per walk: **cascade**, **brevity**, and **sibling-
      - ✗ Dashboard's root intent: "Reads the logs Tracker writes." ✓ "Reads the session logs in the per-user session record folder, per `@acme/session-contract`."
      - ✗ Tracker's contract package: "The log format Dashboard reads." ✓ "Defines the session log format the tool writes."
      - ✗ Boards' root intent: "Uses the parser Tracker built and provides a board API so Dashboard can show tasks." ✓ "Imports `@acme/board-contract` and provides an API that lists, reads and moves tasks."
-     - Only the project's root intent may name the system doc and where it is kept. Any spec below the root that mentions or points at the system doc ("see the system doc for who reads this") is a finding: a component is described by what it imports and what it provides, never by who consumes it.
+     - Only the project's root intent may name the system, through its `system` field. Any spec below the root that mentions or points at the system ("see the system intent for who reads this") is a finding: a component is described by what it imports and what it provides, never by who consumes it.
      - ✓ Tracker's session module: "Writes each event in the format `@acme/session-contract` defines." (its own published package)
      - **The subtle case, flagged for the user, never as a hard finding:** a line naming no project but describing behaviour only another project could deliver, such as "Sessions are grouped by project and closed ones hidden" in Tracker's spec. Record it as an item that asks the user whether the behaviour is this project's own.
      A line that names another project is a `spec-bloat` finding whose hint names the system intent as its home.

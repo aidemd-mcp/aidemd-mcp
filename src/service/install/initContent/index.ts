@@ -62,6 +62,7 @@ const DOC_PATHS = {
 	"agents/aide/aide-upgrader": ".claude/agents/aide/aide-upgrader.md",
 	"agents/kanban/kanban-maintainer": ".claude/agents/kanban/kanban-maintainer.md",
 	"cascading-alignment": ".aide/docs/cascading-alignment.md",
+	"system-specification-graph": ".aide/docs/system-specification-graph.md",
 	"changelog": "CHANGELOG.md",
 	"skills/study-playbook": ".claude/skills/study-playbook/SKILL.md",
 	"skills/brain": ".claude/skills/brain/SKILL.md",
@@ -145,6 +146,7 @@ const METHODOLOGY_DOCS: readonly MethodologyDocEntry[] = [
 	{ canonical: "session-aide", hostFilename: "session-aide.md" },
 	{ canonical: "brain-aide", hostFilename: "brain-aide.md" },
 	{ canonical: "cascading-alignment", hostFilename: "cascading-alignment.md" },
+	{ canonical: "system-specification-graph", hostFilename: "system-specification-graph.md" },
 	{ canonical: "changelog", hostFilename: "changelog.md" },
 ];
 

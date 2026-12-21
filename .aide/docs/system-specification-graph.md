@@ -33,7 +33,7 @@ Only keys and places are written here. What a component does, offers and consume
 
 **How a project reaches its system.** The field holds no folder: where the system specification project is checked out differs on every machine. The system's own note in the brain records its folder for each machine, under that machine's AIDE id, and the project's note records which system it belongs to, as its root or as a component. At the start of `/aide`, the agent takes the system key from this field, finds the system's note, takes this machine's folder, opens it read-only with `aide_allow_path_read` and checks that its `.aide/system.aide` carries that key; when the note or the folder is missing, it asks the user once and records the answer in the note. Then `aide_discover` on the system's folder shows its graph. The graph says how the project connects, not a limit on what it builds.
 
-Every agent that works across projects (the spec writer drafting it, the aligner walking it, an architect planning a change that crosses projects) reads it the same way, with the vocabulary below.
+Every agent that works across projects reads it the same way, with the vocabulary below.
 
 ## The parts
 
@@ -252,7 +252,7 @@ One surface per interface. A package is never a surface: a published one goes in
 
 ### Schemas
 
-Each file type, `system.aide` and `component.aide`, has a published JSON Schema (Draft 2020-12) that ships in the contract package `@aidemd-mcp/system-specification-graph-contract`, next to the Zod definitions it is generated from and the types derived from them. AIDE's tools read and write these files with those same definitions, so the schema and the tools never disagree; a release fails when the published contract differs from them. Any project that checks or reads a system specification graph installs the package instead of copying the rules. It is the full description of a file's frontmatter; the field lists above summarize it. It gives every field, which ones are required, their allowed values, and the shape of a `provides` item for each `type`. On every array of objects it marks the field the items are found by with the annotation `"x-aide-key": "key"`; an array of strings needs no mark, because a value is its own key, and the schema itself requires its values to be unique (`uniqueItems`). JSON Schema cannot check what crosses items or files: that a `key` is unique within an array of objects, that a reference resolves, that the item it finds has the right `type`. Those stay in the rules below, and AIDE's reader checks them.
+Each file type, `system.aide` and `component.aide`, has a JSON Schema (Draft 2020-12), generated from the Zod definitions AIDE's own reader checks the files with, so the two never disagree. It will be published as the contract package `@aidemd-mcp/system-specification-graph-contract`; until that is on npm, the field lists above and what `aide_discover` reports as broken are the reference. The schema is the full description of a file's frontmatter; the field lists above summarize it. It gives every field, which ones are required, their allowed values, and the shape of a `provides` item for each `type`. On every array of objects it marks the field the items are found by with the annotation `"x-aide-key": "key"`; an array of strings needs no mark, because a value is its own key, and the schema itself requires its values to be unique (`uniqueItems`). JSON Schema cannot check what crosses items or files: that a `key` is unique within an array of objects, that a reference resolves, that the item it finds has the right `type`. Those stay in the rules below, and AIDE's reader checks them.
 
 ### Graph model
 
@@ -279,7 +279,9 @@ The graph types are built from them. A Component is a Node plus its component fr
 
 The package defines the base types once and builds each AIDE type on them, and the published schemas are generated from those same definitions. A type in a published schema is complete on its own: it repeats its base's fields instead of pointing at its base, so a type validates without its base and inheritance lives in the package's definitions.
 
-## Rules every agent checks
+## Rules of the graph
+
+Write the files by these rules. `aide_discover` on a system lists under `Broken` every file that breaks the format or holds a reference that does not resolve. No tool reports the suspect items, checks the interaction sequences or checks an app's `system` field: whoever changes the graph checks those by reading it.
 
 - **An interaction sequence uses only edges that exist.** A sequence that passes through a surface no `consumes` item reaches, or a channel no `enqueues` or `dequeues` item reaches, or one no component provides, is wrong. So is a link whose target finds no component or item.
 - **An edge that no sequence uses is suspect.** Either a sequence is missing or the edge is stale.
@@ -297,5 +299,4 @@ The package defines the base types once and builds each AIDE type on them, and t
 
 ## Who works on it
 
-- **`aide-spec-writer`** drafts `system.aide` and `component.aide` from the orchestrator's interview, as it drafts `.aide` frontmatter for an app.
-- **`aide-aligner`**, in a system project, walks the graph: it allows each component's repository for reading, checks every interaction sequence against the component consumes, direct and indirect, and checks each `component.aide` and the system Strategy against that project's own specs (its root intent and module specs). It writes what it finds as a `todo.aide` in the system specification project. It never reads code across repositories; code drift stays each project's own QA.
+No AIDE agent or tool writes these files for you yet. The agent working with the user in the system specification project writes `system.aide` and each `component.aide` by hand, in the formats above, shows the user what changed, and runs `aide_discover` there to see that nothing is listed as broken. An app's `system` field is written by `aide-spec-writer`, with the user's approval.

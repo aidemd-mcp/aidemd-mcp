@@ -24,6 +24,7 @@ const METHODOLOGY_FILES = [
 	"session-aide.md",
 	"brain-aide.md",
 	"cascading-alignment.md",
+	"system-specification-graph.md",
 	"changelog.md",
 ];
 
