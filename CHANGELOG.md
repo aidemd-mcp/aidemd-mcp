@@ -6,6 +6,8 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-21
+
 ### Added
 
 - `aide_allow_path_read`, a new tool that lets `aide_discover` and `aide_read` read one folder outside the project. The folder is read-only and stays open until the server process ends. The agent gives the folder, a label and a reason (`system-root`, `system-component`, `contract` or `user-request`). A `user-request` reason needs the user's own words. Each allow is written to the session's history, and an allow that cannot be written is refused.
