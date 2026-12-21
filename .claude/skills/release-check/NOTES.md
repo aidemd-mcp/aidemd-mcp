@@ -78,15 +78,6 @@ What the harness (`run.mjs`) relies on, and what it took to find out.
 - A Windows runner's `TEMP` is an 8.3 short path (`C:\Users\RUNNER~1\...`), while `where` and npm report the long form (`runneradmin`), so 2.resolve failed on the first CI run. `ROOT` is now built from `realpathSync.native(tmpdir())`.
 - Windows runners check out with `core.autocrlf=true` by default, which turns LF fixtures into CRLF and fails the byte-exact tests; both workflows set `core.autocrlf false` before checkout.
 
-## Boot matrix (section 16)
-
-- Each scenario lives under `boot-matrix/<id>/`: the project (`<id>-app`, so its note is `projects/<id>-app.md`), its own `vault` and its own `aidemd-home`. The packed `init` creates the machine id in that home; scenarios 2 and 3 delete it or overwrite it after init. Scenarios share nothing, so they run side by side (`AIDE_RC_BOOT_CONCURRENCY`, default 3) without the one-open-session guard colliding; `AIDE_RC_BOOT_ONLY=bm.04,bm.08` runs a subset.
-- The brain is wired by hand, as in 3.wire, so the vault is never seeded by the config flow. Each scenario seeds the project-note guide (`projects/guide/project-note.md`) and, unless the case is "no index", the projects index from the project's own `brain.aide` sections (`project-note`, `projects-hub`), the same text the config flow would write. No kanban index is seeded: the boot's board step finds none and goes on, which keeps each boot short.
-- Each scenario's hooks start their own observer in its own home; the scenario stops it by the pid in that home's `observer.json`, never a pid or port of the real observer. The port list has ten ports, so do not raise the concurrency far.
-- The boot gets `ALLOWED_TOOLS` plus `Bash(date:*)` (the guide stamps `created`/`updated` from the clock) and `Bash(git remote:*)`, `Bash(git config:*)` (the guide matches a note by the repo). Questions the boot asks with `AskUserQuestion` are denied in `-p`, so the agent asks in its reply; the follow-up runs (9, 10) answer with `--resume <session id>`.
-- The system scenarios copy `../aidemd-suite` beside this repo into the scenario folder (never the original); when it is not checked out (CI), they write a minimal system fixture with the same key.
-- Notes are parsed with the repo's own `yaml` package, so the harness needs the repo's `node_modules` (it has them after the build).
-
 ## Observer commands (section 15)
 
 - They use their own AIDE root (`aidemd-home-observer`) and a free port named by `AIDE_OBSERVER_PORT`, apart from the observer the session-start hook started, and run from a project folder (`rc-project-observer`). The temp root holds every AIDE root the test uses, so a command run from the temp root itself runs from a folder that contains its AIDE folder: until 0.26.2 `observer start` refused that (the "runtime folder lies inside the project root" guard), which is how a start from a home folder failed. `15.home` covers that case on purpose.
