@@ -535,4 +535,62 @@ describe("buildReading", () => {
 			expect(systemSchema.safeParse(fields).success).toBe(true);
 		});
 	});
+
+	describe("the files it read", () => {
+		/** The paths of a reading's files, with each one's key path. */
+		const placed = (parts: Parts) => read(parts).files.map((file) => [file.path, file.keyPath]);
+
+		it("lists the system file first, with no key path and its text byte for byte", () => {
+			const crlf = SYSTEM_LINES.join("\r\n") + STRATEGY.replace(/\n/g, "\r\n") + "trailing   \r\n";
+			const parts = { ...cleanWorld(), system: { path: systemPath, text: crlf } };
+			const [first] = read(parts).files;
+
+			expect(first).toEqual({ path: systemPath, text: crlf, keyPath: null });
+		});
+
+		it("lists the components in path order whatever order they came in, a component before its parts", () => {
+			const parts: Parts = { ...cleanWorld(), components: {} };
+			const deep = make("a/b", subLines());
+			const top = make("a", projectLines());
+			const files = [deep, top];
+			const forward = buildReading({ system: parts.system, components: files, misplaced: [], unreadableFolders: [] }).files;
+			const reversed = buildReading({ system: parts.system, components: [...files].reverse(), misplaced: [], unreadableFolders: [] }).files;
+
+			expect(forward.map((file) => [file.path, file.keyPath])).toEqual([
+				[systemPath, null],
+				["component/a/component.aide", "a"],
+				["component/a/component/b/component.aide", "a/b"],
+			]);
+			expect(reversed).toEqual(forward);
+		});
+
+		it("keeps each component's text exactly as given", () => {
+			const parts = cleanWorld();
+			const given = Object.values(parts.components);
+			const listed = read(parts).files.filter((file) => file.keyPath !== null);
+
+			for (const source of given) expect(listed).toContainEqual({ ...source, keyPath: expect.any(String) });
+		});
+
+		it("keeps an unreadable component's error code and its key path", () => {
+			const unreadable: SourceFile = { path: pathOf("app/web"), unreadable: "EACCES" };
+			const files = read(put(cleanWorld(), unreadable)).files;
+
+			expect(files).toContainEqual({ path: pathOf("app/web"), unreadable: "EACCES", keyPath: "app/web" });
+		});
+
+		it("lists a broken component with its text", () => {
+			const brokenFile: SourceFile = { path: pathOf("app/web"), text: "not frontmatter" };
+			const files = read(put(cleanWorld(), brokenFile)).files;
+
+			expect(files).toContainEqual({ path: pathOf("app/web"), text: "not frontmatter", keyPath: "app/web" });
+		});
+
+		it("does not list a misplaced file or an unreadable folder", () => {
+			const parts = { ...cleanWorld(), misplaced: [{ path: "src/component.aide", type: "component" as const, message: "Out of place." }], unreadableFolders: [{ path: "component/x", code: "EACCES" }] };
+
+			expect(placed(parts).map(([path]) => path)).toEqual([systemPath, ...placed(cleanWorld()).slice(1).map(([path]) => path)]);
+			expect(read(parts).files.some((file) => file.path === "src/component.aide")).toBe(false);
+		});
+	});
 });

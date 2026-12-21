@@ -12,12 +12,40 @@ import readGovernedValue from "@/util/governedValue/read/index.js";
  * under the current name and not the older `status`, so a spec added without
  * it, or with the older name, fails here. The session record and the brain
  * config carry no governed value and must hold no column-0 `alignment:` or
- * `status:` line.
+ * `status:` line outside fenced code blocks.
  */
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const GOVERNED_KEY_LINE = /^(alignment|status):/m;
+const GOVERNED_KEY_LINE = /^(alignment|status):/;
+
+/**
+ * Finds the column-0 `alignment:` / `status:` lines that sit outside fenced
+ * code blocks, as 1-based line numbers. Fences follow CommonMark: 0 to 3
+ * leading spaces then three or more backticks or tildes opens a block, and
+ * only the same character with a run at least as long, followed by nothing
+ * but whitespace, closes it. An unclosed fence runs to the end of the text.
+ * Example text inside a fence is not a governed value.
+ */
+function findGovernedLines(text: string): number[] {
+	const found: number[] = [];
+	let fence: { char: string; length: number } | null = null;
+	text.split(/\r?\n/).forEach((line, index) => {
+		const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (fence === null) {
+			if (match) fence = { char: match[1][0], length: match[1].length };
+			else if (GOVERNED_KEY_LINE.test(line)) found.push(index + 1);
+			return;
+		}
+		const closes =
+			match !== null &&
+			match[1][0] === fence.char &&
+			match[1].length >= fence.length &&
+			match[2].trim() === "";
+		if (closes) fence = null;
+	});
+	return found;
+}
 
 describe("this repo's intent specs record alignment", () => {
 	it("every intent spec holds a set alignment value under the current name", async () => {
@@ -46,7 +74,47 @@ describe("this repo's intent specs record alignment", () => {
 		"%s holds no column-0 alignment or status line",
 		async (relativePath) => {
 			const content = await readFile(join(REPO_ROOT, relativePath), "utf8");
-			expect(content).not.toMatch(GOVERNED_KEY_LINE);
+			expect(findGovernedLines(content)).toEqual([]);
 		},
 	);
+});
+
+describe("findGovernedLines", () => {
+	it("finds a column-0 status line outside any fence", () => {
+		expect(findGovernedLines("title\nstatus: draft\n")).toEqual([2]);
+	});
+
+	it("finds a column-0 alignment line outside any fence", () => {
+		expect(findGovernedLines("alignment: aligned\n")).toEqual([1]);
+	});
+
+	it("skips governed lines inside a backtick fence", () => {
+		expect(findGovernedLines("```yaml\nstatus: draft\nalignment: aligned\n```\n")).toEqual([]);
+	});
+
+	it("skips governed lines inside a tilde fence", () => {
+		expect(findGovernedLines("~~~\nstatus: draft\n~~~\n")).toEqual([]);
+	});
+
+	it("finds a governed line again after the closing fence", () => {
+		expect(findGovernedLines("```\nstatus: a\n```\nstatus: b\n")).toEqual([4]);
+	});
+
+	it("ignores an indented governed line outside a fence", () => {
+		expect(findGovernedLines("  status: x\n")).toEqual([]);
+	});
+
+	it("does not close a backtick fence on a tilde line or a shorter backtick run", () => {
+		expect(findGovernedLines("````\n~~~\n```\nstatus: x\n````\n")).toEqual([]);
+	});
+
+	it("hides everything after an unclosed fence", () => {
+		expect(findGovernedLines("```\nstatus: x\nalignment: y\n")).toEqual([]);
+	});
+
+	it("gives the same line numbers for CRLF text as for LF text", () => {
+		const lf = "status: a\n```\nstatus: b\n```\nalignment: c\n";
+		expect(findGovernedLines(lf.replace(/\n/g, "\r\n"))).toEqual(findGovernedLines(lf));
+		expect(findGovernedLines(lf)).toEqual([1, 5]);
+	});
 });

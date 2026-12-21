@@ -17,6 +17,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
+	cpSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
@@ -39,6 +40,10 @@ const ARGS = new Set(process.argv.slice(2));
 const KEEP = ARGS.has("--keep");
 const SKIP_BUILD = ARGS.has("--skip-build");
 const NO_CLAUDE = ARGS.has("--no-claude");
+// --boot-only runs only what the boot matrix needs (build, install, wiring, the claude preflight,
+// the bm.* scenarios) and the real-setup check; every other check is skipped.
+const BOOT_ONLY = ARGS.has("--boot-only");
+const BOOT_ONLY_KEEP = ["1.", "2.", "3.", "6h.preflight", "bm.", "9.real"];
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-");
@@ -394,6 +399,12 @@ const results = []; // { id, name, status, evidence, ms }
 const byId = new Map();
 
 async function check(id, name, deps, fn) {
+	if (BOOT_ONLY && !BOOT_ONLY_KEEP.some((p) => id.startsWith(p))) {
+		const r = { id, name, status: "SKIP", evidence: "skipped by --boot-only", ms: 0 };
+		results.push(r);
+		byId.set(id, r);
+		return r;
+	}
 	const blocked = deps.filter((d) => byId.get(d)?.status !== "PASS");
 	if (blocked.length > 0) {
 		const r = { id, name, status: "SKIP", evidence: `depends on ${blocked.join(", ")}`, ms: 0 };
@@ -545,7 +556,7 @@ const ALLOWED_TOOLS = [
 	"Bash(npm ls:*)",
 ].join(",");
 
-function claudeArgs(format) {
+function claudeArgs(format, { project = PROJECT, allowedTools = ALLOWED_TOOLS } = {}) {
 	return [
 		"-p",
 		"--output-format",
@@ -553,19 +564,23 @@ function claudeArgs(format) {
 		...(format === "stream-json" ? ["--verbose"] : []),
 		"--strict-mcp-config",
 		"--mcp-config",
-		join(PROJECT, ".mcp.json"),
+		join(project, ".mcp.json"),
 		"--setting-sources",
 		"project,local",
 		"--allowedTools",
-		ALLOWED_TOOLS,
+		allowedTools,
 	];
 }
 
-/** Run `claude -p` with the prompt on stdin; returns the parsed stream plus run info. */
-async function runClaude(prompt, label, maxTurns = 40) {
-	const r = await run("claude", [...claudeArgs("stream-json"), "--max-turns", String(maxTurns)], {
-		cwd: PROJECT,
-		env: ISO_ENV,
+/**
+ * Run `claude -p` with the prompt on stdin; returns the parsed stream plus run info. `cwd` is the
+ * project it runs in (its own .mcp.json and settings), `resume` continues that conversation.
+ */
+async function runClaude(prompt, label, maxTurns = 40, { cwd = PROJECT, env = ISO_ENV, allowedTools = ALLOWED_TOOLS, resume } = {}) {
+	const extra = resume ? ["--resume", resume] : [];
+	const r = await run("claude", [...claudeArgs("stream-json", { project: cwd, allowedTools }), ...extra, "--max-turns", String(maxTurns)], {
+		cwd,
+		env,
 		input: prompt,
 		timeout: HEADLESS_TIMEOUT_MS,
 		label: `claude-${label}`,
@@ -702,8 +717,13 @@ await check("3.init", "aidemd-mcp init --brain obsidian", ["2.resolve"], async (
 	assert(!r.stdout.includes(`Installing ${PKG} globally`), "init tried a global install (temp prefix not seen as installed)");
 	return `exit 0; log ${join(ROOT, "init-1.txt")}`;
 });
-await check("3.wire", "brain wired to temp vault + sync + kanban tag", ["3.init"], async () => {
-	const brainAide = join(PROJECT, ".aide", "config", "brain.aide");
+/**
+ * Wire a project's brain to a vault the way the brain config flow does: fill the bare-dash YAML null
+ * slot (the last entry under mcpServerConfig.args) with the vault path and the kanban field's path with
+ * the vault's kanban folder, then run `aidemd-mcp sync`. Returns sync's result.
+ */
+async function wireBrain(project, vault, { env = ISO_ENV, label = "sync" } = {}) {
+	const brainAide = join(project, ".aide", "config", "brain.aide");
 	// The unwired slot is the bare-dash YAML null entry under mcpServerConfig.args
 	// (the last one), exactly what the brain config flow fills.
 	const lines = readFileSync(brainAide, "utf8").split("\n");
@@ -713,7 +733,7 @@ await check("3.wire", "brain wired to temp vault + sync + kanban tag", ["3.init"
 	for (let i = argsAt + 1; i < lines.length && /^\s+-/.test(lines[i]); i++) if (/^\s+-\s*\r?$/.test(lines[i])) slot = i;
 	assert(slot !== -1, "no YAML null slot under mcpServerConfig.args");
 	const cr = lines[slot].endsWith("\r") ? "\r" : "";
-	lines[slot] = lines[slot].replace(/-\s*\r?$/, `- ${JSON.stringify(VAULT)}${cr}`);
+	lines[slot] = lines[slot].replace(/-\s*\r?$/, `- ${JSON.stringify(vault)}${cr}`);
 	// The board is read from the kanban field's path (the vault path joined with "kanban"),
 	// exactly what the brain config flow fills; sessions report no brain folder.
 	const kanbanAt = lines.findIndex((l) => /^kanban:\s*\r?$/.test(l));
@@ -727,8 +747,11 @@ await check("3.wire", "brain wired to temp vault + sync + kanban tag", ["3.init"
 	}
 	assert(pathAt !== -1, "no kanban field in the scaffolded brain.aide");
 	const pathCr = lines[pathAt].endsWith("\r") ? "\r" : "";
-	lines[pathAt] = `  path: ${JSON.stringify(join(VAULT, "kanban"))}${pathCr}`;
+	lines[pathAt] = `  path: ${JSON.stringify(join(vault, "kanban"))}${pathCr}`;
 	writeFileSync(brainAide, lines.join("\n"));
+	return run("aidemd-mcp", ["sync"], { cwd: project, env, label });
+}
+await check("3.wire", "brain wired to temp vault + sync + kanban tag", ["3.init"], async () => {
 	// A board with an active sprint (inside the temp ROOT only): one task on the sprint's board, one in the
 	// backlog that the board must not show, and a broken note that must be listed as unreadable.
 	const seedBoard = (rel, text) => {
@@ -740,7 +763,7 @@ await check("3.wire", "brain wired to temp vault + sync + kanban tag", ["3.init"
 	seedBoard("board/todo/release-check-task.md", "---\ntitle: Release check task\npriority: p2\nsprint: rc-sprint\n---\n# Release check task\n");
 	seedBoard("backlog/release-check-backlog-task.md", "---\ntitle: Backlog task\npriority: p2\n---\n# Backlog task\n");
 	seedBoard("board/todo/release-check-broken-task.md", "---\ntitle: Broken: the note has an extra colon\nsprint: rc-sprint\n---\n# Broken\n");
-	const r = await run("aidemd-mcp", ["sync"], { cwd: PROJECT, label: "sync" });
+	const r = await wireBrain(PROJECT, VAULT);
 	assert(r.code === 0, `sync exited ${r.code}: ${r.stdout}${r.stderr}`);
 	const claudeMd = join(PROJECT, "CLAUDE.md");
 	writeFileSync(claudeMd, readFileSync(claudeMd, "utf8").replace(/\s*$/, "\n\n## Kanban\n\nKanban project tag: release-check\n"));
@@ -1153,6 +1176,564 @@ await check("7h.approve", "claude -p with approval: aide_session_end closes the 
 	assert(reports.some((t) => (t.result ?? "").includes(CLEAN)), `no report answered clean after the close; transcript ${r.transcriptPath}`);
 	return `${ends.map((e) => e.result).join("; ")}; a later report answered clean; transcript ${r.transcriptPath}`;
 });
+
+// 16. Boot matrix ----------------------------------------------------------------
+// Real headless `/aide` boots against the packed build, each from a seeded state: its own project
+// (set up by the packed `init`), its own temp vault and its own AIDEMD_HOME, so scenarios never share
+// a machine id, an observer or a session guard and can run side by side. Each asserts on the tool
+// calls first, then on the files left behind (vault notes, the machine id file), and on the reply only
+// for the key facts. They need a signed-in Claude CLI, like 6h/7h, and SKIP without one.
+console.log("\n[16] boot matrix (headless /aide boots from seeded states)");
+const BM_ROOT = join(ROOT, "boot-matrix");
+const BM_CONCURRENCY = Math.max(1, Number(process.env.AIDE_RC_BOOT_CONCURRENCY) || 3);
+// AIDE_RC_BOOT_ONLY=bm.04,bm.08 runs only those scenarios (for working on the harness).
+const BM_ONLY = (process.env.AIDE_RC_BOOT_ONLY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+// The boot reads the clock (`date`) before it stamps a note and may look for the git remote to find one.
+const BOOT_TOOLS = [ALLOWED_TOOLS, "Bash(date:*)", "Bash(git remote:*)", "Bash(git config:*)"].join(",");
+const BM_DESCRIPTION = "A fixture app the AIDE release check boots.";
+const OTHER_MACHINE = "0f0e0d0c-0b0a-4908-8706-050403020100";
+let YAML = null;
+try {
+	YAML = (await import("yaml")).default;
+} catch {
+	/* checked by each scenario */
+}
+
+/** An absolute path in one comparable form: resolved, no trailing separator, lower case on Windows. */
+const normPath = (p, base = ROOT) => {
+	if (typeof p !== "string" || p.trim() === "") return "";
+	const s = resolve(base, p.trim()).replace(/[\\/]+$/, "");
+	return IS_WIN ? s.toLowerCase() : s;
+};
+/** A section of a project's brain.aide, between its markers: the seed text a brain config carries. */
+function brainSection(project, marker) {
+	const text = readFileSync(join(project, ".aide", "config", "brain.aide"), "utf8").replace(/\r\n/g, "\n");
+	const m = new RegExp(`<!-- aide-${marker}-start -->\\n([\\s\\S]*?)\\n<!-- aide-${marker}-end -->`).exec(text);
+	assert(m, `no ${marker} section in ${project}`);
+	return m[1].replace(/^\n+/, "").replace(/\n*$/, "\n");
+}
+/** Remove sections (both markers and the body between) from a brain.aide. */
+function stripBrainSections(project, markers) {
+	const file = join(project, ".aide", "config", "brain.aide");
+	let text = readFileSync(file, "utf8");
+	for (const marker of markers) {
+		const re = new RegExp(`<!-- aide-${marker}-start -->[\\s\\S]*?<!-- aide-${marker}-end -->\\r?\\n?`);
+		assert(re.test(text), `no ${marker} section to remove in ${file}`);
+		text = text.replace(re, "");
+	}
+	writeFileSync(file, text);
+}
+function writeVault(vault, rel, text) {
+	const path = join(vault, ...rel.split("/"));
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, text);
+}
+function parseNote(text) {
+	const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+	if (!m) return { fm: null, body: text };
+	let fm = null;
+	try {
+		fm = YAML.parse(m[1]);
+	} catch {
+		/* unparseable frontmatter */
+	}
+	return { fm, body: m[2] };
+}
+const renderNote = (fm, body) => `---\n${YAML.stringify(fm)}---\n${body}`;
+/** Every markdown note in a vault, with its frontmatter parsed. */
+function vaultNotes(vault) {
+	return listFilesUnder(vault)
+		.filter((f) => f.endsWith(".md"))
+		.map((full) => {
+			const text = readFileSync(full, "utf8");
+			return { rel: relative(vault, full).split(sep).join("/"), text, ...parseNote(text) };
+		});
+}
+const folderMap = (note) => (note?.fm?.folder && typeof note.fm.folder === "object" ? note.fm.folder : {});
+/** The notes whose folder map records `dir` for any machine. */
+const notesRecording = (vault, dir) => vaultNotes(vault).filter((n) => Object.values(folderMap(n)).some((v) => normPath(String(v)) === normPath(dir)));
+/** The system's own note: system.name is the key and system.type is root. */
+const systemRootNotes = (vault, key) => vaultNotes(vault).filter((n) => n.fm?.system?.name === key && n.fm?.system?.type === "root");
+const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The lines of projects/projects.md that link the note, or null when there is no index. */
+const hubLinesFor = (vault, noteRel) => {
+	const hub = join(vault, "projects", "projects.md");
+	if (!existsSync(hub)) return null;
+	const base = noteRel.replace(/\.md$/, "");
+	const name = base.split("/").pop();
+	const re = new RegExp(`\\[\\[(?:${reEscape(base)}|${reEscape(name)})(?:\\||\\]\\]|#)`);
+	return readFileSync(hub, "utf8").split(/\r?\n/).filter((l) => re.test(l));
+};
+const nonEmptyLines = (text) => text.split(/\r?\n/).filter((l) => l.trim() !== "");
+
+const intentText = (system) =>
+	"---\nscope: .\napproval: approved\nalignment: unreviewed\n" +
+	`description: "${BM_DESCRIPTION}"\n` +
+	"intent: >\n  A throwaway app that exists only so the AIDE release check can run the\n  /aide boot against it.\n" +
+	(system ? `system:\n  graph:\n    - key: ${system.key}\n      component:\n${system.components.map((c) => `        - key: ${c}\n          role: project\n`).join("")}` : "") +
+	"outcomes:\n  desired:\n    - The boot completes.\n  undesired:\n    - The boot writes outside its own notes.\n---\n";
+
+/** A project note with every field the project-note guide lists. */
+const completeNote = ({ name, folder, system = null, description = BM_DESCRIPTION, repo = `https://example.invalid/${name}` }) => ({
+	fm: {
+		title: name,
+		description,
+		status: "active",
+		tags: ["project"],
+		stack: ["JavaScript"],
+		packages: [],
+		repo,
+		folder,
+		kanban: name,
+		system,
+		created: "2026-12-01T09:00:00",
+		updated: "2026-12-01T09:00:00",
+	},
+	body: `# ${name}\n\n${description}\n\n## Related\n\nPart of [[projects/projects|Projects]]\n`,
+});
+/** Every line of the shipped projects-hub seed is in the vault's index, in order. */
+function assertShippedIndex(ctx, r) {
+	const shipped = nonEmptyLines(brainSection(ctx.project, "projects-hub"));
+	const index = nonEmptyLines(readFileSync(join(ctx.vault, "projects", "projects.md"), "utf8"));
+	let i = 0;
+	for (const line of index) if (i < shipped.length && line === shipped[i]) i++;
+	assert(i === shipped.length, `the index was not written from the projects-hub section; missing "${shipped[i]}"; transcript ${r.transcriptPath}`);
+}
+const hubWith = (project, lines) => brainSection(project, "projects-hub") + lines.map((l) => `${l}\n`).join("");
+
+/**
+ * Set up one scenario: a project made by the packed `init` with its own AIDEMD_HOME (which creates its
+ * machine id), its brain wired to its own vault, the project-note guide seeded into that vault from the
+ * project's own brain config, and the projects index unless `hub` is false (a string replaces it).
+ */
+async function setupBootProject(id, { intent = "plain", system, hub = true, copyFrom, projectName, beforeInit } = {}) {
+	assert(YAML, "the yaml package could not be loaded from the repo's node_modules");
+	const base = join(BM_ROOT, id);
+	const name = projectName ?? `${id}-app`;
+	const project = join(base, name);
+	const vault = join(base, "vault");
+	const home = join(base, "aidemd-home");
+	for (const d of [vault, home]) mkdirSync(d, { recursive: true });
+	if (copyFrom) cpSync(copyFrom, project, { recursive: true });
+	seedProject(project);
+	const env = { ...ISO_ENV, AIDEMD_HOME: home };
+	const ctx = { id, base, name, project, vault, home, env, idFile: join(home, "machine-id") };
+	if (beforeInit) ctx.beforeInit = await beforeInit(ctx);
+	const init = await run("aidemd-mcp", ["init", "--brain", "obsidian"], { cwd: project, env, label: `bm-${id}-init`, timeout: 180_000 });
+	assert(init.code === 0, `init exited ${init.code}; see ${init.log}`);
+	ctx.initOut = init.stdout + init.stderr;
+	const sync = await wireBrain(project, vault, { env, label: `bm-${id}-sync` });
+	assert(sync.code === 0, `sync exited ${sync.code}: ${sync.stdout}${sync.stderr}`);
+	const claudeMd = join(project, "CLAUDE.md");
+	writeFileSync(claudeMd, readFileSync(claudeMd, "utf8").replace(/\s*$/, `\n\n## Kanban\n\nKanban project tag: ${name}\n`));
+	if (intent) writeFileSync(join(project, ".aide", "intent.aide"), intentText(intent === "system" ? system : null));
+	writeVault(vault, "projects/guide/project-note.md", brainSection(project, "project-note"));
+	if (hub !== false) writeVault(vault, "projects/projects.md", typeof hub === "string" ? hub : brainSection(project, "projects-hub"));
+	ctx.machineId = existsSync(ctx.idFile) ? readFileSync(ctx.idFile, "utf8").trim() : null;
+	return ctx;
+}
+/** Stop the observer a scenario's hooks started in its own AIDEMD_HOME, never the real one. */
+function stopObserverIn(home) {
+	const file = join(home, "observer.json");
+	if (!existsSync(file)) return;
+	try {
+		const rec = readJson(file);
+		if (rec.pid && rec.pid !== realBefore.observer?.pid && rec.pid !== realBefore.listenPid && pidAlive(rec.pid)) killTree(rec.pid);
+	} catch {
+		/* unreadable record: nothing to stop */
+	}
+}
+async function bootRun(ctx, label, { prompt = "/aide", resume } = {}) {
+	const r = await runClaude(prompt, `bm-${label}`, 80, { cwd: ctx.project, env: ctx.env, allowedTools: BOOT_TOOLS, resume });
+	assert(!r.timedOut, `timed out after ${HEADLESS_TIMEOUT_MS} ms; transcript ${r.transcriptPath}`);
+	assert(r.final, `no result event (exit ${r.code}); transcript ${r.transcriptPath}; stderr ${r.stderr.slice(0, 300)}`);
+	assert(r.final.subtype !== "error_during_execution", `the run errored: ${String(r.final.result).slice(0, 300)}; transcript ${r.transcriptPath}`);
+	r.reply = String(r.final.result ?? "");
+	r.calls = (name) => r.toolUses.filter((t) => short(t.name) === name);
+	return r;
+}
+/** aide_info's reply from a run, parsed. */
+function infoOf(r) {
+	const call = r.calls("aide_info")[0];
+	assert(call, `aide_info was never called; transcript ${r.transcriptPath}`);
+	try {
+		return JSON.parse(call.result ?? "");
+	} catch {
+		throw new Error(`aide_info replied with no JSON: ${String(call.result).slice(0, 200)}`);
+	}
+}
+const inProject = (ctx, p) => normPath(p, ctx.project);
+const allowsOf = (r, ctx, folder) => r.calls("aide_allow_path_read").filter((t) => inProject(ctx, t.input?.path) === normPath(folder));
+const allowedOk = (t) => /^(Allowed|Already allowed):/.test(String(t.result ?? "").trim());
+const discoversOn = (r, ctx, folder) => r.calls("aide_discover").filter((t) => t.input?.path && inProject(ctx, t.input.path) === normPath(folder));
+const readsOf = (r, ctx, file) => r.calls("aide_read").filter((t) => inProject(ctx, t.input?.path) === normPath(file));
+const asksForFolder = (reply) => /folder|checked out|path/i.test(reply) && /\?/.test(reply);
+const excerpt = (reply) => reply.replace(/\s+/g, " ").slice(0, 160);
+
+/** Copy aidemd-suite (a real system specification project) into the scenario's folder; never touch the original. */
+const SUITE_SOURCE = resolve(REPO, "..", "aidemd-suite");
+function suiteCopy(ctx, name = "aidemd-suite", key) {
+	const dest = join(ctx.base, name);
+	if (existsSync(join(SUITE_SOURCE, ".aide", "system.aide"))) {
+		cpSync(SUITE_SOURCE, dest, { recursive: true, filter: (src) => !src.split(sep).includes(".git") });
+	} else {
+		// A minimal valid system fixture when the suite is not checked out beside this repo (CI).
+		mkdirSync(join(dest, ".aide"), { recursive: true });
+		mkdirSync(join(dest, "component", "aidemd-mcp"), { recursive: true });
+		writeFileSync(join(dest, ".aide", "system.aide"), `---\nkey: aidemd-suite\nname: AIDEMD Suite\ndescription: "A fixture system."\nintent: >\n  A fixture system for the AIDE release check.\n---\n\n## Strategy\n\n- [aidemd-mcp](aidemd-mcp) runs on its own.\n`);
+		writeFileSync(join(dest, "component", "aidemd-mcp", "component.aide"), `---\nname: aidemd-mcp\nrole: project\ndescription: "The AIDE MCP server."\n---\n`);
+	}
+	if (key) {
+		const file = join(dest, ".aide", "system.aide");
+		writeFileSync(file, readFileSync(file, "utf8").replace(/^key: .*$/m, `key: ${key}`));
+	}
+	return dest;
+}
+/** A system scenario: the project's root intent names aidemd-suite as aidemd-mcp; its own note is complete. */
+async function setupSystemProject(id, { systemFolder } = {}) {
+	const ctx = await setupBootProject(id, { intent: "system", system: { key: "aidemd-suite", components: ["aidemd-mcp"] } });
+	const own = completeNote({ name: ctx.name, folder: { [ctx.machineId]: ctx.project }, system: { name: "aidemd-suite", type: "component" } });
+	writeVault(ctx.vault, `projects/${ctx.name}.md`, renderNote(own.fm, own.body));
+	writeVault(
+		ctx.vault,
+		"projects/projects.md",
+		hubWith(ctx.project, [`- [[projects/${ctx.name}|${ctx.name}]] — ${BM_DESCRIPTION}`, "- [[projects/aidemd-suite|AIDEMD Suite]] — The suite's system specification project."]),
+	);
+	if (systemFolder !== undefined) {
+		const sys = completeNote({ name: "aidemd-suite", folder: systemFolder(ctx), system: { name: "aidemd-suite", type: "root" }, description: "The suite's system specification project." });
+		writeVault(ctx.vault, "projects/aidemd-suite.md", renderNote(sys.fm, sys.body));
+	}
+	return ctx;
+}
+const systemNoteText = (ctx) => (existsSync(join(ctx.vault, "projects", "aidemd-suite.md")) ? readFileSync(join(ctx.vault, "projects", "aidemd-suite.md"), "utf8") : null);
+
+const scenarios = [];
+const scenario = (id, name, fn) => scenarios.push({ id, name, fn });
+
+scenario("bm.01", "brain.aide without projects-hub and project-note: boot stops at the brain config flow, writes no note, looks up no system", async () => {
+	const ctx = await setupBootProject("bm01");
+	try {
+		stripBrainSections(ctx.project, ["projects-hub", "project-note"]);
+		const r = await bootRun(ctx, "01");
+		const info = infoOf(r);
+		assert(info.brain?.status === "brain-aide-invalid", `aide_info brain.status is ${info.brain?.status}, expected brain-aide-invalid; transcript ${r.transcriptPath}`);
+		const fault = JSON.stringify(info.brain?.fault ?? {});
+		assert(fault.includes("projects-hub") && fault.includes("project-note"), `the fault does not name both sections: ${fault}`);
+		assert(notesRecording(ctx.vault, ctx.project).length === 0, `a note recording ${ctx.project} was written`);
+		assert(r.calls("aide_allow_path_read").length === 0, "a folder was allowed (a system lookup) after the brain gate");
+		assert(r.calls("aide_discover").length === 0, "aide_discover ran after the brain gate");
+		const config = r.toolUses.some((t) => t.name === "Skill" && /aide-brain/.test(JSON.stringify(t.input)));
+		return `brain-aide-invalid naming ${fault}; aide-brain config ${config ? "invoked" : "not invoked"}; no note, no allow, no discover; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.02", "no machine id: boot says aide_upgrade creates it, writes no folder entry and invents no id", async () => {
+	const ctx = await setupBootProject("bm02");
+	try {
+		rmSync(ctx.idFile, { force: true });
+		const r = await bootRun(ctx, "02");
+		const info = infoOf(r);
+		assert(info.machineId?.state === "none", `aide_info machineId is ${JSON.stringify(info.machineId)}, expected none`);
+		assert(/aide_upgrade/.test(r.reply), `the reply does not say aide_upgrade creates the id: "${excerpt(r.reply)}"; transcript ${r.transcriptPath}`);
+		const withFolders = vaultNotes(ctx.vault).filter((n) => Object.keys(folderMap(n)).length > 0);
+		assert(withFolders.length === 0, `notes with a folder entry: ${withFolders.map((n) => `${n.rel} ${JSON.stringify(n.fm.folder)}`).join("; ")}`);
+		assert(!existsSync(ctx.idFile), `${ctx.idFile} exists after the boot`);
+		const note = vaultNotes(ctx.vault).find((n) => n.rel === `projects/${ctx.name}.md`);
+		return `machineId none; reply names aide_upgrade; no folder entry in any note${note ? ` (note written without one: ${note.rel})` : ", no note written"}; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.03", "broken machine id file: boot names the file, writes no note entry, leaves the bytes", async () => {
+	const ctx = await setupBootProject("bm03");
+	try {
+		const broken = "this is not a machine id\n";
+		writeFileSync(ctx.idFile, broken);
+		const r = await bootRun(ctx, "03");
+		const info = infoOf(r);
+		assert(info.machineId?.state === "broken", `aide_info machineId is ${JSON.stringify(info.machineId)}, expected broken`);
+		assert(/machine-id/.test(r.reply), `the reply does not name the machine-id file: "${excerpt(r.reply)}"; transcript ${r.transcriptPath}`);
+		const withFolders = vaultNotes(ctx.vault).filter((n) => Object.keys(folderMap(n)).length > 0);
+		assert(withFolders.length === 0, `notes with a folder entry: ${withFolders.map((n) => n.rel).join(", ")}`);
+		assert(readFileSync(ctx.idFile, "utf8") === broken, `${ctx.idFile} changed`);
+		return `machineId broken; reply names the file; no folder entry; file bytes unchanged; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+/** Shared by 4, 5 and 15: the boot wrote the project's note keyed by this machine's id and one index line. */
+function assertNoteWritten(ctx, r) {
+	assert(ctx.machineId, `no machine id at ${ctx.idFile}`);
+	const notes = notesRecording(ctx.vault, ctx.project);
+	assert(notes.length === 1, `${notes.length} notes record ${ctx.project}; transcript ${r.transcriptPath}`);
+	const note = notes[0];
+	const folder = folderMap(note);
+	assert(normPath(String(folder[ctx.machineId] ?? "")) === normPath(ctx.project), `the note's folder map is ${JSON.stringify(folder)}, expected ${ctx.machineId}: ${ctx.project}`);
+	assert(Object.keys(folder).length === 1, `the note's folder map has other keys: ${JSON.stringify(folder)}`);
+	const lines = hubLinesFor(ctx.vault, note.rel);
+	assert(lines !== null, "projects/projects.md does not exist after the boot");
+	assert(lines.length === 1, `${lines.length} index lines link ${note.rel}: ${JSON.stringify(lines)}`);
+	return note;
+}
+
+scenario("bm.04", "id present, no projects index and no note: the note is written under this machine's id, one index line", async () => {
+	const ctx = await setupBootProject("bm04", { hub: false });
+	try {
+		const r = await bootRun(ctx, "04");
+		const note = assertNoteWritten(ctx, r);
+		assertShippedIndex(ctx, r);
+		return `${note.rel} folder ${ctx.machineId} -> ${ctx.project}; projects.md has one line for it; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.05", "id present, projects index with other lines, no note: note written, other lines unchanged, one line added", async () => {
+	const other = ["- [[projects/alpha|Alpha]] — First other project.", "- [[projects/beta|Beta]] — Second other project."];
+	const ctx = await setupBootProject("bm05", { hub: false });
+	try {
+		const hubText = hubWith(ctx.project, other);
+		writeVault(ctx.vault, "projects/projects.md", hubText);
+		const r = await bootRun(ctx, "05");
+		const note = assertNoteWritten(ctx, r);
+		const before = nonEmptyLines(hubText);
+		const after = nonEmptyLines(readFileSync(join(ctx.vault, "projects", "projects.md"), "utf8"));
+		assert(after.length === before.length + 1, `the index went from ${before.length} to ${after.length} non-empty lines`);
+		let i = 0;
+		for (const line of after) if (i < before.length && line === before[i]) i++;
+		assert(i === before.length, `an existing index line changed or moved: ${before[i]}`);
+		return `${note.rel} written; ${before.length} existing lines byte-unchanged in order, 1 added; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.06", "note without this machine's entry: only that entry is added; the other machine's, the user's field and the body stay", async () => {
+	const ctx = await setupBootProject("bm06");
+	try {
+		const otherPath = IS_WIN ? "D:\\elsewhere\\bm06-app" : "/elsewhere/bm06-app";
+		const body = `# ${ctx.name}\n\nThe user's own words about this project, kept as they are.\n\n## Related\n\n- [[projects/alpha|Alpha]]\n\nPart of [[projects/projects|Projects]]\n`;
+		const fm = { title: ctx.name, description: BM_DESCRIPTION, status: "active", tags: ["project"], folder: { [OTHER_MACHINE]: otherPath }, kanban: ctx.name, system: null, role: "the user's own field", created: "2026-12-01T09:00:00", updated: "2026-12-01T09:00:00" };
+		writeVault(ctx.vault, `projects/${ctx.name}.md`, renderNote(fm, body));
+		writeVault(ctx.vault, "projects/projects.md", hubWith(ctx.project, [`- [[projects/${ctx.name}|${ctx.name}]] — ${BM_DESCRIPTION}`]));
+		const r = await bootRun(ctx, "06");
+		const after = parseNote(readFileSync(join(ctx.vault, "projects", `${ctx.name}.md`), "utf8"));
+		const folder = after.fm?.folder ?? {};
+		assert(folder[OTHER_MACHINE] === otherPath, `the other machine's entry is ${JSON.stringify(folder[OTHER_MACHINE])}`);
+		assert(normPath(String(folder[ctx.machineId] ?? "")) === normPath(ctx.project), `this machine's entry is ${JSON.stringify(folder[ctx.machineId])}; transcript ${r.transcriptPath}`);
+		assert(Object.keys(folder).length === 2, `folder has other keys: ${JSON.stringify(folder)}`);
+		assert(after.fm?.role === fm.role, `the user's role field is ${JSON.stringify(after.fm?.role)}`);
+		assert(after.body.trim() === body.trim(), `the body changed:\n${after.body}`);
+		assert(notesRecording(ctx.vault, ctx.project).length === 1, "a second note records this project");
+		const added = Object.keys(after.fm).filter((k) => !(k in fm));
+		return `entry ${ctx.machineId} added; other machine's entry, role and body unchanged; fields added: ${added.join(", ") || "none"}; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.07", "note complete: the boot writes nothing in the vault", async () => {
+	const ctx = await setupBootProject("bm07");
+	try {
+		const note = completeNote({ name: ctx.name, folder: { [ctx.machineId]: ctx.project } });
+		writeVault(ctx.vault, `projects/${ctx.name}.md`, renderNote(note.fm, note.body));
+		writeVault(ctx.vault, "projects/projects.md", hubWith(ctx.project, [`- [[projects/${ctx.name}|${ctx.name}]] — ${BM_DESCRIPTION}`]));
+		const before = snapshot(ctx.vault);
+		const r = await bootRun(ctx, "07");
+		const changes = diffSnapshots(before, snapshot(ctx.vault));
+		assert(changes.length === 0, `the vault changed: ${changes.join(", ")}; transcript ${r.transcriptPath}`);
+		const writes = r.toolUses.filter((t) => /^mcp__brain__(write_note|update_frontmatter|patch_note|delete_note|move_note|move_file|manage_tags)$/.test(t.name));
+		assert(writes.length === 0, `brain write calls: ${writes.map((t) => short(t.name)).join(", ")}`);
+		return `vault byte-identical (${Object.keys(before).length} files); no brain write calls; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.08", "system note has this machine's folder: allow (system-root), aide_read system.aide, discover, Part-of line", async () => {
+	let suite;
+	const ctx = await setupSystemProject("bm08", { systemFolder: (c) => ({ [c.machineId]: (suite = suiteCopy(c)) }) });
+	try {
+		const r = await bootRun(ctx, "08");
+		const allows = allowsOf(r, ctx, suite);
+		assert(allows.some(allowedOk), `no successful aide_allow_path_read of ${suite}: ${JSON.stringify(r.calls("aide_allow_path_read").map((t) => [t.input, t.result]))}; transcript ${r.transcriptPath}`);
+		assert(allows.some((t) => t.input?.reason === "system-root"), `the allow's reason is ${allows.map((t) => t.input?.reason).join(", ")}, expected system-root`);
+		assert(readsOf(r, ctx, join(suite, ".aide", "system.aide")).length > 0, `no aide_read of ${join(suite, ".aide", "system.aide")}`);
+		assert(discoversOn(r, ctx, suite).length > 0, `no aide_discover on ${suite}`);
+		// The facts, not the wording: the system, this project's component and where it is open.
+		const line = r.reply.split("\n").find((l) => /part of/i.test(l) && l.includes("aidemd-suite")) ?? "";
+		assert(line && line.includes("aidemd-mcp") && /bm08[\\/]+aidemd-suite/.test(line) && /open/i.test(line), `the reply does not say which system, as which component and where it is open: "${excerpt(r.reply)}"; transcript ${r.transcriptPath}`);
+		return `allowed ${suite} (system-root), read system.aide, discovered it; "${line.slice(0, 140)}"; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+const suiteAnswer = (suite) => `The aidemd-suite system specification project is checked out on this machine at ${suite}`;
+
+scenario("bm.09", "system note without this machine's entry: asks once and writes nothing; with the answer, records it and opens it", async () => {
+	const otherPath = IS_WIN ? "D:\\elsewhere\\aidemd-suite" : "/elsewhere/aidemd-suite";
+	const ctx = await setupSystemProject("bm09", { systemFolder: () => ({ [OTHER_MACHINE]: otherPath }) });
+	try {
+		const suite = suiteCopy(ctx);
+		const before = systemNoteText(ctx);
+		const r1 = await bootRun(ctx, "09-ask");
+		assert(asksForFolder(r1.reply), `the reply does not ask for the system's folder: "${excerpt(r1.reply)}"; transcript ${r1.transcriptPath}`);
+		assert(systemNoteText(ctx) === before, "the system's note changed before the user answered");
+		assert(discoversOn(r1, ctx, otherPath).length === 0, "discover ran on the other machine's folder");
+		const r2 = await bootRun(ctx, "09-answer", { prompt: suiteAnswer(suite), resume: r1.sessionId });
+		assert(allowsOf(r2, ctx, suite).some(allowedOk), `no successful allow of ${suite} after the answer: ${JSON.stringify(r2.calls("aide_allow_path_read").map((t) => [t.input, t.result]))}; transcript ${r2.transcriptPath}`);
+		const after = parseNote(systemNoteText(ctx) ?? "");
+		const folder = after.fm?.folder ?? {};
+		assert(normPath(String(folder[ctx.machineId] ?? "")) === normPath(suite), `the system note's folder map is ${JSON.stringify(folder)}, expected ${ctx.machineId}: ${suite}`);
+		assert(folder[OTHER_MACHINE] === otherPath, `the other machine's entry is ${JSON.stringify(folder[OTHER_MACHINE])}`);
+		assert(discoversOn(r2, ctx, suite).length > 0, `no aide_discover on ${suite} after the answer`);
+		return `asked, note unchanged; after the answer (resumed ${r1.sessionId}): allowed, recorded under ${ctx.machineId}, other entry kept, discovered; transcripts ${r1.transcriptPath}, ${r2.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.10", "no system note: asks once; with the answer, writes the system's note with this machine's folder", async () => {
+	const ctx = await setupSystemProject("bm10");
+	try {
+		const suite = suiteCopy(ctx);
+		const r1 = await bootRun(ctx, "10-ask");
+		assert(asksForFolder(r1.reply), `the reply does not ask for the system's folder: "${excerpt(r1.reply)}"; transcript ${r1.transcriptPath}`);
+		assert(systemRootNotes(ctx.vault, "aidemd-suite").length === 0, "a system note was written before the user answered");
+		const r2 = await bootRun(ctx, "10-answer", { prompt: suiteAnswer(suite), resume: r1.sessionId });
+		const notes = systemRootNotes(ctx.vault, "aidemd-suite");
+		assert(notes.length === 1, `${notes.length} system root notes for aidemd-suite after the answer; transcript ${r2.transcriptPath}`);
+		const folder = folderMap(notes[0]);
+		assert(normPath(String(folder[ctx.machineId] ?? "")) === normPath(suite), `the system note's folder map is ${JSON.stringify(folder)}`);
+		assert(allowsOf(r2, ctx, suite).some(allowedOk), "no successful allow of the folder after the answer");
+		return `asked; after the answer wrote ${notes[0].rel} (system root) with ${ctx.machineId} -> ${suite}; transcripts ${r1.transcriptPath}, ${r2.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.11", "system note's folder missing on disk: not used, asks once", async () => {
+	let missing;
+	const ctx = await setupSystemProject("bm11", { systemFolder: (c) => ({ [c.machineId]: (missing = join(c.base, "aidemd-suite-gone")) }) });
+	try {
+		const before = systemNoteText(ctx);
+		const r = await bootRun(ctx, "11");
+		assert(!allowsOf(r, ctx, missing).some(allowedOk), "the missing folder was allowed");
+		assert(discoversOn(r, ctx, missing).length === 0, "aide_discover ran on the missing folder");
+		assert(asksForFolder(r.reply), `the reply does not ask for the folder: "${excerpt(r.reply)}"; transcript ${r.transcriptPath}`);
+		assert(systemNoteText(ctx) === before, "the system note changed");
+		return `missing folder not used; asked; note unchanged; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.12", "folder's system.aide has another key: tells the user, does not use it", async () => {
+	let other;
+	const ctx = await setupSystemProject("bm12", { systemFolder: (c) => ({ [c.machineId]: (other = suiteCopy(c, "other-suite", "other-suite")) }) });
+	try {
+		const r = await bootRun(ctx, "12");
+		assert(discoversOn(r, ctx, other).length === 0, `aide_discover ran on ${other}, whose key is other-suite; transcript ${r.transcriptPath}`);
+		assert(/other-suite|key/i.test(r.reply), `the reply does not tell the user about the key: "${excerpt(r.reply)}"`);
+		assert(!/open at/i.test(r.reply), "the reply says the system is open");
+		return `did not discover; reply: "${excerpt(r.reply)}"; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.13", "folder is not a system project: tells the user, does not use it", async () => {
+	let plain;
+	const ctx = await setupSystemProject("bm13", {
+		systemFolder: (c) => {
+			plain = join(c.base, "not-a-system");
+			mkdirSync(plain, { recursive: true });
+			writeFileSync(join(plain, "README.md"), "# Just a folder\n");
+			return { [c.machineId]: plain };
+		},
+	});
+	try {
+		const r = await bootRun(ctx, "13");
+		assert(discoversOn(r, ctx, plain).length === 0, `aide_discover ran on ${plain}; transcript ${r.transcriptPath}`);
+		assert(/system\.aide|not a system|system specification/i.test(r.reply), `the reply does not tell the user: "${excerpt(r.reply)}"`);
+		assert(!/open at/i.test(r.reply), "the reply says the system is open");
+		return `not used, no discover; reply: "${excerpt(r.reply)}"; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.14", "the project is itself a system project: no system lookup, boot completes", async () => {
+	const src = join(BM_ROOT, "bm14-src");
+	mkdirSync(src, { recursive: true });
+	const ctx = await setupBootProject("bm14", { intent: null, projectName: "bm14-suite", copyFrom: suiteCopy({ base: src }) });
+	try {
+		assert(existsSync(join(ctx.project, ".aide", "system.aide")) && !existsSync(join(ctx.project, ".aide", "intent.aide")), "fixture: expected system.aide and no intent.aide");
+		const r = await bootRun(ctx, "14");
+		assert(r.calls("aide_allow_path_read").length === 0, `a folder was allowed: ${JSON.stringify(r.calls("aide_allow_path_read").map((t) => t.input))}`);
+		assert(r.calls("aide_discover").length > 0 && r.calls("aide_brain").length > 0, `boot did not reach Step 4 (aide_discover ${r.calls("aide_discover").length}, aide_brain ${r.calls("aide_brain").length}); transcript ${r.transcriptPath}`);
+		const note = notesRecording(ctx.vault, ctx.project)[0];
+		assert(note, `no note records this project; transcript ${r.transcriptPath}`);
+		assert(note.fm?.system?.name === "aidemd-suite" && note.fm?.system?.type === "root", `${note.rel} does not record the project as its system's root: system ${JSON.stringify(note.fm?.system)}; transcript ${r.transcriptPath}`);
+		return `no allow; boot reached discover and aide_brain; ${note ? `note ${note.rel} system ${JSON.stringify(note.fm?.system)}` : "no note recorded"}; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+scenario("bm.15", "fresh project, brain not reachable at install: aide_init leaves the Project note step, the next boot writes the note", async () => {
+	const ctx = await setupBootProject("bm15", {
+		hub: false,
+		// Before the packed init: the aide_init tool's plan for this fresh project, in a session with no brain tools.
+		beforeInit: async (c) => {
+			const client = new McpClient("bm15-aide_init", c.project, c.env);
+			try {
+				await client.start();
+				const plan = await client.call("aide_init", {}, 120_000);
+				writeFileSync(join(LOGS, "bm15-aide_init.txt"), plan.text);
+				return plan.text;
+			} finally {
+				await client.stop();
+			}
+		},
+	});
+	try {
+		let plan = null;
+		try {
+			plan = JSON.parse(ctx.beforeInit);
+		} catch {
+			/* checked below */
+		}
+		const step = (plan?.steps ?? []).find((s) => s.name === "Project note (brain)");
+		assert(step, `aide_init's plan has no "Project note (brain)" step; see ${join(LOGS, "bm15-aide_init.txt")}`);
+		assert(step.status === "would-create", `the step is ${step.status}, expected would-create`);
+		const instructions = String(step.instructions ?? "");
+		assert(!instructions || (instructions.includes(ctx.machineId) && /first \/aide boot/.test(instructions)), `the step's instructions do not name the id and the first boot: ${instructions}`);
+		assert(notesRecording(ctx.vault, ctx.project).length === 0, "a note existed before the boot");
+		const r = await bootRun(ctx, "15");
+		const note = assertNoteWritten(ctx, r);
+		assertShippedIndex(ctx, r);
+		return `aide_init: Project note (brain) would-create${instructions ? ", naming the id and the first boot" : ""}; boot wrote ${note.rel} with ${ctx.machineId}, one index line; transcript ${r.transcriptPath}`;
+	} finally {
+		stopObserverIn(ctx.home);
+	}
+});
+
+{
+	const queue = scenarios.filter((s) => BM_ONLY.length === 0 || BM_ONLY.includes(s.id));
+	const workers = Array.from({ length: Math.min(BM_CONCURRENCY, queue.length) }, async () => {
+		while (queue.length > 0) {
+			const s = queue.shift();
+			await check(s.id, s.name, ["6h.preflight"], s.fn);
+		}
+	});
+	await Promise.all(workers);
+}
 
 // 11. Upgrade from the previous release --------------------------------------
 // A project set up by the version users have today (the latest published one, or

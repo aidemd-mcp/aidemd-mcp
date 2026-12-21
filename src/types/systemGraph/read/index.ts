@@ -6,8 +6,19 @@
 import type { ChannelPort, ComponentNode, Edge, KeyPath, Node, PublishesPort, Reference, SurfacePort, System } from "../index.js";
 
 // The result.
-/** What one read returns: the graph and every issue found, as one flat list. */
-export type Reading = { graph: Graph; issues: Issue[] };
+/**
+ * What one read returns: the graph, every issue found as one flat list, and the files it read.
+ * `files` holds `.aide/system.aide` first, then every component file in the chain in code-unit path
+ * order, which puts a component before its parts.
+ */
+export type Reading = { graph: Graph; issues: Issue[]; files: ReadFile[] };
+/**
+ * One file the read took in, as it was on disk: its project-relative path in `/` form and either its
+ * text, exactly as read and never changed, or the error code of why it could not be read. `keyPath`
+ * is the key path of the component the file belongs to, and null exactly for `.aide/system.aide`.
+ * A misplaced file is not in the list; an issue names it.
+ */
+export type ReadFile = SourceFile & { keyPath: KeyPath | null };
 /** The system specification graph: the system, its nodes, their ports and the edges between them. */
 export type Graph = {
 	system: SystemIntent | BrokenSystem;

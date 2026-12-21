@@ -1414,7 +1414,8 @@ describe("tool roster", () => {
 		);
 
 		expect(String(outcome)).not.toContain("Unknown tool");
-	});
+		// aide_validate and aide_discover scan this whole repo here, which nears the default 5 s in a full run.
+	}, 30000);
 });
 
 describe("telemetry wiring", () => {

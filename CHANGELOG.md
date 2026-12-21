@@ -19,12 +19,15 @@ Bullets that change an AIDE file format start with `[migration]` and carry `Dete
 
 ### Changed
 
+- `aide_discover` reads a folder outside the project, read-only, when it lies in a folder this session allowed with `aide_allow_path_read`: it maps it from the root of the project the path is in, headed `read-only, allowed as <label>`. Any other outside path is refused with a message naming `aide_allow_path_read`. In a system documentation project it now returns the system's own files as written (every system and component file under its key path, or one component's folder), followed by the files the system reader finds broken, instead of a tree of tags. A path that does not exist, inside the project or an allowed folder, now answers `Path not found: <path>` instead of `No .aide files found. (searched in <path>)`.
+- The orchestrator's `/aide` boot reaches a project's system: from the root intent's `system` field it finds the system's note in the brain, takes this machine's folder, opens it with `aide_allow_path_read`, checks its key with `aide_read` and reads the graph with `aide_discover`; when the folder is unknown it asks the user once and records it in the note. It also makes sure the project has its note in the brain, and applies the `system` field to the root intent through the spec writer when the project joins a system.
 - `aide_session_event` refuses an agent-reported `folder_allowed` event with `refused: a folder allow is recorded by aide_allow_path_read itself, never reported; nothing recorded`: a folder allowed for reading is recorded by the tool that allows it, never reported. The observer's history shows a recorded folder allow as "Folder allowed for reading" with its label, reason and path.
 - `brain-aide.md` states where brain tool names belong: in the brain config and the notes it seeds, which are backend-specific, and never in skills or agents, which describe the workflow and which notes to read and use whatever tools the brain MCP server offers. Switching backends changes only the brain config and its seeds.
 - The orchestrator and the research phase take every date and time they write (frontmatter stamps, session records, stashes, dates in delegations) from the system clock, never from the conversation. An orchestrator that guessed the time from a long session had stamped notes hours ahead, on the wrong day.
 
 ### Fixed
 
+- `aide_read` no longer reads any absolute path on the machine. A path outside the project is read, read-only, only inside a folder this session allowed with `aide_allow_path_read`, with its siblings named by absolute path; any other outside path is refused with a message naming `aide_allow_path_read`, and nothing is read. `aide_read` and `aide_discover` refuse such a path the same way whether or not it exists, so neither reveals which files exist outside the project and the allowed folders.
 - `aide_discover`'s project map no longer prints a quoted description with its YAML quotes when the spec's frontmatter is too long for the quick read (`— "Take payments: cards first"`). The map now shows the same text as the full read, for every kind of spec.
 
 ## [0.29.1] - 2026-12-14

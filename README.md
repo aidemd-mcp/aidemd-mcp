@@ -186,8 +186,8 @@ After `npm i -g @aidemd-mcp/aidemd-mcp`:
 
 <!-- aide-tools:start -->
 - [`aide_info`](https://aidemd.dev/docs/tools/aide_info/) — Boot-time report telling the orchestrator whether the server is behind, whether the project's AIDE files or hooks are out of date, and whether the brain is wired.
-- [`aide_discover`](https://aidemd.dev/docs/tools/aide_discover/) — Maps where the project's .aide specs live, or gives one module's ancestor chain and subtree, so agents read intent before code.
-- [`aide_read`](https://aidemd.dev/docs/tools/aide_read/) — Reads one .aide file and returns its content with its type, the other specs in its folder and the links it contains.
+- [`aide_discover`](https://aidemd.dev/docs/tools/aide_discover/) — Maps where the project's .aide specs live, or gives one module's ancestor chain and subtree, or a system documentation project's files as written, so agents read intent before code.
+- [`aide_read`](https://aidemd.dev/docs/tools/aide_read/) — Reads one .aide file inside the project, or inside a folder this session allowed, and returns its content with its type, the other specs in its folder and the links it contains.
 - [`aide_allow_path_read`](https://aidemd.dev/docs/tools/aide_allow_path_read/) — Lets aide_discover and aide_read read one folder outside the project, read-only, until the server process ends.
 - [`aide_inspect`](https://aidemd.dev/docs/tools/aide_inspect/) — Returns a code symbol's documentation, signature and kind without opening the whole source file.
 - [`aide_validate`](https://aidemd.dev/docs/tools/aide_validate/) — Health check for the spec layout, reporting orphaned or missing specs, plans with no spec, naming conflicts, broken links and frontmatter problems.

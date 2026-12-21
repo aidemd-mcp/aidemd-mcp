@@ -17,7 +17,7 @@ const realSource = readFileSync(join(here, "index.ts"), "utf8");
 
 /** What every case starts with: the names it may use and two helpers that fail to compile when a claim about types is false. */
 const header = `
-import type { Reading, Graph, SystemIntent, BrokenSystem, BrokenNode, Issue, SourceFile, MisplacedFile, UnreadableFolder, FormatProblem, ParsedDocument, KnownLists, ParsedComponent } from "./index.js";
+import type { Reading, ReadFile, Graph, SystemIntent, BrokenSystem, BrokenNode, Issue, SourceFile, MisplacedFile, UnreadableFolder, FormatProblem, ParsedDocument, KnownLists, ParsedComponent } from "./index.js";
 import type { ComponentNode, Edge, Node, System, SurfacePort, ChannelPort, PublishesPort } from "../index.js";
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 declare function expectTrue<T extends true>(): void;
@@ -37,7 +37,7 @@ const issueBase = `kind: "broken-rule", file: "a/component.aide", message: "m"`;
 /** Sources that must compile with no error at all, by what each one shows. */
 const compiling: Record<string, string> = {
 	"every exported name imports": `
-		export type Names = [Reading, Graph, SystemIntent, BrokenSystem, BrokenNode, Issue, SourceFile, MisplacedFile, UnreadableFolder, FormatProblem, ParsedDocument<string>, KnownLists, ParsedComponent];`,
+		export type Names = [Reading, ReadFile, Graph, SystemIntent, BrokenSystem, BrokenNode, Issue, SourceFile, MisplacedFile, UnreadableFolder, FormatProblem, ParsedDocument<string>, KnownLists, ParsedComponent];`,
 	"one issue of each shape": `
 		export const issues: Issue[] = [
 			{ ${issueBase}, rule: "missing-strategy" },
@@ -54,7 +54,7 @@ const compiling: Record<string, string> = {
 		];`,
 	"a graph holds a whole node and a broken one, with a whole system": `
 		export const graph: Graph = { system: wholeSystem, nodes: [wholeNode, { keyPath: "a", broken: true }], ports: [], edges: [] };
-		export const reading: Reading = { graph, issues: [] };`,
+		export const reading: Reading = { graph, issues: [], files: [] };`,
 	"a graph holds a broken system": `
 		export const graph: Graph = { system: { broken: true, strategy: [] }, nodes: [], ports: [], edges: [] };`,
 	"the mark separates a broken node from a whole one": `
@@ -78,7 +78,11 @@ const compiling: Record<string, string> = {
 	"a broken node is a node with the mark": `
 		expectTrue<BrokenNode extends Node & { broken: true } ? true : false>();`,
 	"a result holds a graph and a flat list of issues": `
-		export const reading: Reading = { graph: { system: wholeSystem, nodes: [], ports: [], edges: [] }, issues: [] };`,
+		export const reading: Reading = { graph: { system: wholeSystem, nodes: [], ports: [], edges: [] }, issues: [], files: [] };`,
+	"a result holds the files it read, each with its key path or none": `
+		export const system: ReadFile = { path: ".aide/system.aide", text: "t", keyPath: null };
+		export const component: ReadFile = { path: "component/a/component.aide", unreadable: "EACCES", keyPath: "a" };
+		export const reading: Reading = { graph: { system: wholeSystem, nodes: [], ports: [], edges: [] }, issues: [], files: [system, component] };`,
 	"a file issue may name its component or leave it out": `
 		export const issues: Issue[] = [${fileRules.map((rule) => `{ ${issueBase}, rule: "${rule}"${rule === "invalid-field" ? ', field: "name"' : ""} }, { ${issueBase}, rule: "${rule}", component: "a"${rule === "invalid-field" ? ', field: "name"' : ""} }`).join(",")}];`,
 	"every rule has one kind, a file and a message, and the rules are not plain strings": `
@@ -114,8 +118,12 @@ const refused: [name: string, code: number, source: string][] = [
 	["a whole system also marked broken, inside a graph", 2353, `export const graph: Graph = { system: { ...wholeSystem, broken: true }, nodes: [], ports: [], edges: [] };`],
 	["a broken system whose mark is false", 2322, `export const graph: Graph = { system: { broken: false, strategy: [] }, nodes: [], ports: [], edges: [] };`],
 	["a broken system without its sequences", 2322, `export const graph: Graph = { system: { broken: true }, nodes: [], ports: [], edges: [] };`],
-	["a result without its issues", 2741, `export const reading: Reading = { graph: { system: wholeSystem, nodes: [], ports: [], edges: [] } };`],
-	["a result without its graph", 2741, `export const reading: Reading = { issues: [] };`],
+	["a result without its issues", 2741, `export const reading: Reading = { graph: { system: wholeSystem, nodes: [], ports: [], edges: [] }, files: [] };`],
+	["a result without its graph", 2741, `export const reading: Reading = { issues: [], files: [] };`],
+	["a result without its files", 2741, `export const reading: Reading = { graph: { system: wholeSystem, nodes: [], ports: [], edges: [] }, issues: [] };`],
+	["a file without its key path", 2322, `export const file: ReadFile = { path: ".aide/system.aide", text: "t" };`],
+	["a file with a key path that is not one", 2322, `export const file: ReadFile = { path: "a", text: "t", keyPath: 3 };`],
+	["a file with neither text nor an error", 2322, `export const file: ReadFile = { path: "a", keyPath: null };`],
 ];
 
 /** Everything an issue carries but the rule's own fields: what each example below starts from. */

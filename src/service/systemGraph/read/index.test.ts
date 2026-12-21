@@ -277,6 +277,20 @@ describe("read", () => {
 		]);
 	});
 
+	it("returns the files it read, as they are on disk, each with its key path", async () => {
+		const world = audits();
+		const project = files(world);
+		await build(project);
+		const { files: listed } = await readReading();
+
+		const expected = Object.entries(project)
+			.map(([path, content]) => ({ path, text: content, keyPath: path === SYSTEM_FILE ? null : Object.keys(world.components).find((keyPath) => chain(keyPath) === path)! }))
+			.sort((a, b) => (a.path === SYSTEM_FILE ? -1 : b.path === SYSTEM_FILE ? 1 : a.path < b.path ? -1 : 1));
+		expect(listed).toEqual(expected);
+		expect(listed[0]).toEqual({ path: SYSTEM_FILE, text: project[SYSTEM_FILE], keyPath: null });
+		expect(listed.map((file) => file.keyPath)).toEqual([null, "audits", "audits/rabbitmq", "audits/web", "audits/worker-api", "audits/worker"]);
+	});
+
 	it("reads the audits system with no issues, its exact nodes, ports and edges, and its two sequences", async () => {
 		const world = audits();
 		await build(files(world));

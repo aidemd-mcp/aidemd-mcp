@@ -29,7 +29,7 @@ const CURRENT_FINGERPRINTS: Record<BrainSectionMarker, string> = {
 	"research-rubric": "d6776eaccffbfddd4f86cbd48ab5b121cdd6f2f13eb1faf7d6d387f8614d815d",
 	"research-template": "f1e5809b1f2fcca1e1f07d8a25c6567ba9ccaa2074feb3b2927de287289a5157",
 	"projects-hub": "62717ba63268d8430ee13649dc8592891c004e737a1960acc42e88a02123ed42",
-	"project-note": "58419e458095e049365197d918c39f97016183f8ab99049c67b681086dfa84af",
+	"project-note": "e34763029bb2ee1bcd02f010fa6c28b3653d1a89880714434e5a7b796abe0de3",
 };
 
 const parsed = parseBrainAideFromString(obsidianBrainAideTemplate());

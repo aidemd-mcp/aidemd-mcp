@@ -31,6 +31,8 @@ system:
 
 Only keys and places are written here. What a component does, offers and consumes is read from the graph. Most projects are part of one graph. One can be part of several: each system has its own graph, and none of them needs to know about the others. No graph is listed twice, and no component twice within a graph.
 
+**How a project reaches its system.** The field holds no folder: where the system specification project is checked out differs on every machine. The system's own note in the brain records its folder for each machine, under that machine's AIDE id, and the project's note records which system it belongs to, as its root or as a component. At the start of `/aide`, the agent takes the system key from this field, finds the system's note, takes this machine's folder, opens it read-only with `aide_allow_path_read` and checks that its `.aide/system.aide` carries that key; when the note or the folder is missing, it asks the user once and records the answer in the note. Then `aide_discover` on the system's folder shows its graph. The graph says how the project connects, not a limit on what it builds.
+
 Every agent that works across projects (the spec writer drafting it, the aligner walking it, an architect planning a change that crosses projects) reads it the same way, with the vocabulary below.
 
 ## The parts
@@ -130,7 +132,7 @@ Here the web app calls the worker API, the API puts the job on RabbitMQ, and the
 name: Audit Job Channels
 role: queue
 source: <the audits repository, where the channels are declared>
-description: The audits job channels, run on RabbitMQ. Each job type has its own durable queue.
+description: The audits job channels, run on RabbitMQ, one durable channel per job type.
 provides:
   - key: audit-website
     type: channel

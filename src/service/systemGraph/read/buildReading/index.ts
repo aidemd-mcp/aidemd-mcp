@@ -1,4 +1,4 @@
-import type { KnownLists, MisplacedFile, Reading, SourceFile, UnreadableFolder } from "@/types/systemGraph/read/index.js";
+import type { KnownLists, MisplacedFile, ReadFile, Reading, SourceFile, UnreadableFolder } from "@/types/systemGraph/read/index.js";
 import buildGraph from "./buildGraph/index.js";
 import checkDeadLetters from "./checkDeadLetters/index.js";
 import checkFolders from "./checkFolders/index.js";
@@ -21,7 +21,8 @@ function byCodeUnit(a: string, b: string): number {
  * checks, collects the known lists (one per broken node, and one with every list null per missing
  * component file, per misplaced component file and per folder that could not be listed), finds the
  * suspects, turns each misplaced file into `misplaced-file` and each unreadable folder into
- * `unreadable-folder`. The issues are sorted by `file` in code-unit order, and within a file by the
+ * `unreadable-folder`. It also returns every file it was given, as given, the system file first and
+ * the components in path order, which puts a component before its parts, each with its key path. The issues are sorted by `file` in code-unit order, and within a file by the
  * order those steps produce them. Files are taken in path order, so the order of the input never
  * changes the result, and no input is changed. Pure.
  */
@@ -37,7 +38,8 @@ export default function buildReading({
 	unreadableFolders: UnreadableFolder[];
 }): Reading {
 	const parsedSystem = parseSystem({ source: system });
-	const parsedComponents = [...components].sort((a, b) => byCodeUnit(a.path, b.path)).map((source) => parseComponent({ source }));
+	const sources = [...components].sort((a, b) => byCodeUnit(a.path, b.path));
+	const parsedComponents = sources.map((source) => parseComponent({ source }));
 	const nodes = parsedComponents.map(({ node }) => node);
 	const graph = buildGraph({ system: parsedSystem.system, nodes });
 
@@ -68,5 +70,10 @@ export default function buildReading({
 		...strays.map((stray) => ({ kind: "broken-rule" as const, rule: "misplaced-file" as const, file: stray.path, message: stray.message })),
 	].sort((a, b) => byCodeUnit(a.file, b.file));
 
-	return { graph, issues };
+	const files: ReadFile[] = [
+		{ ...system, keyPath: null },
+		...sources.map((source, index) => ({ ...source, keyPath: parsedComponents[index].node.keyPath })),
+	];
+
+	return { graph, issues, files };
 }

@@ -164,7 +164,7 @@ A spec names only what lives under its own root intent: its own modules, and the
 
 **The test:** read the line as if this project were the only one that exists. If it still holds, it belongs. If it needs another project to be true, it belongs in the system intent.
 
-**The one pointer lives in the root intent.** When the project is part of a distributed system, its root intent says so and names where the system doc is kept (for example, the brain entry that holds it), so an agent can reach the cross-project picture. That is the only place it is mentioned. No spec below the root mentions the system doc or points at it: each describes what its component takes in and what it provides, as if nothing consumed it. A component is fully described by what it imports and what surface it offers.
+**The one pointer lives in the root intent.** When the project is part of a distributed system, its root intent carries the `system` field: the system's key and the components of its graph this project holds (see the [system specification graph](./system-specification-graph.md)). That is the only place the system is mentioned. The system's folder is never written into a spec: it is found through the system's note in the brain, which records it for each machine. No spec below the root mentions the system or points at it: each describes what its component takes in and what it provides, as if nothing consumed it. A component is fully described by what it imports and what surface it offers.
 
 Specs in the same project may name each other's modules and published packages, but never restate a sibling's outcomes: name it, don't describe it.
 

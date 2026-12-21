@@ -70,10 +70,10 @@ Fields the user added themselves (such as \`role\` or \`started\`) are theirs an
 
 - The field left out means nobody has checked yet.
 - \`system:\` present with no value means checked, and the project is part of no system.
-- \`system:\` with \`name\` (the system's own key) and \`type: root\` means this note is that system's own note. Each system has exactly one.
+- \`system:\` with \`name\` (the system's own key) and \`type: root\` means this note is that system's own note. Each system has exactly one. A system documentation project, one whose \`.aide\` folder holds \`system.aide\`, is its system's own note: set \`name\` to the \`key\` in that file and \`type: root\` without asking, unless another note is already that system's root; then ask the user.
 - \`type: component\` means the project is one of that system's components. Set it only when the user says the project belongs to one, and the named system must already have its root note.
 
-Ask the user; never guess a system.
+In every other case ask the user; never guess a system.
 
 ## Machine Folders
 
@@ -89,7 +89,7 @@ An existing note only gains what it lacks: missing fields, and this machine's \`
 
 ## The Hub Line
 
-The projects index at \`projects/projects.md\` holds exactly one line per project. If it already links this project's note anywhere, add nothing. Otherwise add one line in the index's own style, such as \`- [[projects/<name>|<title>]] — <description>\`, under the list that fits. Never rewrite, reorder or remove any other line.
+The projects index at \`projects/projects.md\` holds exactly one line per project. When the brain has no index yet, write it first with the exact text of the brain config's \`projects-hub\` section (\`aide_brain\` with \`kind: "projects-hub"\` returns it), never one of your own. If it already links this project's note anywhere, add nothing. Otherwise add one line in the index's own style, such as \`- [[projects/<name>|<title>]] — <description>\`, under the list that fits. Never rewrite, reorder or remove any other line.
 
 ## Tools
 

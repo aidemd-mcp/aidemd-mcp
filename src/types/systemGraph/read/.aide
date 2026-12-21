@@ -4,13 +4,13 @@ alignment: unreviewed
 approval: approved
 description: The types of what one read of a system specification project returns, the whole system specification graph and its issues, and of what the reader's helpers pass each other.
 intent: >
-  The vocabulary for the result of reading a system specification project:
-  one graph and one flat list of issues. The graph joins the system intent,
-  nodes, ports and edges, and keeps a system or component whose file breaks
-  the format, marked as broken. An issue is one broken rule or one suspect
-  item; its rule settles its kind and fields. The types build on the public
-  ones and stay inside this program, because only its reader produces them.
-  Success is that a result breaking these promises does not compile;
+  What reading a system specification project returns: one graph, one flat
+  list of issues and the files it read, as written. The graph joins the
+  system intent, nodes, ports and edges, and keeps a system or component
+  whose file breaks the format, marked broken. An issue is one broken rule
+  or one suspect item; its rule settles its kind and fields. The types build
+  on the public ones and stay inside this program: only its reader produces
+  them. Success is that a result breaking these promises does not compile;
   failure is a user of the graph guessing what it holds.
 outcomes:
   desired:

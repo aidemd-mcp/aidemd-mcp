@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm, symlink, writeFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,8 +75,45 @@ describe("find", () => {
 		expect(data).toEqual({ allowed: true, folder: allowedFolder, entry });
 	});
 
-	it("does not allow a path that does not exist", async () => {
-		expect((await find({ path: join(allowedFolder, "missing.md") })).data).toEqual({ allowed: false });
+	it.each([["missing.md"], [join("nope", "deeper.md")]])("allows a missing path inside an allowed folder: %s", async (name) => {
+		const { data } = await find({ path: join(allowedFolder, name) });
+		expect(data).toEqual({ allowed: true, folder: allowedFolder, entry });
+	});
+
+	it("does not allow a missing path outside every allowed folder", async () => {
+		expect((await find({ path: join(temp, "elsewhere", "x.md") })).data).toEqual({ allowed: false });
+	});
+
+	it("does not allow a missing path in a sibling sharing the allowed folder's name prefix", async () => {
+		expect((await find({ path: join(temp, "brain-md", "x.md") })).data).toEqual({ allowed: false });
+	});
+
+	it("does not allow a missing path below a link inside the allowed folder that points outside it", async () => {
+		const outside = join(temp, "outside");
+		await mkdir(outside);
+		await link(outside, join(allowedFolder, "escape"));
+		expect((await find({ path: join(allowedFolder, "escape", "gone.md") })).data).toEqual({ allowed: false });
+	});
+
+	it("allows a missing path below a link outside the allowed folder that points into it", async () => {
+		await link(join(allowedFolder, "nested"), join(temp, "door"));
+		const { data } = await find({ path: join(temp, "door", "gone.md") });
+		expect(data).toEqual({ allowed: true, folder: allowedFolder, entry });
+	});
+
+	it("does not allow a missing path below a dangling link inside the allowed folder", async () => {
+		const target = join(temp, "vanished");
+		await mkdir(target);
+		await link(target, join(allowedFolder, "dangling"));
+		await rm(target, { recursive: true });
+		expect((await find({ path: join(allowedFolder, "dangling", "gone.md") })).data).toEqual({ allowed: false });
+	});
+
+	it.skipIf(process.platform !== "win32")("does not allow a path on a drive that does not exist, and does not error", async () => {
+		const letter = "ZYXWVUTSRQPONMLKJIHGFEDCBA".split("").find((l) => !existsSync(`${l}:\\`));
+		const { data, error } = await find({ path: `${letter}:\\missing\\x.md` });
+		expect(error).toBeUndefined();
+		expect(data).toEqual({ allowed: false });
 	});
 
 	it("does not allow anything when nothing is allowed", async () => {
