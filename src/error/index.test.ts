@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import ServiceError, { type ErrorCode, type ServiceResult } from "./index.js";
+import machineIdList from "./machineId/index.js";
 import readAccessList from "./readAccess/index.js";
 import sharedList from "./shared/index.js";
 import systemGraphList from "./systemGraph/index.js";
@@ -13,13 +14,19 @@ const readAccessTexts = [
 	["NOT_RECORDED", "Not allowed: the allow could not be recorded in the session log, so it was not kept."],
 ] as const;
 
+const machineIdTexts = [
+	["UNREADABLE", "This machine's AIDE id file could not be read. AIDE never replaces it: check that the file can be opened, then try again."],
+	["BROKEN", "This machine's AIDE id file does not hold exactly one id, so AIDE will not use or replace it. Put back the id it held, then try again."],
+	["NOT_CREATED", "This machine's AIDE id could not be created in AIDE's per-user folder. Check that the folder can be written, then try again."],
+] as const;
+
 const systemGraphTexts = [
 	["NOT_A_SYSTEM_PROJECT", "Not a system specification project: its .aide folder holds no system.aide."],
 ] as const;
 
 describe("the app's entry map", () => {
 	it("holds UNEXPECTED at the top and one key per domain, nothing else", () => {
-		expect(Object.keys(ServiceError.error).sort()).toEqual(["UNEXPECTED", "readAccess", "shared", "systemGraph"]);
+		expect(Object.keys(ServiceError.error).sort()).toEqual(["UNEXPECTED", "machineId", "readAccess", "shared", "systemGraph"]);
 		expect(ServiceError.error.UNEXPECTED).toEqual({ code: "UNEXPECTED", details: { en: "Unexpected error" } });
 	});
 
@@ -30,6 +37,16 @@ describe("the app's entry map", () => {
 
 	it.each(readAccessTexts)("maps %s to its fixed English text and nothing else", (code, text) => {
 		const entries = ServiceError.error.readAccess as unknown as Record<string, unknown>;
+		expect(entries[code]).toEqual({ code, details: { en: text } });
+	});
+
+	it("gives machineId its three codes in list order", () => {
+		expect(Object.keys(ServiceError.error.machineId)).toEqual(machineIdTexts.map(([code]) => code));
+		expect(Object.keys(machineIdList)).toEqual(["UNREADABLE", "BROKEN", "NOT_CREATED"]);
+	});
+
+	it.each(machineIdTexts)("maps machineId %s to its fixed English text and nothing else", (code, text) => {
+		const entries = ServiceError.error.machineId as unknown as Record<string, unknown>;
 		expect(entries[code]).toEqual({ code, details: { en: text } });
 	});
 

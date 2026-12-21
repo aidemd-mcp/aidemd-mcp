@@ -5,7 +5,7 @@ description: Boot-time report telling the orchestrator whether the server is beh
 
 # aide_info
 
-The first call of every `/aide` session. It reads the project and returns five independent findings; the orchestrator branches on each one separately.
+The first call of every `/aide` session. It reads the project and returns six independent findings; the orchestrator branches on each one separately.
 
 ## When to call it
 
@@ -24,11 +24,12 @@ None. It works on the server's project root.
 | `onDisk` | Soft notice | Null when the version on disk can't be read, or `{ version, newer }`: the version now installed in the running package's own folder. `newer` means this session runs an older version and new sessions start on `version`. Stated as fact only: never a gate, never advice to reconnect, restart or stop. An older version on disk gives `newer: false`. |
 | `outdated` | Soft notice | The keys of installed AIDE files that are older than the version this project runs, judged against the running server, never against npm. The key `hooks` means the project's Claude Code hooks are missing from this machine's local settings, still sit in the shared `.claude/settings.json`, differ from what this server installs, or can't be read. A global-install check that could not run never adds `hooks`. Empty when everything is current. |
 | `brainMigration` | Soft notice | Null, or `{ staleSections, legacyLauncher }` when the brain config has sections from an earlier template or an outdated launcher. Suggests `aide-brain config`. |
+| `machineId` | Soft notice | This machine's AIDE id, read from its file in AIDE's per-user folder: `{ state: "present", id, file }`, `{ state: "none", file }` (no id yet: `aide_init` or `aide_upgrade` creates it) or `{ state: "unreadable" \| "broken", file, message }`. Never a gate, and `aide_info` never creates, changes or replaces the id. |
 
 It also returns `serverVersion`: the version this server process runs, read once when it started, so a later `npm i -g` never changes it.
 
 ## Guarantees
 
-- Read-only: it never writes a file.
+- Read-only: it never writes a file, the machine id file included.
 - It never checks whether the brain folder exists on disk; brain state comes only from comparing the brain config with `.mcp.json`.
 - An offline version check passes silently: `behind` is null, never an error.

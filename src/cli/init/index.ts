@@ -23,6 +23,7 @@ import readVersionsManifest from "@/tools/upgrade/buildVersionsMeta/index.js";
 import compareBytes from "@/service/install/shared/compareBytes/index.js";
 import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import shareGlobalInstall from "@/service/install/shared/shareGlobalInstall/index.js";
+import createMachineId from "@/service/install/createMachineId/index.js";
 import persistOffSwitch from "@/service/telemetry/consent/persistOffSwitch/index.js";
 import showTelemetryNotice from "./showTelemetryNotice/index.js";
 import type { InitStep, FrameworkConfig, HooksFollowUp } from "@/types/index.js";
@@ -108,7 +109,9 @@ function deferredCategories(followUp: HooksFollowUp | null): readonly string[] {
 }
 
 /**
- * Orchestrates the full cold-start install pipeline:
+ * Orchestrates the full cold-start install pipeline. Step 0b (this machine's id)
+ * runs right after the global install, as described under "Machine id after the
+ * global install" below; then:
  *
  * 1. **Brain.aide scaffold** — delegates to the install service's
  *    `planBrainCategory` to obtain the two InitStep records returned by
@@ -153,8 +156,8 @@ function deferredCategories(followUp: HooksFollowUp | null): readonly string[] {
  *    existing record is reported and left alone.
  *
  * 8. **Per-file log** — one `[status] displayPath — message` line per
- *    artifact in original order, with the brain.aide result prepended and the
- *    session record result last.
+ *    artifact in original order: the machine id result first, then the
+ *    brain.aide result, and the session record result last.
  *
  * 9. **Warning block** — `renderWarning` receives every `skipped-drift` and
  *    `skipped-missing-canonical` and `skipped-malformed` result, an empty
@@ -170,10 +173,20 @@ function deferredCategories(followUp: HooksFollowUp | null): readonly string[] {
  * else, so a `DO_NOT_TRACK` or `AIDEMD_TELEMETRY_DISABLED` seen here is written
  * down before this short-lived process exits. It cannot reject.
  *
+ * **Machine id after the global install:** once `ensureGlobalAide` has passed and
+ * before the brain.aide scaffold (the first project write), `createMachineId` makes
+ * this machine's id when it is missing, the way the install does, and never asks and
+ * never replaces an existing one. A `created` or `present` id becomes the first
+ * per-file log line (the file lives outside the project, so its absolute path is
+ * shown). An id file that is `unreadable` or `broken`, or an id that could not be
+ * written (`not-created`), throws with the service's message and the file, which
+ * `runInitCli`'s catch prints as `Error: …` with exit 1, before any project file
+ * is written.
+ *
  * **Exit-code contract:** returns `0` unconditionally. The only non-zero exit
  * path is the top-level IIFE's `catch` block.
  *
- * **Global install first:** before anything is planned or written,
+ * **Global install first:** right after `persistOffSwitch`, and before anything is planned or written,
  * `ensureGlobalAide` installs the aide server globally when the `aide` entry is
  * about to be created and the package is missing. A failed install, or a check
  * that could not run, throws, which propagates to `runInitCli`'s catch (stderr
@@ -204,6 +217,19 @@ export async function runInit(
 	// Step 0 — global install: a failure throws before anything is written. One shared reader keeps the run to one npm question.
 	const readGlobalInstall = shareGlobalInstall();
 	const installed = await ensureGlobalAide({ cwd, write, readGlobalInstall });
+
+	// Step 0b — this machine's id, made when missing and never replaced. It is made
+	// once the global install has passed and before the first project write, so a
+	// stop at the global install writes nothing and a faulty id stops the run with
+	// no project file written; runInitCli's catch prints it and exits 1.
+	const machineId = await createMachineId();
+	if (machineId.state === "unreadable" || machineId.state === "broken" || machineId.state === "not-created") {
+		throw new Error(`${machineId.message} (${machineId.file})`);
+	}
+	const machineIdResult: InstallResult =
+		machineId.state === "created"
+			? { status: "created", displayPath: machineId.file, message: "this machine's AIDE id" }
+			: { status: "exists", displayPath: machineId.file, message: "already present" };
 
 	// Step 1 — Brain.aide scaffold: delegate to the install service. Obtain both
 	// steps provisionBrain returns, apply only the brain.aide-scaffold step (first
@@ -322,8 +348,8 @@ export async function runInit(
 		return { status: "exists" as const, displayPath: ".aide/session.aide", message: "already present" };
 	})();
 
-	// Step 7 — Build the per-file log input. Brain.aide result is first
-	// (always present), MCP result is second, then every planned step in order
+	// Step 7 — Build the per-file log input. The machine id result is first,
+	// brain.aide second (always present), MCP result third, then every planned step in order
 	// with the hooks results at the position the hooks steps held.
 	const toResult = (step: InitStep): InstallResult => {
 		const displayPath = path.relative(cwd, step.filePath).split(path.sep).join("/");
@@ -351,6 +377,7 @@ export async function runInit(
 
 	// The session record result is last among the per-file lines.
 	const results: InstallResult[] = [
+		machineIdResult,
 		brainScaffoldResult,
 		mcpResult,
 		...stepsBeforeHooks.map(toResult),

@@ -45,6 +45,10 @@ const outdatedTemplateSections: Partial<Record<BrainSectionMarker, readonly Outd
 			fingerprint: "e1e128ce621c715b61ec80f78f323d57bf8e563d85ef35fabceac6656d787e6c",
 			seenIn: "v0.27.0 and earlier (folder board layout, before brain-md-contract 0.2.0)",
 		},
+		{
+			fingerprint: "8c2a14b0998eb4d1ca86d627a09f88a13dfcceec5ab01892cc02461479c5db2c",
+			seenIn: "v0.28.0–v0.29.1 (before the projects index)",
+		},
 	],
 	config: [
 		{

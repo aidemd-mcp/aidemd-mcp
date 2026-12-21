@@ -28,6 +28,12 @@ export type ProjectFolder = {
 	presenceFolder: string;
 };
 
+/** The per-user machine id location, shared by every project, at the app-data root. */
+export type MachineIdPaths = {
+	/** `<root>/machine-id`, the one per-user machine id file shared by every project. */
+	file: string;
+};
+
 /** The per-user telemetry locations, shared by every project, under the app-data root. */
 export type TelemetryPaths = {
 	/** `<root>/telemetry.json`, the one per-user telemetry setting file. */

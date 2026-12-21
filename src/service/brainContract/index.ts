@@ -185,6 +185,22 @@ const brainContract = [
 		role: "seed",
 		seedPath: "research/template.md",
 	},
+	{
+		marker: "projects-hub",
+		field: "projectsHub",
+		purpose:
+			"Projects index seeded into the brain only when it has none: one line per project linking its project page; an existing index is kept exactly as the user keeps it.",
+		role: "seed",
+		seedPath: "projects/projects.md",
+	},
+	{
+		marker: "project-note",
+		field: "projectNote",
+		purpose:
+			"Project-page guide seeded into the brain: what a project's page records, its folder on each machine keyed by machine id, its kanban tag and its place in a system among them, and how its one line in the projects index is added.",
+		role: "seed",
+		seedPath: "projects/guide/project-note.md",
+	},
 ] as const satisfies readonly BrainSectionContractEntry[];
 
 export default brainContract;

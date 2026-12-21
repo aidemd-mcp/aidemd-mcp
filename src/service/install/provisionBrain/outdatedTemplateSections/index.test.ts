@@ -8,7 +8,7 @@ import outdatedTemplateSections from "./index.js";
 
 /** The current template's fingerprint for every contract marker (status-based kanban seeds). */
 const CURRENT_FINGERPRINTS: Record<BrainSectionMarker, string> = {
-	orientation: "8c2a14b0998eb4d1ca86d627a09f88a13dfcceec5ab01892cc02461479c5db2c",
+	orientation: "41f45e7eb591bf0fd9d3d890cb3853354fef2c6cf8a5e98158b61e24fcb6f52c",
 	config: "0cdc9822ab66fee0c019ec6c0c6131cf047e89d158d0d13b1e196c49f0c24c13",
 	"playbook-index": "078d3c940dac5d2f7766de53eab609c3873c67def757c7fec345418cffff6c75",
 	"study-playbook": "884ac5fa4ab21bb9e6ab221eee6f0bf6f01d81da40d7e4c51315e62e2948c7d9",
@@ -28,6 +28,8 @@ const CURRENT_FINGERPRINTS: Record<BrainSectionMarker, string> = {
 	"kanban-epic": "6570c2bafb0cd19a6b7da1af214ba17cc92151a9ea9fb1ce281312e590f1c409",
 	"research-rubric": "d6776eaccffbfddd4f86cbd48ab5b121cdd6f2f13eb1faf7d6d387f8614d815d",
 	"research-template": "f1e5809b1f2fcca1e1f07d8a25c6567ba9ccaa2074feb3b2927de287289a5157",
+	"projects-hub": "62717ba63268d8430ee13649dc8592891c004e737a1960acc42e88a02123ed42",
+	"project-note": "58419e458095e049365197d918c39f97016183f8ab99049c67b681086dfa84af",
 };
 
 const parsed = parseBrainAideFromString(obsidianBrainAideTemplate());

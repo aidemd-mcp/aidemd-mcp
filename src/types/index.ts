@@ -3,6 +3,7 @@ import type brainContract from "@/service/brainContract/index.js";
 
 import type { AlignmentValue, WorkStatus, SpecApproval } from "@/util/governedValue/types/index.js";
 import type { HookEventName } from "@/service/session/records/types/index.js";
+import type { MachineIdReading, MachineIdSetup } from "./machineId/index.js";
 
 export type { BrainSectionContractEntry, BrainSectionField, BrainSectionMarker } from "@/service/brainContract/index.js";
 export type { GovernedKind, GovernedField, AlignmentValue, WorkStatus, ApprovalValue, SpecApproval } from "@/util/governedValue/types/index.js";
@@ -729,6 +730,8 @@ export interface InitResult {
 	steps: InitStep[];
 	/** Discovered brain root candidates for the brain interview. */
 	brainHints: BrainHint[];
+	/** This machine's id, made sure of before anything is planned; on a fault the install stops and `steps` is empty. */
+	machineId: MachineIdSetup;
 }
 
 /**
@@ -941,6 +944,8 @@ export interface UpgradeResult {
 	framework: FrameworkType;
 	/** All category results, in canonical order. */
 	categories: UpgradeCategoryResult[];
+	/** This machine's id, created when missing without asking and never a category; a fault is reported while the rest of the upgrade proceeds. */
+	machineId: MachineIdSetup;
 }
 
 /** A node in the hierarchical TUI tree. */
@@ -1193,6 +1198,8 @@ export interface InfoResult {
 	 * cannot be checked.
 	 */
 	brainMigration: BrainMigrationNotice | null;
+	/** This machine's id as read, never created or changed here. */
+	machineId: MachineIdReading;
 }
 
 /** A single symbol match returned by aide_inspect. */

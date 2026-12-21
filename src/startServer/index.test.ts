@@ -860,6 +860,45 @@ describe("aide_init summary call stays small for an invalid brain config", () =>
 	});
 });
 
+describe("machineId pass-through", () => {
+	let tempFolders: string[] = [];
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		for (const folder of tempFolders) rmSync(folder, { recursive: true, force: true });
+		tempFolders = [];
+	});
+
+	it.each([
+		["a summary call", {}],
+		["a category call", { category: "agents" }],
+	])("aide_upgrade returns the machineId upgrade reported on %s", async (_label, args) => {
+		const machineId = { state: "created", id: "11111111-2222-4333-8444-555555555555", file: "/home/aidemd/machine-id" };
+		mockUpgrade.mockResolvedValue({ framework: "claude", categories: [], machineId });
+
+		const response = await callTool("aide_upgrade", args);
+
+		expect(JSON.parse(response.content[0].text).machineId).toEqual(machineId);
+	});
+
+	it("aide_init on a fresh project reports the created id and plans the content-free project note step", async () => {
+		const home = mkdtempSync(join(tmpdir(), "aide-init-home-"));
+		const project = mkdtempSync(join(tmpdir(), "aide-init-project-"));
+		tempFolders.push(home, project);
+		vi.stubEnv("AIDEMD_HOME", join(home, "aidemd"));
+
+		const response = await callTool("aide_init", { path: project });
+		const reply = JSON.parse(response.content[0].text);
+		const step = reply.steps.find((s: { name: string }) => s.name === "Project note (brain)");
+
+		expect(reply.machineId.state).toBe("created");
+		expect(step).toBeDefined();
+		expect(step.instructions).toEqual(expect.any(String));
+		expect(step.instructions.length).toBeGreaterThan(0);
+		expect(step).not.toHaveProperty("content");
+	});
+});
+
 describe("tool descriptions stay backend-neutral", () => {
 	it.each(["aide_init", "aide_upgrade", "aide_brain"])("%s names no backend-specific term", async (name) => {
 		const { description } = await findTool(name);

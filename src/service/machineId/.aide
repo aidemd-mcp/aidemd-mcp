@@ -1,0 +1,28 @@
+---
+scope: src/service/machineId
+alignment: unreviewed
+approval: approved
+description: "Gives each machine one lasting id kept in its own file in AIDE's per-user folder: read it, or create it once when missing, never replacing one."
+intent: >
+  Each machine gets one lasting id, created once and never replaced, so
+  the brain can record a project's folder on each machine under that
+  machine's own id and an agent always finds its own entry, never writing
+  or guessing another machine's. The id is a random UUID kept alone in its
+  own file in AIDE's per-user folder, outside every project. Reading
+  returns the id, says there is none yet, or names the file when it is
+  unreadable or broken; creating writes one only when none exists. It
+  stands apart from telemetry's install id.
+outcomes:
+  desired:
+    - Reading returns the machine's id, says plainly that there is none yet, or says it is unreadable or broken and names its file, each a distinct answer the caller acts on without opening the file.
+    - Creating writes one new random UUID, alone and as plain text, into its own file in the per-user folder, making the folder when it is missing. Every later read on that machine returns that same id.
+    - A machine set up or upgraded with no id gains one without the user being asked, and the boot report reads it, so each machine's folder entry in a project's brain note stays keyed by an id that never changes.
+    - Two processes creating the id at the same moment end with one id that both report, the first one written kept.
+    - The id stands apart from telemetry. It exists whether telemetry is on or off, survives telemetry's reset and is never part of a telemetry ping.
+  undesired:
+    - An existing id file, broken or not, overwritten, repaired or replaced, or an unreadable or broken file treated as no id yet so a new one is silently written. A changed id orphans every folder entry the brain holds under the old one.
+    - A file holding anything but one UUID, whether empty, carrying extra text or some other value, read back as a valid id instead of reported as broken with its file named.
+    - Two concurrent creates leaving two different ids, one written over the other, or the two processes reporting different ids.
+    - The machine id tied to telemetry, missing because telemetry is off, replaced by telemetry's reset, sent in a ping, or the telemetry install id used in its place.
+    - The id file kept inside a project rather than the per-user folder, so a clone or copy carries one machine's id to another.
+---

@@ -71,6 +71,9 @@ vi.mock("@/tools/upgrade/buildVersionsMeta/index.js", () => ({
 vi.mock("@/service/install/shared/compareBytes/index.js", () => ({
 	default: vi.fn(),
 }));
+vi.mock("@/service/install/createMachineId/index.js", () => ({
+	default: vi.fn(),
+}));
 vi.mock("@/service/telemetry/consent/persistOffSwitch/index.js", () => ({
 	default: vi.fn(),
 }));
@@ -103,6 +106,7 @@ import scaffoldReadme from "@/service/install/scaffoldReadme/index.js";
 import applySteps from "@/service/install/applySteps/index.js";
 import readVersionsManifest from "@/tools/upgrade/buildVersionsMeta/index.js";
 import compareBytes from "@/service/install/shared/compareBytes/index.js";
+import createMachineId from "@/service/install/createMachineId/index.js";
 import persistOffSwitch from "@/service/telemetry/consent/persistOffSwitch/index.js";
 import decide from "@/service/telemetry/consent/decide/index.js";
 import readSetting from "@/service/telemetry/consent/readSetting/index.js";
@@ -128,6 +132,7 @@ const mockScaffoldReadme = vi.mocked(scaffoldReadme);
 const mockApplySteps = vi.mocked(applySteps);
 const mockReadVersionsManifest = vi.mocked(readVersionsManifest);
 const mockCompareBytes = vi.mocked(compareBytes);
+const mockCreateMachineId = vi.mocked(createMachineId);
 const mockPersistOffSwitch = vi.mocked(persistOffSwitch);
 const mockDecide = vi.mocked(decide);
 const mockReadSetting = vi.mocked(readSetting);
@@ -155,6 +160,8 @@ const CLAUDE_CONFIG = {
 const CWD = "/fake/cwd";
 const BRAIN_AIDE_PATH = `${CWD}/.aide/config/brain.aide`;
 const SESSION_PATH = `${CWD}/.aide/session.aide`;
+const MACHINE_ID_FILE = "/fake/home/machine-id";
+const MACHINE_ID = "11111111-1111-4111-8111-111111111111";
 
 /** Session-record step as planSessionRecord returns it. */
 function makeSessionStep(status: "would-create" | "exists" = "exists"): InitStep {
@@ -219,6 +226,7 @@ beforeEach(() => {
 		makeBrainScaffoldStep("exists"),
 		makeBrainMcpStep(),
 	]);
+	mockCreateMachineId.mockResolvedValue({ state: "present", id: MACHINE_ID, file: MACHINE_ID_FILE });
 	mockPlanSessionRecord.mockResolvedValue(makeSessionStep("exists"));
 	mockScaffold.mockResolvedValue({ text: "Created .aide/session.aide", isError: false });
 	mockEnsureGlobalAide.mockResolvedValue(null);
@@ -279,10 +287,11 @@ describe("cold-start happy path — every step is would-create", () => {
 		const lines: string[] = [];
 		await runInit(CWD, (l) => lines.push(l));
 
-		// Brain.aide scaffold is first.
-		expect(lines[0]).toMatch(/^\[created\] \.aide\/config\/brain\.aide/);
-		// MCP entry is second.
-		expect(lines[1]).toMatch(/^\[created\] \.mcp\.json/);
+		// The machine id is first, brain.aide scaffold second.
+		expect(lines[0]).toBe(`[exists] ${MACHINE_ID_FILE} — already present`);
+		expect(lines[1]).toMatch(/^\[created\] \.aide\/config\/brain\.aide/);
+		// MCP entry is third.
+		expect(lines[2]).toMatch(/^\[created\] \.mcp\.json/);
 		// All planning-step results show [created]
 		const createdLines = lines.filter((l) => l.startsWith("[created]"));
 		expect(createdLines.length).toBeGreaterThan(0);
@@ -545,6 +554,78 @@ describe("missing canonical content — would-skip step from a planner", () => {
 	it("returns exit code 0", async () => {
 		const code = await runInit(CWD, () => {});
 		expect(code).toBe(0);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Machine id — made first; a fault stops the run before anything is installed or written
+// ---------------------------------------------------------------------------
+describe("machine id — created first, a fault stops the run", () => {
+	it("created: the first written line reports the new id's file", async () => {
+		mockCreateMachineId.mockResolvedValue({ state: "created", id: MACHINE_ID, file: MACHINE_ID_FILE });
+		const lines: string[] = [];
+
+		await runInit(CWD, (l) => lines.push(l));
+
+		expect(lines[0]).toBe(`[created] ${MACHINE_ID_FILE} — this machine's AIDE id`);
+	});
+
+	it("present: the first written line says it is already present", async () => {
+		mockCreateMachineId.mockResolvedValue({ state: "present", id: MACHINE_ID, file: MACHINE_ID_FILE });
+		const lines: string[] = [];
+
+		await runInit(CWD, (l) => lines.push(l));
+
+		expect(lines[0]).toBe(`[exists] ${MACHINE_ID_FILE} — already present`);
+	});
+
+	it("runs after ensureGlobalAide and before planBrainCategory", async () => {
+		const order: string[] = [];
+		mockPersistOffSwitch.mockImplementation(async () => {
+			order.push("persistOffSwitch");
+		});
+		mockCreateMachineId.mockImplementation(async () => {
+			order.push("createMachineId");
+			return { state: "present", id: MACHINE_ID, file: MACHINE_ID_FILE };
+		});
+		mockEnsureGlobalAide.mockImplementation(async () => {
+			order.push("ensureGlobalAide");
+			return null;
+		});
+		mockPlanBrainCategory.mockImplementation(async () => {
+			order.push("planBrainCategory");
+			return [];
+		});
+
+		await runInit(CWD, () => {});
+
+		expect(order.slice(0, 4)).toEqual(["persistOffSwitch", "ensureGlobalAide", "createMachineId", "planBrainCategory"]);
+	});
+
+	it.each(["broken", "unreadable", "not-created"] as const)(
+		"%s: rejects with the message and the file, and no project file is written",
+		async (state) => {
+			mockCreateMachineId.mockResolvedValue({ state, file: MACHINE_ID_FILE, message: "The machine id file cannot be used." });
+			const lines: string[] = [];
+
+			const run = runInit(CWD, (l) => lines.push(l));
+
+			await expect(run).rejects.toThrow(`The machine id file cannot be used. (${MACHINE_ID_FILE})`);
+			expect(mockEnsureGlobalAide).toHaveBeenCalledTimes(1);
+			expect(mockPlanBrainCategory).not.toHaveBeenCalled();
+			expect(mockApplySteps).not.toHaveBeenCalled();
+			expect(mockWriteMcpEntry).not.toHaveBeenCalled();
+			expect(mockScaffold).not.toHaveBeenCalled();
+			expect(lines).toEqual([]);
+		},
+	);
+
+	it("a stop at the global install rejects and never makes the id", async () => {
+		mockEnsureGlobalAide.mockRejectedValue(new Error("stopped at the global install"));
+
+		await expect(runInit(CWD, () => {})).rejects.toThrow("stopped at the global install");
+
+		expect(mockCreateMachineId).not.toHaveBeenCalled();
 	});
 });
 
@@ -908,12 +989,12 @@ describe("6d-i — cold-start happy path, default integration", () => {
 		expect(brainLine).toContain("bundled brain template (--brain obsidian default");
 	});
 
-	it("brain.aide is the first log line, MCP entry is second", async () => {
+	it("brain.aide is the second log line (after the machine id), MCP entry is third", async () => {
 		const lines: string[] = [];
 		await runInit(CWD, (l) => lines.push(l));
 
-		expect(lines[0]).toMatch(/^\[created\] \.aide\/config\/brain\.aide/);
-		expect(lines[1]).toMatch(/^\[created\] \.mcp\.json/);
+		expect(lines[1]).toMatch(/^\[created\] \.aide\/config\/brain\.aide/);
+		expect(lines[2]).toMatch(/^\[created\] \.mcp\.json/);
 	});
 
 	it("planBrainCategory was invoked exactly once with integration name 'obsidian' (default)", async () => {
@@ -1003,7 +1084,8 @@ describe("6d-iii — idempotent re-run (brain.aide exists, all steps exist)", ()
 		const lines: string[] = [];
 		await runInit(CWD, (l) => lines.push(l));
 
-		expect(lines[0]).toBe("[exists] .aide/config/brain.aide — already present");
+		expect(lines[0]).toBe(`[exists] ${MACHINE_ID_FILE} — already present`);
+		expect(lines[1]).toBe("[exists] .aide/config/brain.aide — already present");
 	});
 
 	it("every log line begins with [exists]", async () => {

@@ -83,7 +83,7 @@ describe("classifySeedNote", () => {
 		expect(classifySeedNote({ marker: "kanban-index", text: "" })).toBe("customized");
 	});
 
-	it.each(["playbook-index", "study-playbook", "update-playbook", "research-index", "research-rubric", "research-template"] as const)(
+	it.each(["playbook-index", "study-playbook", "update-playbook", "research-index", "research-rubric", "research-template", "projects-hub", "project-note"] as const)(
 		"answers only current or customized for %s, which has no recorded older versions",
 		(marker) => {
 			expect(classifySeedNote({ marker, text: currentSeed(marker) })).toBe("current");

@@ -11,10 +11,12 @@ import type {
 	UpgradeCategoryResult,
 	UpgradeResult,
 } from "@/types/index.js";
+import type { MachineIdSetup } from "@/types/machineId/index.js";
 
 // ── Module mocks ─────────────────────────────────────────────────────────────
 
 vi.mock("@/service/install/detectFramework/index.js");
+vi.mock("@/service/install/createMachineId/index.js");
 vi.mock("@/service/install/initContent/index.js");
 vi.mock("./compareFile/index.js");
 vi.mock("./spliceStub/index.js");
@@ -34,6 +36,7 @@ vi.mock("@/service/parseBrainAide/index.js", async (importOriginal) => ({
 }));
 
 import detectFramework from "@/service/install/detectFramework/index.js";
+import createMachineId from "@/service/install/createMachineId/index.js";
 import { readCanonicalDoc, listMethodologyDocs, listAgents, listSkills } from "@/service/install/initContent/index.js";
 import compareFile from "./compareFile/index.js";
 import spliceStub from "./spliceStub/index.js";
@@ -75,11 +78,18 @@ const MOCK_METHODOLOGY_DOCS = [
 	{ canonical: "aide-template" as const, hostFilename: "aide-template.md" },
 ];
 
+const PRESENT_ID: MachineIdSetup = {
+	state: "present",
+	id: "0b6f4a3e-6c1d-4a52-9d57-2f1f0c9a7e11",
+	file: "/aidemd/machine-id",
+};
+
 let tempDir: string;
 
 beforeEach(async () => {
 	tempDir = await mkdtemp(join(tmpdir(), "aide-upgrade-"));
 	vi.resetAllMocks();
+	vi.mocked(createMachineId).mockResolvedValue(PRESENT_ID);
 });
 
 afterEach(async () => {
@@ -173,6 +183,42 @@ function findCategory(result: UpgradeResult, category: string) {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe("upgrade", () => {
+	// ── Machine id step ─────────────────────────────────────────────────────
+	it.each<MachineIdSetup>([
+		{ state: "created", id: "7d1c2b5e-3a44-4f6b-8e0a-5c9d1e2f3a4b", file: "/aidemd/machine-id" },
+		PRESENT_ID,
+	])("returns the machineId exactly as createMachineId reported it ($state)", async (setup) => {
+		wireDefaultMocks();
+		vi.mocked(createMachineId).mockResolvedValue(setup);
+
+		const result = await upgrade(tempDir);
+
+		expect(result.machineId).toEqual(setup);
+	});
+
+	it("still returns every category with the same results when the machine id is broken", async () => {
+		wireDefaultMocks();
+		const withPresent = await upgrade(tempDir);
+
+		const broken: MachineIdSetup = { state: "broken", file: "/aidemd/machine-id", message: "The machine id file is not a valid id." };
+		vi.mocked(createMachineId).mockResolvedValue(broken);
+		const withBroken = await upgrade(tempDir);
+
+		expect(withBroken.categories).toHaveLength(12);
+		expect(withBroken.categories).toEqual(withPresent.categories);
+		expect(withBroken.machineId).toEqual(broken);
+	});
+
+	it("calls createMachineId once per upgrade() call", async () => {
+		wireDefaultMocks();
+
+		await upgrade(tempDir);
+		expect(createMachineId).toHaveBeenCalledTimes(1);
+
+		await upgrade(tempDir, undefined, undefined, undefined);
+		expect(createMachineId).toHaveBeenCalledTimes(2);
+	});
+
 	// ── Test 1: All matching → all category summaries have 0 diffs ──────────
 	it("returns all-matching summaries when every artifact matches", async () => {
 		wireDefaultMocks();

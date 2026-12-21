@@ -44,7 +44,7 @@ describe("brainContract", () => {
 		expect(brainContract[1]).toMatchObject({ marker: "config", role: "live" });
 	});
 
-	it("lists the twenty required sections in the committed order", () => {
+	it("lists the twenty-two required sections in the committed order", () => {
 		expect(brainContract.map((entry) => entry.marker)).toEqual([
 			"orientation",
 			"config",
@@ -66,13 +66,22 @@ describe("brainContract", () => {
 			"kanban-epic",
 			"research-rubric",
 			"research-template",
+			"projects-hub",
+			"project-note",
 		]);
 	});
 
 	it("seeds the research rubric at research/rubric.md and the research template at research/template.md, after the kanban sections", () => {
-		expect(brainContract.slice(-2)).toMatchObject([
+		expect(brainContract.slice(-4, -2)).toMatchObject([
 			{ marker: "research-rubric", role: "seed", seedPath: "research/rubric.md" },
 			{ marker: "research-template", role: "seed", seedPath: "research/template.md" },
+		]);
+	});
+
+	it("seeds the projects hub at projects/projects.md and the project-note guide at projects/guide/project-note.md, after the research sections", () => {
+		expect(brainContract.slice(-2)).toMatchObject([
+			{ marker: "projects-hub", role: "seed", seedPath: "projects/projects.md" },
+			{ marker: "project-note", role: "seed", seedPath: "projects/guide/project-note.md" },
 		]);
 	});
 

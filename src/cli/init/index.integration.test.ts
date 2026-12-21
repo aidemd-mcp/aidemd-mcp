@@ -56,6 +56,7 @@ import aidePackage from "@/service/install/shared/aidePackage/index.js";
 import mergeLocal from "@/service/install/shared/planHooks/mergeLocal/index.js";
 import { listReferencePages, readCanonicalDoc } from "@/service/install/initContent/index.js";
 import noticeText from "@/service/telemetry/consent/noticeText/index.js";
+import resolveMachineId from "@/util/runtimePaths/resolveMachineId/index.js";
 import type { GlobalInstall } from "@/types/index.js";
 
 const mockResolveGlobalInstall = vi.mocked(resolveGlobalInstall);
@@ -311,6 +312,42 @@ describe("7c-iv — idempotent re-run: second runInit changes nothing", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 7c-iv-b. This machine's id: created first, reported and kept on a re-run
+// ---------------------------------------------------------------------------
+
+describe("7c-iv-b — this machine's id", () => {
+	const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+	it("a cold run creates the id file with one UUID and logs it first; a second run logs it present and leaves its bytes", async () => {
+		const { file } = resolveMachineId();
+		const first = makeCapture();
+
+		await runInit(tempDir, first.write);
+
+		const written = await readFile(file, "utf-8");
+		expect(written.trim()).toMatch(UUID);
+		expect(first.lines[0]).toBe(`[created] ${file} — this machine's AIDE id`);
+
+		const second = makeCapture();
+		await runInit(tempDir, second.write);
+
+		expect(second.lines[0]).toBe(`[exists] ${file} — already present`);
+		expect(await readFile(file, "utf-8")).toBe(written);
+	});
+
+	it("a broken id file stops the run with the file named, before anything is written to the project", async () => {
+		const { file } = resolveMachineId();
+		await writeFile(file, "not a uuid\n", "utf-8");
+
+		await expect(runInit(tempDir, () => {})).rejects.toThrow(file);
+
+		expect(await readFile(file, "utf-8")).toBe("not a uuid\n");
+		await expect(stat(join(tempDir, ".aide"))).rejects.toThrow();
+		await expect(readFile(join(tempDir, ".mcp.json"), "utf-8")).rejects.toThrow();
+	});
+});
+
+// ---------------------------------------------------------------------------
 // 7c-v. Pre-existing .aide/config/brain.aide on disk (user-owned)
 // ---------------------------------------------------------------------------
 
@@ -495,7 +532,7 @@ describe("7c-ix — a cold run with the aide package missing", () => {
 		expect(mcp.mcpServers.aide).toEqual({ command: "aidemd-mcp", args: [] });
 	});
 
-	it("a failed install rejects and leaves neither .mcp.json nor .aide/ behind", async () => {
+	it("a failed install rejects and leaves no .mcp.json, .aide/ or machine id behind", async () => {
 		mockResolveGlobalInstall.mockResolvedValue(MISSING);
 		mockInstallGlobalPackage.mockReset();
 		mockInstallGlobalPackage.mockResolvedValue(false);
@@ -506,9 +543,10 @@ describe("7c-ix — a cold run with the aide package missing", () => {
 
 		await expect(readFile(join(tempDir, ".mcp.json"), "utf-8")).rejects.toThrow();
 		await expect(stat(join(tempDir, ".aide"))).rejects.toThrow();
+		await expect(stat(resolveMachineId().file)).rejects.toThrow();
 	});
 
-	it("a former package installed globally refuses: no install, no line written, no .mcp.json, no .aide/", async () => {
+	it("a former package installed globally refuses: no install, no line written, no .mcp.json, no .aide/, no machine id", async () => {
 		const former = aidePackage.formerNames[0];
 		mockResolveGlobalInstall.mockResolvedValue({ ...MISSING, installCommand: aidePackage.forceInstallCommand, formerName: former });
 		mockInstallGlobalPackage.mockClear();
@@ -524,6 +562,7 @@ describe("7c-ix — a cold run with the aide package missing", () => {
 		expect(lines).toEqual([]);
 		await expect(stat(join(tempDir, ".mcp.json"))).rejects.toThrow();
 		await expect(stat(join(tempDir, ".aide"))).rejects.toThrow();
+		await expect(stat(resolveMachineId().file)).rejects.toThrow();
 	});
 });
 

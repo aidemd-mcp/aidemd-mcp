@@ -10,6 +10,7 @@ import type {
 	UpgradeResult,
 } from "@/types/index.js";
 import detectFramework from "@/service/install/detectFramework/index.js";
+import createMachineId from "@/service/install/createMachineId/index.js";
 import { readCanonicalDoc, listMethodologyDocs, listAgents, listSkills } from "@/service/install/initContent/index.js";
 import scaffoldReadme from "@/service/install/scaffoldReadme/index.js";
 import shareGlobalInstall from "@/service/install/shared/shareGlobalInstall/index.js";
@@ -126,9 +127,11 @@ function buildCategoryResult(
  * Compare every driftable AIDE methodology artifact against canonical and
  * return structured per-category results.
  *
- * The tool is read-only — it never writes files. The calling agent presents
- * per-category results to the user and applies only the categories the user
- * confirms.
+ * Drift detection is read-only against the project. The one write a call can
+ * make is this machine's id file in AIDE's per-user folder, created only when
+ * missing and never replaced; the result's `machineId` reports what became of
+ * it. The calling agent presents per-category results to the user and applies
+ * only the categories the user confirms.
  *
  * `targetVersion`, when given, is the version a local aide entry's pin is
  * judged against (normally `aide_info`'s `behind.latest`); detection stays
@@ -143,6 +146,9 @@ export default async function upgrade(
 ): Promise<UpgradeResult> {
 	const projectRoot = resolveProjectRoot(root, path);
 	const config = await detectFramework(projectRoot, framework);
+
+	// This machine's id: created when missing, without asking and never a category. Its own step, apart from the read-only drift detection below; a fault is reported and the upgrade goes on.
+	const machineId = await createMachineId();
 
 	// One reader for the whole call: the mcp and hooks categories share one global-install answer, and a call that needs none never asks npm.
 	const readGlobalInstall = shareGlobalInstall();
@@ -272,5 +278,5 @@ export default async function upgrade(
 		buildCategoryResult("hooks", hooksResults),
 	];
 
-	return { framework: config.framework, categories };
+	return { framework: config.framework, categories, machineId };
 }

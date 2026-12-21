@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { parse as parseYaml } from "yaml";
 import brainContract from "@/service/brainContract/index.js";
 import parseBrainAide, { parseBrainAideFromString, interpolateArgs } from "@/service/parseBrainAide/index.js";
 import type { BrainAideConfig } from "@/types/index.js";
@@ -1245,6 +1246,10 @@ const PROJECT_SPECIFIC_TOKENS = [
 const ORIENTATION_POINTER =
 	"Project work is tracked as kanban tasks in per-project folders under `kanban/<project>/`: one note per task in `tasks/`, whose `status` field is its state, and the project's sprint and epic notes. Before any task operation, read the kanban index at `kanban/kanban.md`, then read only the guide it links for the operation you are performing.";
 
+/** The orientation's last paragraph, spelled out independently of the template. */
+const ORIENTATION_PROJECTS =
+	"Every project has its own note, and the projects index at `projects/projects.md` links each one with a line. A project note's frontmatter records the project's folder on each machine (keyed by machine id), its kanban tag and its place in a system, so read the index and those notes to find related projects and systems. Before writing or updating a project note, read the project-note guide at `projects/guide/project-note.md`.";
+
 /** Parses the template and returns the ok result, failing the test if the template does not parse. */
 async function parseTemplate() {
 	const result = parseBrainAideFromString(await getTemplate());
@@ -1796,11 +1801,12 @@ describe("every kanban section is project-neutral and standalone", () => {
 });
 
 describe("orientation points at the task folders and the kanban index", () => {
-	it("ends with the exact pointer paragraph", async () => {
+	it("keeps the exact kanban pointer second and ends with the projects paragraph", async () => {
 		const result = await parseTemplate();
 
 		const paragraphs = result.orientation.trim().split("\n\n");
-		expect(paragraphs[paragraphs.length - 1]).toBe(ORIENTATION_POINTER);
+		expect(paragraphs[1]).toBe(ORIENTATION_POINTER);
+		expect(paragraphs[paragraphs.length - 1]).toBe(ORIENTATION_PROJECTS);
 	});
 
 	it("names the tasks folder and the status field, and no folder-board vocabulary", async () => {
@@ -1822,10 +1828,120 @@ describe("orientation points at the task folders and the kanban index", () => {
 		expect(result.orientation).not.toContain("kanban/work-kanban.md");
 	});
 
-	it("keeps exactly two paragraphs", async () => {
+	it("keeps exactly three paragraphs", async () => {
 		const result = await parseTemplate();
 
-		expect(result.orientation.trim().split("\n\n")).toHaveLength(2);
+		expect(result.orientation.trim().split("\n\n")).toHaveLength(3);
+	});
+
+	it.each(["projects/projects.md", "projects/guide/project-note.md", "machine id"])("names %s", async (anchor) => {
+		const result = await parseTemplate();
+
+		expect(result.orientation).toContain(anchor);
+	});
+});
+
+describe("projectsHub section seeds the projects index", () => {
+	it("has the frontmatter title Projects and tags projects and hub", async () => {
+		const result = await parseTemplate();
+
+		expect(readFrontmatter(result.projectsHub)).toBe("title: Projects\ntags:\n  - projects\n  - hub");
+	});
+
+	it("opens its body with the '# Projects' title", async () => {
+		const result = await parseTemplate();
+
+		expect(readBody(result.projectsHub).startsWith("# Projects\n")).toBe(true);
+	});
+
+	it("links the project-note guide", async () => {
+		const result = await parseTemplate();
+
+		expect(result.projectsHub).toContain("[[projects/guide/project-note|");
+	});
+
+	it("ends with the empty '## Projects' list heading", async () => {
+		const result = await parseTemplate();
+
+		expect(result.projectsHub).toMatch(/\n## Projects\n+$/);
+	});
+});
+
+describe("projectNote section ships the project-note guide", () => {
+	const FIELD_KEYS = ["title", "description", "status", "tags", "stack", "packages", "url", "repo", "folder", "kanban", "system", "created", "updated"];
+
+	/** The text of the guide's `## Frontmatter` section, up to the next `## ` heading. */
+	function frontmatterSection(guide: string): string {
+		return guide.split("\n## Frontmatter\n")[1]?.split("\n## ")[0] ?? "";
+	}
+
+	/** The text of the guide's `## Machine Folders` section, up to the next `## ` heading. */
+	function machineFoldersSection(guide: string): string {
+		return guide.split("\n## Machine Folders\n")[1]?.split("\n## ")[0] ?? "";
+	}
+
+	it("has the frontmatter tags projects and guide", async () => {
+		const result = await parseTemplate();
+
+		expect(readFrontmatter(result.projectNote)).toBe("tags:\n  - projects\n  - guide");
+	});
+
+	it("opens its body with the '# Project Note' title", async () => {
+		const result = await parseTemplate();
+
+		expect(readBody(result.projectNote).startsWith("# Project Note\n")).toBe(true);
+	});
+
+	it("has its eight sections, in order", async () => {
+		const result = await parseTemplate();
+
+		expect(extractOutline(readBody(result.projectNote)).filter((heading) => heading.startsWith("## "))).toEqual([
+			"## Where the Note Lives",
+			"## Frontmatter",
+			"## The System Field",
+			"## Machine Folders",
+			"## Body",
+			"## Updating a Note",
+			"## The Hub Line",
+			"## Tools",
+		]);
+	});
+
+	it.each(FIELD_KEYS)("names the field %s in the Frontmatter section", async (key) => {
+		const result = await parseTemplate();
+
+		expect(frontmatterSection(result.projectNote)).toContain(`\`${key}\``);
+	});
+
+	it.each(["machine id", "[[projects/projects|Projects]]", "type: root", "type: component", "mcp__brain__write_note", "mcp__brain__patch_note"])(
+		"contains %s",
+		async (anchor) => {
+			const result = await parseTemplate();
+
+			expect(result.projectNote).toContain(anchor);
+		},
+	);
+
+	it("shows a yaml example with every field and a folder map of exactly one machine", async () => {
+		const result = await parseTemplate();
+		const example = result.projectNote.split("```yaml\n")[1]?.split("\n```")[0] ?? "";
+		const parsed = parseYaml(example) as Record<string, unknown>;
+
+		expect(Object.keys(parsed)).toEqual(FIELD_KEYS);
+		expect(Object.keys(parsed.folder as Record<string, unknown>)).toHaveLength(1);
+	});
+
+	it.each([
+		"The id comes only from AIDE",
+		"write no folder entry at all",
+		"never make up an id",
+		"never ask the user for one",
+		"`aide_upgrade`",
+		"`aide_init`",
+	])("tells the agent with no machine id: %s", async (anchor) => {
+		const result = await parseTemplate();
+
+		expect(machineFoldersSection(result.projectNote)).toContain(anchor);
 	});
 });
 

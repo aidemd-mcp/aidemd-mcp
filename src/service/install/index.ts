@@ -15,6 +15,8 @@ import wireMcp from "./wireMcp/index.js";
 import provisionBrain from "./provisionBrain/index.js";
 import scaffoldReadme from "./scaffoldReadme/index.js";
 import planSessionRecord from "./planSessionRecord/index.js";
+import planProjectNote from "./planProjectNote/index.js";
+import createMachineId from "./createMachineId/index.js";
 import installReference from "./reference/index.js";
 import compareBytes from "./shared/compareBytes/index.js";
 import shareGlobalInstall from "./shared/shareGlobalInstall/index.js";
@@ -78,6 +80,15 @@ export const InitInput = z.object({
  * check runs at most once per call: `init` creates one shared reader and the mcp
  * and hooks categories both read their answer from it, so they never disagree.
  *
+ * Before anything is planned, `init` makes sure this machine has its id: created
+ * without asking when missing, never replaced, and returned as `machineId`. An
+ * id file that is unreadable or broken (or cannot be written) stops the install:
+ * the result comes back with `steps: []` and the `machineId` fault naming the file.
+ * On a project being set up (its session record step is `would-create`) the brain
+ * category also carries a content-free Project note step that directs the agent,
+ * naming this machine's id, to make sure the project has its note in the brain;
+ * a later install reports it `exists` and leaves the note to the first /aide boot.
+ *
  * @param root - Server working directory (from --root CLI arg or cwd).
  * @param framework - Optional framework override.
  * @param path - Optional project root override (absolute or relative to root).
@@ -91,13 +102,19 @@ export default async function init(
 	const config = await detectFramework(projectRoot, framework);
 	const brainHints = await resolveBrainHints(projectRoot);
 
+	// This machine's id: created when missing, never replaced; a fault stops the install before anything is planned.
+	const machineId = await createMachineId();
+	if (!("id" in machineId)) {
+		return { framework: config.framework, steps: [], brainHints, machineId };
+	}
+
 	// One reader for the whole call: the mcp and hooks categories share one global-install answer, and a call that needs none never asks npm.
 	const readGlobalInstall = shareGlobalInstall();
 
 	// Collect planning steps from each helper. Order follows the spec's category
 	// list: methodology (pointer, docs, versions.json, session record), reference (the tool and hook pages, a category of its own),
-	// agents, skills, mcp, brain, ide, hooks (Claude Code only), then the readme. The session record step is content-free: it
-	// carries an instruction for the agent to call aide_scaffold, never file bytes.
+	// agents, skills, mcp, brain (the brain config step, then the content-free project note step), ide, hooks (Claude Code only), then the readme.
+	// The session record step is content-free: it carries an instruction for the agent to call aide_scaffold, never file bytes.
 	const docSteps = await installMethodologyDocs(join(projectRoot, config.docHubDir), config.docHubDir);
 	const methodologyStep = await writeMethodology(join(projectRoot, config.configPath), config.docHubDir);
 	const agentSteps = await installAgents(join(projectRoot, config.agentDir));
@@ -129,6 +146,7 @@ export default async function init(
 	};
 
 	const sessionStep = await planSessionRecord(projectRoot);
+	const projectNoteStep = planProjectNote({ projectRoot, machineId: machineId.id, fresh: sessionStep.status === "would-create" });
 	const referenceSteps = await installReference({ projectRoot, docHubDir: config.docHubDir });
 
 	const zedStep = await configureZed(projectRoot);
@@ -146,6 +164,7 @@ export default async function init(
 		...aideTreeSteps,
 		mcpStep,
 		...brainSteps,
+		projectNoteStep,
 		zedStep,
 		...hookSteps,
 		readmeStep,
@@ -155,5 +174,6 @@ export default async function init(
 		framework: config.framework,
 		steps,
 		brainHints,
+		machineId,
 	};
 }

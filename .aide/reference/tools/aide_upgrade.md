@@ -32,6 +32,8 @@ pointer-stub, methodology-docs, version-metadata, reference, agents, skills, ret
 1. **First call, no `category`:** every category with its files, their status (`matches`, `differs`, `missing`; `retired` or `edited` in the retired category) and counts, but no content. A retired category that lists any file is drift, though it counts no `differs` or `missing`.
 2. **One call per confirmed category:** the tool writes the drifted files itself and returns a manifest (`updated`, `created`, `unchanged`). The agent asks the user about one category at a time.
 
+Every call except `category: "brain"` also makes sure this machine has its AIDE id, creating it when missing without asking. It is never a category and never confirmed. The reply reports it as `machineId`: `created` (the agent tells the user an id was created for this machine), `present`, or a fault naming its `file` with a `message`, which the agent passes on while the rest of the upgrade goes on.
+
 ## Special categories
 
 - **methodology-docs:** the methodology docs under `.aide/docs/` and the `.aide/bin/aide-tree.mjs` launcher. It leaves `aide_info`'s `outdated` list only after `version-metadata` is applied too.
@@ -49,3 +51,4 @@ pointer-stub, methodology-docs, version-metadata, reference, agents, skills, ret
 - User code and `.aide` specs are never touched.
 - One summary or apply asks npm for its global folder at most once, and every category reads that one answer, so the mcp and hooks categories never disagree on whether AIDE is installed. A server running from the global install never asks npm at all.
 - A global-install check that could not run never produces drift or an install or reinstall instruction.
+- An existing machine id is never replaced or repaired, even when it is unreadable or broken.

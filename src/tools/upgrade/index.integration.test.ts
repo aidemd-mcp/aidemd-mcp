@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCanonicalDoc } from "@/service/install/initContent/index.js";
+import resolveMachineId from "@/util/runtimePaths/resolveMachineId/index.js";
 import listStaleFiles from "@/tools/info/resolveOutdated/listStaleFiles/index.js";
 import type { UpgradeFileResult, UpgradeResult } from "@/types/index.js";
 
@@ -49,14 +50,20 @@ const LAUNCHER_KEY = "bin/aide-tree";
 
 let tempDir: string;
 let launcherPath: string;
+let appHome: string;
 
 beforeEach(async () => {
 	tempDir = await mkdtemp(join(tmpdir(), "aide-upgrade-integration-"));
+	// Every upgrade() call makes this machine's id when missing: keep it in the test's own folder, never the real per-user one.
+	appHome = join(await mkdtemp(join(tmpdir(), "aide-upgrade-home-")), "aidemd");
+	vi.stubEnv("AIDEMD_HOME", appHome);
 	launcherPath = join(tempDir, ".aide", "bin", "aide-tree.mjs");
 });
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await rm(tempDir, { recursive: true, force: true });
+	await rm(join(appHome, ".."), { recursive: true, force: true });
 });
 
 /** The pre-0.25.0 launcher: the canonical text naming the old package. */
@@ -128,5 +135,25 @@ describe("upgrade — aide-tree launcher end to end", () => {
 		const launcher = applied.find((f) => f.name === LAUNCHER_NAME);
 		expect(launcher?.status).toBe("created");
 		expect(await readFile(launcherPath, "utf-8")).toBe(readCanonicalDoc(LAUNCHER_KEY));
+	});
+});
+
+describe("upgrade — this machine's id end to end", () => {
+	it("creates the id on the first summary call and leaves it untouched on the second", async () => {
+		const first = await upgrade(tempDir, "claude");
+		const { file } = resolveMachineId();
+
+		expect(file.startsWith(appHome)).toBe(true);
+		expect(first.machineId.state).toBe("created");
+		if (first.machineId.state !== "created") throw new Error("expected a created machine id");
+		const bytes = await readFile(file, "utf-8");
+		expect(bytes).toContain(first.machineId.id);
+
+		const second = await upgrade(tempDir, "claude");
+
+		expect(second.machineId.state).toBe("present");
+		if (second.machineId.state !== "present") throw new Error("expected a present machine id");
+		expect(second.machineId.id).toBe(first.machineId.id);
+		expect(await readFile(file, "utf-8")).toBe(bytes);
 	});
 });

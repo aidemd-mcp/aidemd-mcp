@@ -217,6 +217,14 @@ Score each research note on the dimensions the rubric names.
 
 Start each research note from this note shape.
 `,
+	"projects-hub": `# Projects
+
+One line per project, linking its note.
+`,
+	"project-note": `# Project Note
+
+What a project note records and how its hub line is added.
+`,
 };
 
 const CANONICAL_PREAMBLE = `A note-to-self above the first opener — silently ignored by the

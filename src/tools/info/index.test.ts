@@ -21,6 +21,14 @@ vi.mock("./resolveOutdated/detectStaleHooks/index.js", () => ({
 vi.mock("@/service/install/provisionBrain/index.js", () => ({
 	readBrainMigrationNotice: vi.fn(async () => null),
 }));
+vi.mock("./readMachineId/index.js", () => ({ default: vi.fn() }));
+
+const MACHINE_FILE = "/home/aidemd/machine-id";
+const MACHINE_PRESENT: MachineIdReading = {
+	state: "present",
+	id: "0a1b2c3d-0000-4000-8000-000000000001",
+	file: MACHINE_FILE,
+};
 
 import { readFileSync } from "node:fs";
 import readVersionsManifest, { type VersionsMap } from "@/tools/upgrade/buildVersionsMeta/index.js";
@@ -30,8 +38,12 @@ import resolveBehind from "./resolveBehind/index.js";
 import resolveOnDisk from "./resolveOnDisk/index.js";
 import detectStaleHooks from "./resolveOutdated/detectStaleHooks/index.js";
 import { readBrainMigrationNotice } from "@/service/install/provisionBrain/index.js";
+import readMachineId from "./readMachineId/index.js";
 import info, { InfoInput } from "./index.js";
 import type { BrainState, BehindNotice, BrainMigrationNotice } from "@/types/index.js";
+import type { MachineIdReading } from "@/types/machineId/index.js";
+
+const mockReadMachineId = readMachineId as ReturnType<typeof vi.fn>;
 
 const mockReadBrainMigrationNotice = readBrainMigrationNotice as ReturnType<typeof vi.fn>;
 const mockResolveBehind = resolveBehind as ReturnType<typeof vi.fn>;
@@ -110,6 +122,8 @@ beforeEach(() => {
 	mockDetectStaleHooks.mockResolvedValue(false);
 	// Default: nothing to migrate.
 	mockReadBrainMigrationNotice.mockResolvedValue(null);
+	// Default: this machine has an id.
+	mockReadMachineId.mockResolvedValue(MACHINE_PRESENT);
 });
 
 // ---------------------------------------------------------------------------
@@ -688,7 +702,7 @@ describe("info — brainMigration soft notice", () => {
 		expect(result.outdated).toEqual([]);
 		expect(result.behind).toBeNull();
 		expect(new Set(Object.keys(result))).toEqual(
-			new Set(["serverVersion", "onDisk", "outdated", "behind", "brain", "brainMigration"]),
+			new Set(["serverVersion", "onDisk", "outdated", "behind", "brain", "brainMigration", "machineId"]),
 		);
 	});
 
@@ -697,6 +711,61 @@ describe("info — brainMigration soft notice", () => {
 
 		expect(mockReadBrainMigrationNotice).toHaveBeenCalledTimes(1);
 		expect(mockReadBrainMigrationNotice).toHaveBeenCalledWith("/project/root");
+	});
+});
+
+// ---------------------------------------------------------------------------
+// machineId — this machine's id, forwarded unchanged from readMachineId and
+// independent of every other field. readMachineId is mocked: its own test
+// covers the real service and filesystem.
+// ---------------------------------------------------------------------------
+
+describe("info — machineId", () => {
+	it.each<[string, MachineIdReading]>([
+		["present", MACHINE_PRESENT],
+		["none", { state: "none", file: MACHINE_FILE }],
+		["unreadable", { state: "unreadable", file: MACHINE_FILE, message: "The id file cannot be read." }],
+		["broken", { state: "broken", file: MACHINE_FILE, message: "The id file is not a valid id." }],
+	])("forwards a %s reading exactly as returned", async (_state, reading) => {
+		mockReadMachineId.mockResolvedValue(reading);
+
+		const result = await info("/project/root");
+
+		expect(result.machineId).toEqual(reading);
+	});
+
+	it("reads the id once, with no argument", async () => {
+		await info("/project/root");
+
+		expect(mockReadMachineId).toHaveBeenCalledTimes(1);
+		expect(mockReadMachineId).toHaveBeenCalledWith();
+	});
+
+	it("a broken id leaves brain, outdated, behind and brainMigration as they are with a present id", async () => {
+		const MIGRATION: BrainMigrationNotice = { staleSections: ["config"], legacyLauncher: [] };
+		mockBuildBrainState.mockResolvedValue(BRAIN_MCP_DRIFT);
+		mockResolveBehind.mockResolvedValue(null);
+		mockReadBrainMigrationNotice.mockResolvedValue(MIGRATION);
+		mockReadFileSync.mockImplementation((filePath: string) => {
+			if (LOCAL_VERSIONS_PATH_PATTERN.test(filePath)) {
+				return JSON.stringify({ "docs/aide-spec": { sourceCommit: "stale00" } });
+			}
+			return JSON.stringify({ version: "1.2.3" });
+		});
+		const withPresent = await info("/project/root");
+
+		mockReadMachineId.mockResolvedValue({
+			state: "broken",
+			file: MACHINE_FILE,
+			message: "The id file is not a valid id.",
+		});
+		const withBroken = await info("/project/root");
+
+		expect(withBroken.machineId.state).toBe("broken");
+		expect(withBroken.brain).toEqual(withPresent.brain);
+		expect(withBroken.outdated).toEqual(withPresent.outdated);
+		expect(withBroken.behind).toEqual(withPresent.behind);
+		expect(withBroken.brainMigration).toEqual(withPresent.brainMigration);
 	});
 });
 

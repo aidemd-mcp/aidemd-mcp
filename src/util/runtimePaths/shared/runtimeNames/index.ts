@@ -22,6 +22,9 @@ export const OBSERVER_RECORD_FILE = "observer.json";
 /** Name of the per-user telemetry setting file at the root of the per-user folder. */
 export const TELEMETRY_SETTING_FILE = "telemetry.json";
 
+/** Name of the one machine id file at the root of the per-user folder, holding only this machine's id. */
+export const MACHINE_ID_FILE = "machine-id";
+
 /** Name of the folder at the root of the per-user folder that holds telemetry data. */
 export const TELEMETRY_FOLDER = "telemetry";
 

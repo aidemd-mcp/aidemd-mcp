@@ -12,6 +12,8 @@ import kanbanCloseSprintSeed from "./kanbanSeeds/guide/closeSprint/index.js";
 import kanbanEpicSeed from "./kanbanSeeds/guide/epic/index.js";
 import researchRubricSeed from "./researchSeed/rubric/index.js";
 import researchTemplateSeed from "./researchSeed/template/index.js";
+import projectsHubSeed from "./projectSeeds/hub/index.js";
+import projectNoteSeed from "./projectSeeds/noteGuide/index.js";
 
 /**
  * The brain package (`@bitbonsai/mcpvault`) version legacy-launcher detection compares an
@@ -39,14 +41,15 @@ export const MCPVAULT_COMMAND = "mcpvault";
  * including the post-sync seeding step, which reads the published section
  * contract instead of restating a list of artifacts.
  *
- * The returned string has twenty body sections. The authoritative list, order and
+ * The returned string has twenty-two body sections. The authoritative list, order and
  * per-section roles are owned by `@/service/brainContract`; the parser enforces
  * it and this template must carry a block for every entry. By role:
  *
  * - **Live sections** are read at runtime from the brain config and never written
  *   into the brain. `orientation` is the agent-facing briefing `aide_brain` returns
  *   (tools to reach the brain, entry points to start from, and a pointer to the
- *   per-project task folders and the kanban index that links its guides). `config` is the Obsidian wiring and seeding flow
+ *   per-project task folders and the kanban index that links its guides, and the
+ *   projects index and the project-note guide, by path). `config` is the Obsidian wiring and seeding flow
  *   the brain config flow runs. Both are user-editable post-scaffold.
  *
  * - **Seed sections** are install-time bytes written into the user's brain at
@@ -69,7 +72,13 @@ export const MCPVAULT_COMMAND = "mcpvault";
  *     against and the note template every research note starts from. Backend-neutral
  *     prose (other notes named by brain-relative path, no wiki links, no tool names)
  *     that carries frontmatter. Their text lives in `researchSeed/rubric` and
- *     `researchSeed/template`; each section parses to `"\n\n" + seed + "\n"`.
+ *     `researchSeed/template`; each section parses to `"\n\n" + seed + "\n"`;
+ *   - `projects-hub` and `project-note`: the projects hub (`projects/projects.md`, the
+ *     index of project notes, written only when the brain has none) and the project-note
+ *     guide (what a project note records, its folder per machine id among them, and how
+ *     its one hub line is added). Obsidian-specific (wiki links, `mcp__brain__*` tool
+ *     names) and carry frontmatter. Their text lives in `projectSeeds/hub` and
+ *     `projectSeeds/noteGuide`; each section parses to `"\n\n" + seed + "\n"`.
  *
  * Load-bearing constraints:
  * - Frontmatter is `name`, `mcpServerConfig` and the optional board location `kanban`
@@ -87,8 +96,8 @@ export const MCPVAULT_COMMAND = "mcpvault";
  *   update-playbook section uses `## ` sub-sections under `# Update Playbook`.
  *   The research-index section keeps `### ` only (its top-level structure is shallow).
  *   The kanban index and each operation guide use `## ` under their `# ` title
- *   (the board's `## ` lines are its column headings); the two research seeds do the
- *   same under their `# ` title. The orientation and config
+ *   (the board's `## ` lines are its column headings); the two research seeds and the
+ *   two project seeds do the same under their `# ` title. The orientation and config
  *   sections have no headings.
  * - Retired marker names (`aide-prose-*`, `aide-playbook-*` without `-index`,
  *   the bare `aide-research-start`/`aide-research-end` pair) are gone. The parser treats them as plain
@@ -119,6 +128,8 @@ export default function obsidianBrainAideTemplate(): string {
 		`files' references too. Stay in scope; don't follow references into unrelated topics.\n` +
 		`\n` +
 		`Project work is tracked as kanban tasks in per-project folders under \`kanban/<project>/\`: one note per task in \`tasks/\`, whose \`status\` field is its state, and the project's sprint and epic notes. Before any task operation, read the kanban index at \`kanban/kanban.md\`, then read only the guide it links for the operation you are performing.\n` +
+		`\n` +
+		`Every project has its own note, and the projects index at \`projects/projects.md\` links each one with a line. A project note's frontmatter records the project's folder on each machine (keyed by machine id), its kanban tag and its place in a system, so read the index and those notes to find related projects and systems. Before writing or updating a project note, read the project-note guide at \`projects/guide/project-note.md\`.\n` +
 		`\n` +
 		`<!-- aide-orientation-end -->\n` +
 		`\n` +
@@ -620,6 +631,18 @@ export default function obsidianBrainAideTemplate(): string {
 		`\n` +
 		researchTemplateSeed +
 		`\n` +
-		`<!-- aide-research-template-end -->`
+		`<!-- aide-research-template-end -->\n` +
+		`\n` +
+		`<!-- aide-projects-hub-start -->\n` +
+		`\n` +
+		projectsHubSeed +
+		`\n` +
+		`<!-- aide-projects-hub-end -->\n` +
+		`\n` +
+		`<!-- aide-project-note-start -->\n` +
+		`\n` +
+		projectNoteSeed +
+		`\n` +
+		`<!-- aide-project-note-end -->`
 	);
 }

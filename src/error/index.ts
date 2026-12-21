@@ -1,4 +1,5 @@
 import GenericServiceError, { type DomainCode, type DomainName } from "@aidemd-mcp/service-result";
+import machineId from "./machineId/index.js";
 import readAccess from "./readAccess/index.js";
 import shared from "./shared/index.js";
 import systemGraph from "./systemGraph/index.js";
@@ -7,7 +8,7 @@ import systemGraph from "./systemGraph/index.js";
  * The app's one error class. Only services create it and return it as `{ error }`.
  * Entries are reached as `ServiceError.error.<domain>.<CODE>` (each `{ code, details }`, the text coming from the list), with `UNEXPECTED` at the top from the package.
  */
-const ServiceError = GenericServiceError.define({ readAccess, shared, systemGraph });
+const ServiceError = GenericServiceError.define({ machineId, readAccess, shared, systemGraph });
 
 export default ServiceError;
 

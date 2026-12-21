@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm, access, readFile } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { join, sep, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import init, { InitInput, planBrainCategory } from "./index.js";
 import { mcpEntry } from "./wireMcp/index.js";
@@ -11,6 +11,7 @@ import { listReferencePages, readCanonicalDoc } from "./initContent/index.js";
 import obsidianBrainAideTemplate from "./provisionBrain/obsidianBrainAideTemplate/index.js";
 import scaffold from "@/tools/scaffold/index.js";
 import brainContract from "@/service/brainContract/index.js";
+import resolveMachineId from "@/util/runtimePaths/resolveMachineId/index.js";
 import toMarkerPair from "@/service/brainContract/toMarkerPair/index.js";
 import type { GlobalInstall, InitResult, InitStep } from "@/types/index.js";
 
@@ -41,14 +42,20 @@ const originalBrainPath = process.env.AIDE_BRAIN_PATH;
 const expectedAideMcpEntry = mcpEntry();
 
 let tempDir: string;
+let homeDir: string;
 
 beforeEach(async () => {
 	vi.clearAllMocks();
 	mockResolveGlobalInstall.mockResolvedValue(INSTALLED);
 	tempDir = await mkdtemp(join(tmpdir(), "aide-init-"));
+	// init() makes sure of this machine's id: keep it out of the real per-user folder.
+	homeDir = await mkdtemp(join(tmpdir(), "aide-home-"));
+	vi.stubEnv("AIDEMD_HOME", join(homeDir, "aidemd"));
 });
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
+	await rm(homeDir, { recursive: true, force: true });
 	await rm(tempDir, { recursive: true, force: true });
 	// Restore AIDE_BRAIN_PATH to avoid cross-test pollution
 	if (originalBrainPath === undefined) {
@@ -77,6 +84,8 @@ function stepsForCategory(result: InitResult, category: InitStep["category"]): I
 const SESSION_STEP_NAME = "Session record (session.aide)";
 const SESSION_INSTRUCTION =
 	'Call aide_scaffold with directory "." and type "session" to create the empty session record at .aide/session.aide.';
+const PROJECT_NOTE_STEP_NAME = "Project note (brain)";
+const PROJECT_NOTE_GUIDE = "projects/guide/project-note.md";
 
 const kanbanTail = brainContract
 	.slice(brainContract.findIndex((entry) => entry.marker === "kanban-index"))
@@ -116,6 +125,9 @@ describe("init — structured JSON result", () => {
 				// MCP steps carry prescription; the session step carries instructions; file steps carry content
 				if (step.name === SESSION_STEP_NAME) {
 					expect(step.instructions).toBe(SESSION_INSTRUCTION);
+					expect(step.content).toBeUndefined();
+				} else if (step.name === PROJECT_NOTE_STEP_NAME) {
+					expect(step.instructions).toBeTruthy();
 					expect(step.content).toBeUndefined();
 				} else if (step.category === "mcp") {
 					// MCP steps carry a prescription derived from the brain.aide template;
@@ -291,10 +303,10 @@ describe("init — structured JSON result", () => {
 		}
 	});
 
-	it("brain category is the single Brain config step; the brain MCP step is mcp; no retired placeholders", async () => {
+	it("brain category holds the Brain config step and the project-note step; the brain MCP step is mcp; no retired placeholders", async () => {
 		const result = await init(tempDir);
 
-		expect(stepsForCategory(result, "brain").map((s) => s.name)).toEqual(["Brain config (brain.aide)"]);
+		expect(stepsForCategory(result, "brain").map((s) => s.name)).toEqual(["Brain config (brain.aide)", PROJECT_NOTE_STEP_NAME]);
 		expect(findStep(result, "MCP config (brain)")?.category).toBe("mcp");
 		for (const retired of ["Brain root directories", "Playbook hub", "Research hub"]) {
 			expect(findStep(result, retired)).toBeUndefined();
@@ -409,9 +421,9 @@ describe("init — structured JSON result", () => {
 
 		// The top-level result has no string fields beyond what InitResult declares
 		const keys = Object.keys(result);
-		expect(keys).toEqual(expect.arrayContaining(["framework", "steps", "brainHints"]));
+		expect(keys).toEqual(expect.arrayContaining(["framework", "steps", "brainHints", "machineId"]));
 		// No extra string fields
-		const extraKeys = keys.filter((k) => !["framework", "steps", "brainHints"].includes(k));
+		const extraKeys = keys.filter((k) => !["framework", "steps", "brainHints", "machineId"].includes(k));
 		expect(extraKeys).toHaveLength(0);
 	});
 });
@@ -520,6 +532,10 @@ describe("init — response shaping (server-handler logic)", () => {
 		const session = stripped.steps.find((s) => s.name === SESSION_STEP_NAME);
 		expect(session?.status).toBe("would-create");
 		expect(session?.instructions).toBe(SESSION_INSTRUCTION);
+
+		const note = stripped.steps.find((s) => s.name === PROJECT_NOTE_STEP_NAME);
+		expect(note?.status).toBe("would-create");
+		expect(note?.instructions).toContain(PROJECT_NOTE_GUIDE);
 	});
 
 	it("summary mode: prescriptions are preserved (not stripped)", async () => {
@@ -730,7 +746,8 @@ describe("init — apply mode (category call)", () => {
 		// No files should exist in a fresh tempDir after summary call
 		const anyFileWritten = await Promise.all(
 			stripped
-				.filter((s) => s.filePath && s.filePath !== "")
+				// The project-note step's filePath is the project folder it records, not a file it writes.
+				.filter((s) => s.filePath && s.filePath !== "" && s.name !== PROJECT_NOTE_STEP_NAME)
 				.map((s) => pathExists(s.filePath)),
 		);
 		expect(anyFileWritten.every((exists) => !exists)).toBe(true);
@@ -872,5 +889,95 @@ describe("init — one global-install answer per call", () => {
 			expect(step?.instructions).toBeDefined();
 			expect(step?.instructions).not.toMatch(/npm i /);
 		}
+	});
+});
+
+describe("init — this machine's id and the project note step", () => {
+	let idFile: string;
+
+	beforeEach(async () => {
+		// A fresh per-user folder for every test, so an id from another test never leaks in.
+		const fresh = await mkdtemp(join(tmpdir(), "aide-machine-"));
+		vi.stubEnv("AIDEMD_HOME", join(fresh, "aidemd"));
+		idFile = resolveMachineId().file;
+	});
+
+	it("fresh machine: the id is created and held in the file; a second init finds it present, bytes unchanged", async () => {
+		const first = await init(tempDir);
+
+		expect(first.machineId.state).toBe("created");
+		if (first.machineId.state !== "created") throw new Error("expected created");
+		expect(first.machineId.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+		expect(first.machineId.file).toBe(idFile);
+		const bytes = await readFile(idFile, "utf-8");
+		expect(bytes).toContain(first.machineId.id);
+
+		const second = await init(tempDir);
+
+		expect(second.machineId).toEqual({ state: "present", id: first.machineId.id, file: idFile });
+		expect(await readFile(idFile, "utf-8")).toBe(bytes);
+	});
+
+	it("broken id file: no steps, a broken report naming the file, the file untouched, nothing created in the project", async () => {
+		await mkdir(dirname(idFile), { recursive: true });
+		await writeFile(idFile, "not an id", "utf-8");
+
+		const result = await init(tempDir);
+
+		expect(result.steps).toEqual([]);
+		expect(result.machineId).toMatchObject({ state: "broken", file: idFile });
+		expect(typeof (result.machineId as { message: string }).message).toBe("string");
+		expect(await readFile(idFile, "utf-8")).toBe("not an id");
+		expect(await pathExists(join(tempDir, ".aide"))).toBe(false);
+	});
+
+	it("a folder at the id file's path: unreadable and no steps", async () => {
+		await mkdir(idFile, { recursive: true });
+
+		const result = await init(tempDir);
+
+		expect(result.machineId.state).toBe("unreadable");
+		expect(result.steps).toEqual([]);
+	});
+
+	it("fresh project: exactly one project-note step, brain, would-create, naming the id, the guide and the root, right after the brain MCP step", async () => {
+		const result = await init(tempDir);
+
+		const noteSteps = result.steps.filter((s) => s.name === PROJECT_NOTE_STEP_NAME);
+		expect(noteSteps).toHaveLength(1);
+		const [note] = noteSteps;
+		expect(note.category).toBe("brain");
+		expect(note.status).toBe("would-create");
+		expect(note).not.toHaveProperty("content");
+		if (result.machineId.state !== "created") throw new Error("expected created");
+		expect(note.instructions).toContain(result.machineId.id);
+		expect(note.instructions).toContain(PROJECT_NOTE_GUIDE);
+		expect(note.instructions).toContain(tempDir);
+
+		const brainMcpIndex = result.steps.findIndex((s) => s.name === "MCP config (brain)");
+		expect(result.steps.indexOf(note)).toBe(brainMcpIndex + 1);
+	});
+
+	it("project with a session record: the project-note step is exists with no instructions", async () => {
+		await mkdir(join(tempDir, ".aide"), { recursive: true });
+		await writeFile(join(tempDir, ".aide", "session.aide"), "# my session\n", "utf-8");
+
+		const note = findStep(await init(tempDir), PROJECT_NOTE_STEP_NAME);
+
+		expect(note?.status).toBe("exists");
+		expect(note?.category).toBe("brain");
+		expect(note).not.toHaveProperty("instructions");
+	});
+
+	it("applying the brain category leaves the project-note step would-create with its instructions and writes nothing for it", async () => {
+		const result = await init(tempDir);
+
+		const applied = await applySteps(result.steps.filter((s) => s.category === "brain"));
+
+		const note = applied.find((s) => s.name === PROJECT_NOTE_STEP_NAME);
+		expect(note?.status).toBe("would-create");
+		expect(note?.instructions).toContain(PROJECT_NOTE_GUIDE);
+		expect(note).not.toHaveProperty("content");
+		expect(await pathExists(join(tempDir, PROJECT_NOTE_GUIDE))).toBe(false);
 	});
 });
